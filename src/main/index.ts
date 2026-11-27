@@ -89,6 +89,13 @@ const quitGuard = createQuitGuard(async () => {
 // Testes nunca abrem caixa de dialogo; instalar atualizacao ja foi um pedido explicito de sair.
 if (isTestRun) quitGuard.allow()
 nativeUpdater.on('before-quit-for-update', () => quitGuard.allow())
+// kill, logoff e desligamento nao podem ficar presos esperando a pergunta.
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+  process.on(signal, () => {
+    quitGuard.allow()
+    app.quit()
+  })
+}
 
 function createMainWindow(): BrowserWindow {
   // Sem a barra File/Edit/View/Window padrao do Electron (a tela tem o proprio topo).
