@@ -55,6 +55,8 @@ function withCustom(api: FakeApi) {
     color: CUSTOM.color,
     taskCount: 0,
     selectable: true,
+    behavior: 'active',
+    archives: false,
   })
 }
 
@@ -73,10 +75,72 @@ describe('seção Status das Configurações', () => {
     })
     fireEvent.click(within(page).getByRole('button', { name: 'Criar status' }))
     await waitFor(() =>
-      expect(api.callsTo('taskStatuses.create')).toEqual([{ name: 'Bloqueada', color: '#ff0000' }]),
+      expect(api.callsTo('taskStatuses.create')).toEqual([{ name: 'Bloqueada', color: '#ff0000', behavior: 'active' }]),
     )
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(11))
     expect(within(list).getByLabelText('Nome do status Bloqueada')).toBeTruthy()
+  })
+
+  it('cria o status com o seletor Agentes escolhido', async () => {
+    await renderApp()
+    const { page } = await openStatusSection()
+    fireEvent.click(within(page).getByRole('button', { name: 'Novo status' }))
+    fireEvent.change(within(page).getByLabelText('Nome do novo status'), { target: { value: 'Entregue' } })
+    const select = within(page).getByLabelText('Agentes do status novo status') as HTMLSelectElement
+    expect(select.value).toBe('active')
+    expect(select.closest('label')?.firstElementChild?.textContent).toBe('Agentes')
+    expect(Array.from(select.options).map((o) => o.text)).toEqual([
+      'Continuam trabalhando',
+      'Param (como Em espera)',
+      'Param e concluem a tarefa (como Concluída)',
+    ])
+    fireEvent.change(select, { target: { value: 'done' } })
+    fireEvent.click(within(page).getByRole('button', { name: 'Criar status' }))
+    await waitFor(() =>
+      expect(api.callsTo('taskStatuses.create')).toEqual([
+        expect.objectContaining({ name: 'Entregue', behavior: 'done' }),
+      ]),
+    )
+  })
+
+  it('o personalizado mostra o seletor e grava a troca; embutido não tem seletor', async () => {
+    const store = await renderApp()
+    withCustom(api)
+    await store.reloadStatusDefs()
+    const { list } = await openStatusSection()
+    expect(within(list).queryByLabelText('Agentes do status A fazer')).toBeNull()
+    const select = within(list).getByLabelText('Agentes do status Bloqueada') as HTMLSelectElement
+    expect(select.value).toBe('active')
+    fireEvent.change(select, { target: { value: 'standby' } })
+    await waitFor(() =>
+      expect(api.callsTo('taskStatuses.update')).toEqual([{ id: CUSTOM.id, behavior: 'standby' }]),
+    )
+    await waitFor(() =>
+      expect(
+        (within(list).getByLabelText('Agentes do status Bloqueada') as HTMLSelectElement).value,
+      ).toBe('standby'),
+    )
+  })
+
+  it('mudar o Agentes com tarefa no status mostra o erro do main na linha certa', async () => {
+    const store = await renderApp()
+    withCustom(api)
+    await store.reloadStatusDefs()
+    api.overrides.set('taskStatuses.update', () => ({
+      ok: false,
+      error: { code: 'status_in_use', message: 'Não dá para mudar: 2 tarefas estão neste status.' },
+    }))
+    const { list } = await openStatusSection()
+    fireEvent.change(within(list).getByLabelText('Agentes do status Bloqueada'), {
+      target: { value: 'done' },
+    })
+    const line = screen.getByTestId(`status-line-${CUSTOM.id}`)
+    expect((await within(line).findByRole('alert')).textContent).toBe(
+      'Não dá para mudar: 2 tarefas estão neste status.',
+    )
+    expect(
+      (within(list).getByLabelText('Agentes do status Bloqueada') as HTMLSelectElement).value,
+    ).toBe('active')
   })
 
   it('nome vazio ou com mais de 40 letras mostra aviso na linha e não chama o main', async () => {

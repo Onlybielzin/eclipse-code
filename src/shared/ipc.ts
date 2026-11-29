@@ -42,6 +42,7 @@ import {
   providerSchema,
   questionAnswerSchema,
   taskKindSchema,
+  customStatusBehaviorSchema,
   taskStatusColorSchema,
   taskStatusNameSchema,
   taskWorkflowStatusSchema,
@@ -318,7 +319,13 @@ export const ipcCommands = {
   /** Status (embutidos e personalizados) ja na ordem da tela, com nome resolvido e contagem. */
   'taskStatuses.list': command<TaskStatusDefinition[]>()(emptyInput),
   'taskStatuses.create': command<TaskStatusDefinition>()(
-    z.object({ name: taskStatusNameSchema, color: taskStatusColorSchema }).strict(),
+    z
+      .object({
+        name: taskStatusNameSchema,
+        color: taskStatusColorSchema,
+        behavior: customStatusBehaviorSchema.optional(),
+      })
+      .strict(),
   ),
   /** color null = cor padrao; name null (so embutido) = nome padrao. */
   'taskStatuses.update': command<TaskStatusDefinition>()(
@@ -327,6 +334,8 @@ export const ipcCommands = {
         id: idSchema,
         name: taskStatusNameSchema.nullable().optional(),
         color: taskStatusColorSchema.nullable().optional(),
+        /** So personalizado; status_in_use se ha tarefa nele. */
+        behavior: customStatusBehaviorSchema.optional(),
       })
       .strict(),
   ),

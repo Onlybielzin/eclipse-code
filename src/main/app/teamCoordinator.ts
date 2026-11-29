@@ -267,7 +267,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     }
     // Valida antes de criar a worktree. Se a outra ja subiu, a nova nao espera.
     const waitFor = input.waitForTaskId ? this.tasks.getTask(input.waitForTaskId) : null
-    const waitForTaskId = waitFor && !releasesWaitingTasks(waitFor.workflowStatus) ? waitFor.id : undefined
+    const waitForTaskId = waitFor && !this.releases(waitFor) ? waitFor.id : undefined
     const worktree = input.useWorktree
       ? await this.worktrees.create({
           projectRoot: project.rootPath,
@@ -332,10 +332,12 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     taskId: TaskId,
     options: { removeWorktree: boolean },
     finalStatus: 'lancado' | 'cancelado' = 'lancado',
+    /** Status personalizado com behavior 'done': arquiva como lancado e fica com o rotulo dele. */
+    customStatusId?: string,
   ): Promise<Task> {
     const task = this.tasks.getTask(taskId)
     await this.closeTaskAgents(taskId)
-    const archived = this.tasks.markTaskArchived(taskId, finalStatus)
+    const archived = this.tasks.markTaskArchived(taskId, finalStatus, customStatusId)
     if (options.removeWorktree && task.worktreePath) {
       const project = this.tasks.getProject(task.projectId)
       await this.worktrees.remove({
@@ -376,9 +378,24 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     return result
   }
 
-  /** Status personalizado escolhido pelo usuario (tasks.setStatus com customStatusId). */
+  /**
+   * Status personalizado escolhido pelo usuario (tasks.setStatus com customStatusId). O behavior
+   * decide: active so troca; standby fecha os agentes como em_espera; done arquiva como lancado.
+   */
   async setTaskCustomStatus(taskId: TaskId, customStatusId: string): Promise<Task> {
     const task = this.tasks.getTask(taskId)
+    if (task.workflowStatus === 'personalizado' && task.customStatusId === customStatusId) return task
+    // Status que nao existe segue para o TaskService, que recusa com not_found.
+    const behavior = this.tasks.listTaskStatuses().find((d) => d.id === customStatusId)?.behavior
+    if (behavior === 'done') {
+      // Ja arquivada (lancado, cancelado ou outro 'done'): so troca o rotulo, sem fechar nada de novo.
+      if (task.status === 'archived') {
+        const relabeled = this.tasks.setTaskCustomStatus(taskId, customStatusId, 'user')
+        await this.releaseWaitingTasks()
+        return relabeled
+      }
+      return this.archiveTask(taskId, { removeWorktree: false }, 'lancado', customStatusId)
+    }
     if (task.status === 'archived' && task.worktreePath && !existsSync(task.worktreePath)) {
       throw new DomainError(
         'unavailable',
@@ -386,6 +403,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         { taskId, worktreePath: task.worktreePath },
       )
     }
+    if (behavior === 'standby') await this.closeTaskAgents(taskId)
     return this.tasks.setTaskCustomStatus(taskId, customStatusId, 'user')
   }
 
@@ -528,7 +546,15 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const task = this.findTask(taskId)
     if (!task || task.status !== 'open' || task.workflowStatus !== 'esperando_outra') return false
     const other = task.waitForTaskId ? this.findTask(task.waitForTaskId) : null
-    return !!other && releasesWaitingTasks(other.workflowStatus)
+    return !!other && this.releases(other)
+  }
+
+  /** A tarefa libera quem espera por ela: subiu, lancado ou personalizado com behavior 'done'. */
+  private releases(task: Task): boolean {
+    const behavior = task.customStatusId
+      ? (this.tasks.listTaskStatuses().find((d) => d.id === task.customStatusId)?.behavior ?? null)
+      : null
+    return releasesWaitingTasks(task.workflowStatus, behavior)
   }
 
   private openLeaderAfterRelease(taskId: TaskId): Promise<unknown> {

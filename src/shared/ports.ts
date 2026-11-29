@@ -48,6 +48,7 @@ import type {
   Task,
   TaskStatusDefinition,
   TaskStatusOverride,
+  CustomStatusBehavior,
   CustomTaskStatus,
   TaskId,
   TaskKind,
@@ -110,7 +111,7 @@ export interface TaskStore {
   /** Configuracao do app (chave -> JSON). Ausente = null. */
   listCustomStatuses(): CustomTaskStatus[]
   insertCustomStatus(status: CustomTaskStatus): void
-  updateCustomStatus(id: string, name: string, color: string): void
+  updateCustomStatus(id: string, name: string, color: string, behavior: CustomStatusBehavior): void
   deleteCustomStatus(id: string): void
   listStatusOverrides(): TaskStatusOverride[]
   /** Grava o override; com name e color null apaga a linha. */
@@ -287,8 +288,11 @@ export interface TaskService {
   listTasks(projectId: ProjectId, options: { includeArchived: boolean }): Task[]
   getTask(id: TaskId): Task
   createTask(record: CreateTaskRecord): Task
-  /** Arquiva e marca 'lancado' (padrao) ou 'cancelado' (W3). */
-  markTaskArchived(id: TaskId, finalStatus?: 'lancado' | 'cancelado'): Task
+  /**
+   * Arquiva e marca 'lancado' (padrao) ou 'cancelado' (W3). Com customStatusId (status
+   * personalizado com behavior 'done') marca 'personalizado' com esse id.
+   */
+  markTaskArchived(id: TaskId, finalStatus?: 'lancado' | 'cancelado', customStatusId?: string): Task
   /**
    * Muda o status de trabalho a pedido de alguem. 'agent' nunca escreve pronto_lancar
    * em_espera, lancado nem cancelado ('forbidden') e nao tira deles. 'user' escolhe qualquer um:
@@ -297,18 +301,26 @@ export interface TaskService {
   setTaskWorkflowStatus(id: TaskId, to: TaskWorkflowStatus, actor: TaskWorkflowActor): Task
   /**
    * Poe a tarefa num status personalizado (W4). So o usuario escolhe ('forbidden' para 'agent');
-   * status inexistente = 'not_found'. Desarquiva como qualquer status aberto.
+   * status inexistente = 'not_found'. Desarquiva como qualquer status aberto; com behavior 'done'
+   * arquiva (precisa dos agentes fechados, como markTaskArchived).
    */
   setTaskCustomStatus(id: TaskId, customStatusId: string, actor: TaskWorkflowActor): Task
   /** Status na ordem da tela, com nome resolvido, cor e contagem de tarefas. */
   listTaskStatuses(): TaskStatusDefinition[]
   /** Nome unico (sem diferenciar maiusculas) entre todos os status; cor '#rrggbb'. */
-  createTaskStatus(input: { name: string; color: string }): TaskStatusDefinition
+  /** behavior padrao 'active'. */
+  createTaskStatus(input: {
+    name: string
+    color: string
+    behavior?: CustomStatusBehavior | undefined
+  }): TaskStatusDefinition
   /** color null = cor padrao; name null = nome padrao (so embutido). Emite task_statuses.changed. */
   updateTaskStatus(input: {
     id: string
     name?: string | null | undefined
     color?: string | null | undefined
+    /** So personalizado; 'status_in_use' se ha tarefa nele. */
+    behavior?: CustomStatusBehavior | undefined
   }): TaskStatusDefinition
   /** 'status_in_use' (details.task_count) com tarefa nele; embutido = 'invalid_input'. */
   deleteTaskStatus(id: string): void

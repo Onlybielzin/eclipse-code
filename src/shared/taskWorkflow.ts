@@ -10,14 +10,16 @@
  *
  * subiu (Lancada) e tratada como pronto_lancar: work_started nao mexe; question_opened e
  * leader_concluded seguem a regra acima. esperando_outra nao tem Lider: work_started nao mexe.
- * personalizado (status do usuario, W4): work_started nao mexe (a tarefa fica nele); question_opened e
- * leader_concluded saem dele. Em todos: lancado e cancelado nao mudam (W2). A automacao nunca produz pronto_lancar,
+ * personalizado (status do usuario, W4) segue o behavior dele. active: work_started nao mexe (a tarefa
+ * fica nele); question_opened e leader_concluded saem dele. standby: igual a em_espera (work_started
+ * tambem tira, para em_andamento). done: igual a lancado (nada tira, W2). Em todos: lancado e cancelado nao mudam (W2). A automacao nunca produz pronto_lancar,
  * subiu, esperando_outra, em_espera, lancado nem cancelado (W1); a espera automatica por inatividade nao e sinal daqui:
  * e o TeamCoordinator, com a configuracao ligada, no mesmo caminho do usuario.
  * So work_started, question_opened e leader_concluded tiram de em_espera.
  */
 import {
-  isArchivedWorkflowStatus,
+  statusArchives,
+  type CustomStatusBehavior,
   TASK_WORKFLOW_STATUS_LABELS,
   type Task,
   type TaskWorkflowStatus,
@@ -29,12 +31,20 @@ export type TaskWorkflowSignal =
 export function nextTaskWorkflowStatus(
   current: TaskWorkflowStatus,
   signal: TaskWorkflowSignal,
+  /** Behavior do status personalizado da tarefa; null nos embutidos. */
+  behavior: CustomStatusBehavior | null = null,
 ): TaskWorkflowStatus | null {
-  if (isArchivedWorkflowStatus(current)) return null
+  if (statusArchives(current, behavior)) return null
   let next: TaskWorkflowStatus | null
   switch (signal) {
     case 'work_started':
-      next = current === 'a_fazer' || current === 'em_revisao' || current === 'em_espera' ? 'em_andamento' : null
+      next =
+        current === 'a_fazer' ||
+        current === 'em_revisao' ||
+        current === 'em_espera' ||
+        (current === 'personalizado' && behavior === 'standby')
+          ? 'em_andamento'
+          : null
       break
     case 'question_opened':
       next = 'pergunta'
@@ -50,8 +60,11 @@ export function nextTaskWorkflowStatus(
 }
 
 /** A tarefa B espera a A: A ja subiu (ou foi lancada) e libera a B. */
-export function releasesWaitingTasks(status: TaskWorkflowStatus): boolean {
-  return status === 'subiu' || status === 'lancado'
+export function releasesWaitingTasks(
+  status: TaskWorkflowStatus,
+  behavior: CustomStatusBehavior | null = null,
+): boolean {
+  return status === 'subiu' || status === 'lancado' || (status === 'personalizado' && behavior === 'done')
 }
 
 /** Linha da tela para a tarefa que espera `other` (null = a outra nao existe mais). */

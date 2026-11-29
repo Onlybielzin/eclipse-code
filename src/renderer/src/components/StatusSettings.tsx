@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { TASK_STATUS_NAME_MAX, type TaskStatusDefinition } from '@shared/domain'
+import {
+  CUSTOM_STATUS_BEHAVIORS,
+  TASK_STATUS_NAME_MAX,
+  type CustomStatusBehavior,
+  type TaskStatusDefinition,
+} from '@shared/domain'
 import { useAppState, useStore } from '../store/context'
 import { TaskStatusIcon } from './TaskStatusMenu'
 
@@ -12,6 +17,11 @@ const NEW_KEY = '__novo'
 const NAME_ERROR = `O nome precisa ter de 1 a ${TASK_STATUS_NAME_MAX} letras.`
 const nameInvalid = (name: string) => name.trim().length < 1 || name.trim().length > TASK_STATUS_NAME_MAX
 const DEFAULT_COLOR = '#8891a1'
+const BEHAVIOR_LABELS: Record<CustomStatusBehavior, string> = {
+  active: 'Continuam trabalhando',
+  standby: 'Param (como Em espera)',
+  done: 'Param e concluem a tarefa (como Concluída)',
+}
 
 /**
  * Seção "Status" das Configurações: nome e cor de todos os status e criação e remoção dos
@@ -23,7 +33,11 @@ export function StatusSettings() {
   /** Nome em edição por status (some quando o main aceita). */
   const [names, setNames] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [creating, setCreating] = useState<{ name: string; color: string } | null>(null)
+  const [creating, setCreating] = useState<{
+    name: string
+    color: string
+    behavior: CustomStatusBehavior
+  } | null>(null)
   const [busy, setBusy] = useState(false)
   /** Trava síncrona: o estado `busy` só muda no próximo render, tarde para Enter seguido de blur. */
   const inFlight = useRef(false)
@@ -36,7 +50,7 @@ export function StatusSettings() {
   /** Salva uma mudança de uma linha; o erro do main fica na linha. */
   const save = async (
     def: TaskStatusDefinition,
-    patch: { name?: string | null; color?: string | null },
+    patch: { name?: string | null; color?: string | null; behavior?: CustomStatusBehavior },
   ) => {
     inFlight.current = true
     setBusy(true)
@@ -90,7 +104,7 @@ export function StatusSettings() {
     setBusy(true)
     clearError(NEW_KEY)
     try {
-      await store.createTaskStatus(creating.name.trim(), creating.color)
+      await store.createTaskStatus(creating.name.trim(), creating.color, creating.behavior)
       setCreating(null)
     } catch (err) {
       fail(NEW_KEY, err)
@@ -135,6 +149,14 @@ export function StatusSettings() {
                   disabled={busy}
                   onCommit={(color) => void save(def, { color })}
                 />
+                {!def.builtin && def.behavior && (
+                  <BehaviorField
+                    name={def.name}
+                    value={def.behavior}
+                    disabled={busy}
+                    onChange={(behavior) => void save(def, { behavior })}
+                  />
+                )}
                 {edited && (
                   <button
                     type="button"
@@ -195,6 +217,12 @@ export function StatusSettings() {
               disabled={busy}
               onCommit={(color) => setCreating((c) => (c ? { ...c, color } : c))}
             />
+            <BehaviorField
+              name="novo status"
+              value={creating.behavior}
+              disabled={busy}
+              onChange={(behavior) => setCreating((c) => (c ? { ...c, behavior } : c))}
+            />
             <button type="submit" className="primary" disabled={busy}>
               Criar status
             </button>
@@ -224,7 +252,7 @@ export function StatusSettings() {
           <button
             type="button"
             className="primary"
-            onClick={() => setCreating({ name: '', color: DEFAULT_COLOR })}
+            onClick={() => setCreating({ name: '', color: DEFAULT_COLOR, behavior: 'active' })}
           >
             Novo status
           </button>
@@ -273,5 +301,37 @@ function ColorField({
       defaultValue={value}
       disabled={disabled}
     />
+  )
+}
+
+/** O que acontece com o Líder e os membros quando a tarefa entra no status. */
+function BehaviorField({
+  name,
+  value,
+  disabled,
+  onChange,
+}: {
+  name: string
+  value: CustomStatusBehavior
+  disabled: boolean
+  onChange: (behavior: CustomStatusBehavior) => void
+}) {
+  return (
+    <label className="status-behavior">
+      <span>Agentes</span>
+      <select
+        className="field"
+        aria-label={`Agentes do status ${name}`}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value as CustomStatusBehavior)}
+      >
+        {CUSTOM_STATUS_BEHAVIORS.map((b) => (
+          <option key={b} value={b}>
+            {BEHAVIOR_LABELS[b]}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }

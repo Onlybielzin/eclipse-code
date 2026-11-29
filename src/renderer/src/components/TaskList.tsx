@@ -68,8 +68,8 @@ export function TaskList() {
     [tasks, filters, query, subtasks],
   )
   const { open: openTasks, archived } = useMemo(
-    () => splitTasks(visibleTasks, filters.sort),
-    [visibleTasks, filters.sort],
+    () => splitTasks(visibleTasks, filters.sort, statusDefs),
+    [visibleTasks, filters.sort, statusDefs],
   )
   const groups = useMemo(
     () => (filters.groupByStatus ? groupOpenTasks(openTasks, statusDefs) : []),
@@ -89,7 +89,7 @@ export function TaskList() {
   /** Painel Status: filtra a lista so por esse status; Concluída e Cancelada abrem o bloco. */
   const filterByStatus = (status: string) => {
     setFilters(normalizeTaskFilters({ ...filters, statuses: [status] }, statusDefs))
-    if (status === 'lancado' || status === 'cancelado') setArchivedCollapsed(false)
+    if (statusDefs.find((d) => d.id === status)?.archives) setArchivedCollapsed(false)
     scrollRef.current?.scrollTo?.({ top: 0 })
   }
   // Sem tarefa aberta visivel, o bloco abre sozinho (a lista nao parece vazia); o estado salvo fica.

@@ -21,7 +21,11 @@ import type {
   TaskStatusDefinition,
   UserQuestion,
 } from '@shared/domain'
-import { TASK_WORKFLOW_STATUSES, type TaskWorkflowStatus } from '@shared/domain'
+import {
+  TASK_WORKFLOW_STATUSES,
+  type CustomStatusBehavior,
+  type TaskWorkflowStatus,
+} from '@shared/domain'
 import type { BrainStatus } from '@shared/brain'
 import type { WallSnapshot } from '@shared/wall'
 import type { AgentLimitSettings } from '@shared/ports'
@@ -636,8 +640,12 @@ export class AppStore {
   }
 
   /** Criar, editar e apagar status: o erro sobe para a linha da pagina (nao vai para a faixa). */
-  async createTaskStatus(name: string, color: string): Promise<TaskStatusDefinition> {
-    const def = await this.call('taskStatuses.create', { name, color })
+  async createTaskStatus(
+    name: string,
+    color: string,
+    behavior?: CustomStatusBehavior,
+  ): Promise<TaskStatusDefinition> {
+    const def = await this.call('taskStatuses.create', behavior ? { name, color, behavior } : { name, color })
     await this.reloadStatusDefs()
     return def
   }
@@ -646,6 +654,7 @@ export class AppStore {
     id: string
     name?: string | null
     color?: string | null
+    behavior?: CustomStatusBehavior
   }): Promise<TaskStatusDefinition> {
     const def = await this.call('taskStatuses.update', input)
     await this.reloadStatusDefs()

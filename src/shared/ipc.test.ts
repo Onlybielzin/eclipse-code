@@ -47,6 +47,15 @@ describe('parseIpcInvokeRequest', () => {
       expect(ok('taskStatuses.update', { id: 'a_fazer', color: '#12345g' })).toBe(false)
       expect(ok('taskStatuses.update', { id: 'a_fazer', taskCount: 3 })).toBe(false)
     })
+    it('taskStatuses.create e update: behavior só active, standby ou done', () => {
+      for (const behavior of ['active', 'standby', 'done']) {
+        expect(ok('taskStatuses.create', { name: 'Ok', color: '#aabbcc', behavior })).toBe(true)
+        expect(ok('taskStatuses.update', { id: 'x', behavior })).toBe(true)
+      }
+      expect(ok('taskStatuses.create', { name: 'Ok', color: '#aabbcc', behavior: 'parado' })).toBe(false)
+      expect(ok('taskStatuses.update', { id: 'x', behavior: null })).toBe(false)
+      expect(ok('taskStatuses.update', { id: 'x', archives: true })).toBe(false)
+    })
     it('taskStatuses.delete e list são estritos', () => {
       expect(ok('taskStatuses.delete', { id: 'x' })).toBe(true)
       expect(ok('taskStatuses.delete', { id: 'x', force: true })).toBe(false)

@@ -13,14 +13,12 @@
  */
 import {
   TASK_KINDS,
-  isArchivedWorkflowStatus,
   TASK_WORKFLOW_STATUSES,
   taskStatusKey,
   type Subtask,
   type Task,
   type TaskKind,
   type TaskStatusDefinition,
-  type TaskWorkflowStatus,
 } from '@shared/domain'
 import { DEFAULT_STATUS_DEFS } from './statusDefs'
 
@@ -30,7 +28,8 @@ import { DEFAULT_STATUS_DEFS } from './statusDefs'
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const allIdsOf = (defs: readonly TaskStatusDefinition[]): string[] => defs.map((d) => d.id)
-const isArchivedKey = (key: string): boolean => isArchivedWorkflowStatus(key as TaskWorkflowStatus)
+const isArchivedKey = (key: string, defs: readonly TaskStatusDefinition[]): boolean =>
+  defs.find((d) => d.id === key)?.archives === true
 
 export const TASK_SORTS = ['updated', 'created', 'name', 'status'] as const
 export type TaskSort = (typeof TASK_SORTS)[number]
@@ -83,7 +82,7 @@ export const TASK_FILTER_PRESETS: readonly {
   {
     id: 'open',
     label: 'Abertas',
-    statuses: allIdsOf(DEFAULT_STATUS_DEFS).filter((s) => !isArchivedKey(s)),
+    statuses: allIdsOf(DEFAULT_STATUS_DEFS).filter((s) => !isArchivedKey(s, DEFAULT_STATUS_DEFS)),
   },
   { id: 'needs_me', label: 'Precisam de mim', statuses: ['pergunta', 'em_revisao'] },
   { id: 'all', label: 'Todas', statuses: [] },
@@ -131,7 +130,7 @@ export function applyPreset(
 
 /** "Abertas" inclui os personalizados; os outros atalhos tem lista fixa. */
 function presetStatuses(id: TaskFilterPresetId, defs: readonly TaskStatusDefinition[]): string[] {
-  if (id === 'open') return allIdsOf(defs).filter((s) => !isArchivedKey(s))
+  if (id === 'open') return allIdsOf(defs).filter((s) => !isArchivedKey(s, defs))
   return [...(TASK_FILTER_PRESETS.find((p) => p.id === id)?.statuses ?? [])]
 }
 

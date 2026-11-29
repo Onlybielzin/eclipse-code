@@ -791,6 +791,95 @@ describe('status da tarefa', () => {
   })
 })
 
+describe('status personalizado com behavior (agentes)', () => {
+  function closingMembers(closed: string[]) {
+    return {
+      onActivity: () => () => undefined,
+      onSessionExit: () => () => undefined,
+      isAlive: () => false,
+      close: async (id: string) => void closed.push(id),
+      dispose: async () => undefined,
+    } as unknown as MemberRuntime
+  }
+
+  it('standby: fecha Líder e membros, mantém aberta e sem arquivar', async () => {
+    const closed: string[] = []
+    const h = setup({ members: closingMembers(closed) })
+    const custom = h.tasks.createTaskStatus({ name: 'Pausada', color: '#ff0000', behavior: 'standby' })
+    await h.coordinator.ensureLeader(h.fx.task.id)
+    const working = seedWorkingSubtask(h.tasks, h.fx)
+    const task = await h.coordinator.setTaskCustomStatus(h.fx.task.id, custom.id)
+    expect(task).toMatchObject({
+      status: 'open', archivedAt: null, workflowStatus: 'personalizado', customStatusId: custom.id,
+    })
+    expect(closed).toEqual([working.session.id])
+    expect(h.killed).toEqual(['pty-1'])
+    expect(h.tasks.getLiveLeaderSession(h.fx.task.id)).toBeNull()
+    expect(h.removedWorktrees).toEqual([])
+    // work_started tira da espera: vai para em_andamento e zera o id.
+    expect(h.tasks.markTaskWorkStarted(h.fx.task.id)).toMatchObject({
+      workflowStatus: 'em_andamento', customStatusId: null,
+    })
+  })
+
+  it('active: os agentes seguem e nada fecha', async () => {
+    const h = setup()
+    const custom = h.tasks.createTaskStatus({ name: 'Bloqueada', color: '#ff0000' })
+    await h.coordinator.ensureLeader(h.fx.task.id)
+    const task = await h.coordinator.setTaskCustomStatus(h.fx.task.id, custom.id)
+    expect(task).toMatchObject({ status: 'open', customStatusId: custom.id })
+    expect(h.killed).toEqual([])
+    expect(h.tasks.getLiveLeaderSession(h.fx.task.id)).not.toBeNull()
+    expect(h.tasks.markTaskWorkStarted(h.fx.task.id)).toMatchObject({ customStatusId: custom.id })
+  })
+
+  it('done: fecha os agentes, arquiva, deixa a worktree e libera a tarefa que espera', async () => {
+    const h = setup({ withWorktrees: true })
+    const custom = h.tasks.createTaskStatus({ name: 'Entregue', color: '#00ff00', behavior: 'done' })
+    const b = await h.coordinator.createTask({
+      projectId: h.fx.project.id,
+      title: 'B',
+      kind: 'team',
+      useWorktree: true,
+      waitForTaskId: h.fx.task.id,
+    })
+    await h.settle()
+    expect(h.tasks.getTask(b.id).workflowStatus).toBe('esperando_outra')
+    await h.coordinator.ensureLeader(h.fx.task.id)
+    const task = await h.coordinator.setTaskCustomStatus(h.fx.task.id, custom.id)
+    await h.settle()
+    expect(task).toMatchObject({
+      status: 'archived', workflowStatus: 'personalizado', customStatusId: custom.id,
+    })
+    expect(h.killed).toEqual(['pty-1'])
+    expect(h.removedWorktrees).toEqual([])
+    expect(h.tasks.getTask(b.id).workflowStatus).toBe('a_fazer')
+  })
+
+  it('sair de done segue a regra de lancado: sem a worktree no disco é recusado, e a tarefa fica em done', async () => {
+    // O reabrir com a worktree no disco está em taskStatuses.test.ts (done -> em_revisao).
+    const h = setup()
+    const custom = h.tasks.createTaskStatus({ name: 'Entregue', color: '#00ff00', behavior: 'done' })
+    await h.coordinator.setTaskCustomStatus(h.fx.task.id, custom.id)
+    await expect(h.coordinator.setTaskStatus(h.fx.task.id, 'em_revisao')).rejects.toMatchObject({
+      code: 'unavailable',
+    })
+    expect(h.tasks.getTask(h.fx.task.id)).toMatchObject({ status: 'archived', customStatusId: custom.id })
+  })
+
+  it('standbyIdleTasks pula o personalizado active', async () => {
+    const h = setup()
+    h.tasks.saveAgentLimitSettings({
+      maxLiveAgents: null, maxLiveMembersPerTask: null, idleStandbyHours: 2, releasedDoneHours: 0,
+    })
+    const custom = h.tasks.createTaskStatus({ name: 'Bloqueada', color: '#ff0000', behavior: 'active' })
+    await h.coordinator.setTaskCustomStatus(h.fx.task.id, custom.id)
+    h.clock.time += 100 * 3_600_000
+    expect(await h.coordinator.standbyIdleTasks()).toEqual([])
+    expect(h.tasks.getTask(h.fx.task.id).workflowStatus).toBe('personalizado')
+  })
+})
+
 describe('em espera automática por inatividade', () => {
   const HOUR = 3_600_000
 
@@ -1159,6 +1248,18 @@ describe('Lançada (subiu) e tarefa que espera outra', () => {
     expect(h.coordinator.getTaskWaitInfo(b.id)).toEqual({
       message: `A tarefa "${h.fx.task.name}" foi cancelada. Inicie esta tarefa ou cancele.`,
     })
+  })
+
+  it('A cancelada vai para done: a B que esperava é liberada', async () => {
+    const h = setup({ withWorktrees: true })
+    const custom = h.tasks.createTaskStatus({ name: 'Entregue', color: '#00ff00', behavior: 'done' })
+    const b = await createB(h, h.fx.task.id)
+    await h.coordinator.setTaskStatus(h.fx.task.id, 'cancelado')
+    await h.settle()
+    expect(h.tasks.getTask(b.id).workflowStatus).toBe('esperando_outra')
+    await h.coordinator.setTaskCustomStatus(h.fx.task.id, custom.id)
+    await h.settle()
+    expect(h.tasks.getTask(b.id).workflowStatus).toBe('a_fazer')
   })
 
   it('a linha de espera mostra o nome e o status da A; sem espera devolve null', async () => {

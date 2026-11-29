@@ -2,7 +2,7 @@
 // e a migracao 14. SQLite em memoria, nenhum processo.
 import Database from 'better-sqlite3'
 import { describe, expect, it } from 'vitest'
-import { DomainError, type DomainEventEnvelope } from '@shared/domain'
+import { DomainError, statusArchives, type DomainEventEnvelope } from '@shared/domain'
 import { nextTaskWorkflowStatus } from '@shared/taskWorkflow'
 import { MIGRATIONS } from './migrations'
 import { migrate } from './sqliteTaskStore'
@@ -24,6 +24,30 @@ describe('regra pura com status personalizado', () => {
     expect(nextTaskWorkflowStatus('personalizado', 'questions_cleared')).toBeNull()
     expect(nextTaskWorkflowStatus('personalizado', 'question_opened')).toBe('pergunta')
     expect(nextTaskWorkflowStatus('personalizado', 'leader_concluded')).toBe('em_revisao')
+  })
+})
+
+describe('regra pura por behavior do personalizado', () => {
+  it('standby: work_started tira para em_andamento; pergunta e conclusão tiram', () => {
+    expect(nextTaskWorkflowStatus('personalizado', 'work_started', 'standby')).toBe('em_andamento')
+    expect(nextTaskWorkflowStatus('personalizado', 'question_opened', 'standby')).toBe('pergunta')
+    expect(nextTaskWorkflowStatus('personalizado', 'leader_concluded', 'standby')).toBe('em_revisao')
+  })
+  it('active segue igual: work_started não tira', () => {
+    expect(nextTaskWorkflowStatus('personalizado', 'work_started', 'active')).toBeNull()
+  })
+  it('done é final para a automação (W2), como lancado', () => {
+    for (const signal of ['work_started', 'question_opened', 'questions_cleared', 'leader_concluded'] as const) {
+      expect(nextTaskWorkflowStatus('personalizado', signal, 'done')).toBeNull()
+    }
+  })
+  it('statusArchives é a regra única de W3', () => {
+    expect(statusArchives('lancado', null)).toBe(true)
+    expect(statusArchives('cancelado', null)).toBe(true)
+    expect(statusArchives('em_espera', null)).toBe(false)
+    expect(statusArchives('personalizado', 'done')).toBe(true)
+    expect(statusArchives('personalizado', 'standby')).toBe(false)
+    expect(statusArchives('personalizado', 'active')).toBe(false)
   })
 })
 
@@ -101,6 +125,66 @@ describe('definições de status', () => {
   })
 })
 
+describe('behavior do status personalizado', () => {
+  it('padrão active; create aceita behavior; archives vem calculado; embutido tem null', () => {
+    const { service } = createHarness()
+    const a = service.createTaskStatus({ name: 'Um', color: '#ff0000' })
+    const b = service.createTaskStatus({ name: 'Dois', color: '#ff0000', behavior: 'standby' })
+    const c = service.createTaskStatus({ name: 'Três', color: '#ff0000', behavior: 'done' })
+    expect([a, b, c].map((d) => [d.behavior, d.archives])).toEqual([
+      ['active', false], ['standby', false], ['done', true],
+    ])
+    const list = service.listTaskStatuses()
+    expect(list.find((d) => d.id === 'em_espera')).toMatchObject({ behavior: null, archives: false })
+    expect(list.find((d) => d.id === 'lancado')).toMatchObject({ behavior: null, archives: true })
+    expect(list.find((d) => d.id === 'cancelado')).toMatchObject({ behavior: null, archives: true })
+  })
+
+  it('muda o behavior livre sem tarefas; com tarefa recusa com status_in_use', () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    const custom = service.createTaskStatus({ name: 'Bloqueada', color: '#ff0000' })
+    expect(service.updateTaskStatus({ id: custom.id, behavior: 'done' })).toMatchObject({
+      behavior: 'done', archives: true,
+    })
+    service.updateTaskStatus({ id: custom.id, behavior: 'active' })
+    service.setTaskCustomStatus(fx.task.id, custom.id, 'user')
+    const error = fail(() => service.updateTaskStatus({ id: custom.id, behavior: 'standby' }))
+    expect(error.code).toBe('status_in_use')
+    expect(error.message).toBe('Não dá para mudar: 1 tarefa está neste status.')
+    expect(service.listTaskStatuses().find((d) => d.id === custom.id)?.behavior).toBe('active')
+    // Mesmo valor não é mudança; nome e cor seguem livres.
+    expect(service.updateTaskStatus({ id: custom.id, behavior: 'active', name: 'Travada' }).name).toBe('Travada')
+    expect(fail(() => service.updateTaskStatus({ id: 'a_fazer', behavior: 'done' })).code).toBe('invalid_input')
+  })
+
+  it('done arquiva; a automação não tira; sair para status aberto reabre', () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    const custom = service.createTaskStatus({ name: 'Entregue', color: '#00ff00', behavior: 'done' })
+    expect(service.setTaskCustomStatus(fx.task.id, custom.id, 'user')).toMatchObject({
+      status: 'archived', workflowStatus: 'personalizado', customStatusId: custom.id,
+    })
+    expect(service.getTask(fx.task.id).archivedAt).not.toBeNull()
+    expect(service.markTaskWorkStarted(fx.task.id)).toMatchObject({ customStatusId: custom.id, status: 'archived' })
+    expect(fail(() => service.concludeTask(fx.task.id)).code).toBe('invalid_transition')
+    expect(fail(() => service.setTaskWorkflowStatus(fx.task.id, 'em_andamento', 'agent')).code).toBe('invalid_transition')
+    expect(service.setTaskWorkflowStatus(fx.task.id, 'em_revisao', 'user')).toMatchObject({
+      status: 'open', archivedAt: null, workflowStatus: 'em_revisao', customStatusId: null,
+    })
+  })
+
+  it('standby: work_started tira para em_andamento e zera customStatusId', () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    const custom = service.createTaskStatus({ name: 'Pausada', color: '#00ff00', behavior: 'standby' })
+    service.setTaskCustomStatus(fx.task.id, custom.id, 'user')
+    expect(service.markTaskWorkStarted(fx.task.id)).toMatchObject({
+      workflowStatus: 'em_andamento', customStatusId: null, status: 'open',
+    })
+  })
+})
+
 describe('tarefa em status personalizado (W4)', () => {
   function setup() {
     const { service } = createHarness()
@@ -147,6 +231,30 @@ describe('tarefa em status personalizado (W4)', () => {
   })
 })
 
+describe('migração 15', () => {
+  it('banco na versão 14 com status segue igual e ganha behavior active', () => {
+    const db = new Database(':memory:')
+    db.pragma('foreign_keys = ON')
+    for (const m of MIGRATIONS.filter((x) => x.version <= 14)) db.exec(m.sql)
+    db.pragma('user_version = 14')
+    db.exec(`
+      INSERT INTO projects VALUES ('p', 'p', '/p', 1, 1);
+      INSERT INTO custom_task_statuses VALUES ('c', 'Bloqueada', '#ff0000', 1);
+      INSERT INTO tasks (id, project_id, context_id, title, name, kind, status, workflow_status, custom_status_id,
+        created_at, updated_at) VALUES ('t1', 'p', 'c1', 'um', 'um', 'solo', 'open', 'personalizado', 'c', 1, 1);
+    `)
+    expect(migrate(db)).toBe(MIGRATIONS.at(-1)?.version)
+    expect(db.prepare('SELECT id, name, color, behavior, created_at FROM custom_task_statuses').all()).toEqual([
+      { id: 'c', name: 'Bloqueada', color: '#ff0000', behavior: 'active', created_at: 1 },
+    ])
+    expect(db.prepare('SELECT workflow_status, custom_status_id FROM tasks').all()).toEqual([
+      { workflow_status: 'personalizado', custom_status_id: 'c' },
+    ])
+    db.exec("UPDATE custom_task_statuses SET behavior = 'done' WHERE id = 'c'")
+    expect(() => db.exec("UPDATE custom_task_statuses SET behavior = 'outro' WHERE id = 'c'")).toThrow()
+  })
+})
+
 describe('migração 14', () => {
   it('banco na versão 13 com tarefas segue igual e ganha as tabelas novas', () => {
     const db = new Database(':memory:')
@@ -165,7 +273,7 @@ describe('migração 14', () => {
       { id: 't1', workflow_status: 'em_revisao', custom_status_id: null, wait_for_task_id: null },
       { id: 't2', workflow_status: 'esperando_outra', custom_status_id: null, wait_for_task_id: 't1' },
     ])
-    db.exec("INSERT INTO custom_task_statuses VALUES ('c', 'Bloqueada', '#ff0000', 1)")
+    db.exec("INSERT INTO custom_task_statuses (id, name, color, created_at) VALUES ('c', 'Bloqueada', '#ff0000', 1)")
     db.exec("UPDATE tasks SET workflow_status = 'personalizado', custom_status_id = 'c' WHERE id = 't1'")
     expect(() => db.exec("UPDATE tasks SET workflow_status = 'invalido' WHERE id = 't1'")).toThrow()
     expect(() => db.exec("INSERT INTO task_status_overrides VALUES ('personalizado', 'x', NULL)")).toThrow()

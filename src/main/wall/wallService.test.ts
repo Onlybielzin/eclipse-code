@@ -60,7 +60,7 @@ describe('buildWallSnapshot', () => {
 
   it('usa o nome e a cor resolvidos do status (renomeado ou personalizado)', async () => {
     const def = (id: string, name: string, color: string | null) =>
-      ({ id, name, color, builtin: false, defaultName: null, taskCount: 0, selectable: true })
+      ({ id, name, color, builtin: false, defaultName: null, taskCount: 0, selectable: true, behavior: 'active' as const, archives: false })
     const src = source(
       [
         task('a', 'p1', { workflowStatus: 'personalizado', customStatusId: 'c1' }),

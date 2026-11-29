@@ -325,6 +325,31 @@ describe('recuperação no boot', () => {
     h1.service.updateSession(waitingLeader.id, { status: 'running', providerSessionId: 'codex-w' })
     h1.service.setTaskWorkflowStatus(waiting.id, 'em_espera', 'user')
 
+    // Personalizado com behavior standby também não reabre; o active reabre como antes.
+    const standbyStatus = h1.service.createTaskStatus({ name: 'Pausada', color: '#00ff00', behavior: 'standby' })
+    const paused = h1.service.createTask({
+      projectId: fx.project.id,
+      title: 'Standby personalizado',
+      kind: 'solo',
+      worktreePath: null,
+      branch: null,
+      baseBranch: null,
+      leadRoleId: null,
+      soloProvider: 'codex',
+    })
+    const pausedLeader = h1.service.openSession({
+      taskId: paused.id,
+      subtaskId: null,
+      roleId: null,
+      kind: 'leader-pty',
+      provider: 'codex',
+      model: null,
+      cwd: '/repo/projeto',
+      providerSessionId: null,
+    })
+    h1.service.updateSession(pausedLeader.id, { status: 'running', providerSessionId: 'codex-p' })
+    h1.service.setTaskCustomStatus(paused.id, standbyStatus.id, 'user')
+
     const h2 = reboot(h1, 'b')
     const report = h2.service.recoverAfterRestart()
     expect(report.leadersToResume.map((s) => [s.taskId, s.providerSessionId])).toEqual([

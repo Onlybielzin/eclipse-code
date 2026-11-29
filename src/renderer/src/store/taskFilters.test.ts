@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TASK_WORKFLOW_STATUSES, type TaskStatusDefinition } from '@shared/domain'
+import { splitTasks } from './format'
 import { DEFAULT_STATUS_DEFS } from './statusDefs'
 import { makeSubtask, makeTask } from '../test/fakeApi'
 import {
@@ -102,6 +103,30 @@ describe('presets e normalização', () => {
   })
 })
 
+describe('status personalizado que conclui a tarefa', () => {
+  const done: TaskStatusDefinition = {
+    id: '22222222-2222-4222-8222-222222222222',
+    builtin: false,
+    name: 'Entregue',
+    defaultName: null,
+    color: null,
+    taskCount: 1,
+    selectable: true,
+    behavior: 'done',
+    archives: true,
+  }
+  const defs = [...DEFAULT_STATUS_DEFS, done]
+
+  it('o atalho "Abertas" esconde o status done e a lista o põe nas encerradas', () => {
+    const open = applyPreset(EMPTY_TASK_FILTERS, 'open', defs)
+    expect(open.statuses).not.toContain(done.id)
+    expect(open.statuses).toContain('a_fazer')
+    const task = makeTask('f', 'entregue', { workflowStatus: 'personalizado', customStatusId: done.id })
+    expect(filterTasks([task], open, '', {})).toEqual([])
+    expect(splitTasks([task], 'updated', defs)).toEqual({ open: [], archived: [task] })
+  })
+})
+
 describe('atalho "Abertas" e status novo', () => {
   it('filtro "Abertas" salvo mostra a tarefa de um status criado depois', () => {
     const custom: TaskStatusDefinition = {
@@ -112,6 +137,8 @@ describe('atalho "Abertas" e status novo', () => {
       color: null,
       taskCount: 1,
       selectable: true,
+      behavior: 'active',
+      archives: false,
     }
     const defs = [...DEFAULT_STATUS_DEFS, custom]
     const saved = parseTaskFilters(

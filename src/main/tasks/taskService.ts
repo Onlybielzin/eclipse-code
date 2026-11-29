@@ -17,7 +17,7 @@
  *   I6. Status de trabalho da tarefa (W1-W3 em domain.ts): so muda aqui, na mesma transacao
  *       do fato que o causou (subtarefa em working, pergunta aberta/fechada, tarefa_concluir,
  *       pedido do usuario). Agente nunca escreve pronto_lancar/em_espera/lancado/cancelado
- *       (unica excecao: a espera automatica por inatividade, ligada na configuracao, em TeamCoordinator.standbyIdleTasks); lancado ou cancelado <=> arquivada.
+ *       (unica excecao: a espera automatica por inatividade, ligada na configuracao, em TeamCoordinator.standbyIdleTasks); lancado, cancelado ou personalizado 'done' <=> arquivada (W3).
  */
 import { DEFAULT_ROLES } from './defaultRoles'
 import { basename, isAbsolute, resolve } from 'node:path'
@@ -27,6 +27,7 @@ import {
   MAX_ACTIVITY_TEXT_CHARS,
   canTransitionSubtask,
   isArchivedWorkflowStatus,
+  statusArchives,
   isFinalSubtaskState,
   isUserOnlyTaskWorkflowStatus,
   TASK_STATUS_COLOR_PATTERN,
@@ -34,6 +35,7 @@ import {
   TASK_WORKFLOW_STATUSES,
   type TaskStatusDefinition,
   TASK_WORKFLOW_STATUS_LABELS,
+  type CustomStatusBehavior,
   type ActivityEvent,
   type ActivityEventDraft,
   type ActivityPayload,
@@ -536,7 +538,11 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
    * Arquiva a tarefa. Recusa ('conflict') se ainda houver sessao aberta: o
    * TeamCoordinator fecha os agentes antes. Subtarefas nao finais viram 'canceled'.
    */
-  markTaskArchived(id: TaskId, finalStatus: 'lancado' | 'cancelado' = 'lancado'): Task {
+  markTaskArchived(
+    id: TaskId,
+    finalStatus: 'lancado' | 'cancelado' = 'lancado',
+    customStatusId?: string,
+  ): Task {
     return this.write(() => {
       const task = this.getTask(id)
       if (task.status === 'archived') return task
@@ -560,8 +566,8 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       const archived: Task = {
         ...this.getTask(id),
         status: 'archived',
-        workflowStatus: finalStatus,
-        customStatusId: null,
+        workflowStatus: customStatusId ? 'personalizado' : finalStatus,
+        customStatusId: customStatusId ?? null,
         archivedAt: now,
         updatedAt: now,
       }
@@ -586,7 +592,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
             { taskId: id, to },
           )
         }
-        if (isArchivedWorkflowStatus(task.workflowStatus)) {
+        if (this.taskArchives(task)) {
           throw new DomainError(
             'invalid_transition',
             'tarefa lançada ou cancelada não muda por automação',
@@ -630,10 +636,16 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       if (task.workflowStatus === 'personalizado' && task.customStatusId === customStatusId) {
         return task
       }
+      const behavior = this.store.listCustomStatuses().find((c) => c.id === customStatusId)?.behavior
+      // 'done' arquiva como lancado (W3); ja arquivada so troca o rotulo.
+      if (behavior === 'done' && task.status !== 'archived') {
+        return this.markTaskArchived(id, 'lancado', customStatusId)
+      }
+      const archived = behavior === 'done'
       const next: Task = {
         ...task,
-        status: 'open',
-        archivedAt: null,
+        status: archived ? 'archived' : 'open',
+        archivedAt: archived ? task.archivedAt : null,
         workflowStatus: 'personalizado',
         customStatusId,
         updatedAt: this.clock.now(),
@@ -660,6 +672,8 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       color: overrides.get(status)?.color ?? null,
       taskCount: byStatus[status] ?? 0,
       selectable: status !== 'esperando_outra',
+      behavior: null,
+      archives: isArchivedWorkflowStatus(status),
     })
     const builtins = TASK_WORKFLOW_STATUSES.filter((s) => s !== 'personalizado')
     const at = builtins.indexOf('em_espera')
@@ -672,17 +686,29 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         color: c.color,
         taskCount: byCustom[c.id] ?? 0,
         selectable: true,
+        behavior: c.behavior,
+        archives: c.behavior === 'done',
       }),
     )
     return [...builtins.slice(0, at).map(builtin), ...custom, ...builtins.slice(at).map(builtin)]
   }
 
-  createTaskStatus(input: { name: string; color: string }): TaskStatusDefinition {
+  createTaskStatus(input: {
+    name: string
+    color: string
+    behavior?: CustomStatusBehavior | undefined
+  }): TaskStatusDefinition {
     return this.write(() => {
       const name = this.checkStatusName(input.name, null)
       const color = checkStatusColor(input.color)
       const id = this.ids.newId()
-      this.store.insertCustomStatus({ id, name, color, createdAt: this.clock.now() })
+      this.store.insertCustomStatus({
+        id,
+        name,
+        color,
+        behavior: input.behavior ?? 'active',
+        createdAt: this.clock.now(),
+      })
       this.emit({ type: 'task_statuses.changed' })
       return this.getStatusDefinition(id)
     })
@@ -692,9 +718,26 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     id: string
     name?: string | null | undefined
     color?: string | null | undefined
+    behavior?: CustomStatusBehavior | undefined
   }): TaskStatusDefinition {
     return this.write(() => {
       const current = this.getStatusDefinition(input.id)
+      if (input.behavior !== undefined && current.builtin) {
+        throw new DomainError('invalid_input', 'status embutido não tem comportamento', {
+          param: 'behavior',
+        })
+      }
+      if (
+        input.behavior !== undefined &&
+        input.behavior !== current.behavior &&
+        current.taskCount > 0
+      ) {
+        throw new DomainError(
+          'status_in_use',
+          `Não dá para mudar: ${current.taskCount} ${current.taskCount === 1 ? 'tarefa está' : 'tarefas estão'} neste status.`,
+          { task_count: current.taskCount, param: 'behavior' },
+        )
+      }
       if (input.name === null && !current.builtin) {
         throw new DomainError('invalid_input', 'status personalizado precisa de nome', {
           param: 'name',
@@ -719,7 +762,12 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
           color,
         })
       } else {
-        this.store.updateCustomStatus(current.id, checkedName, color ?? current.color ?? '')
+        this.store.updateCustomStatus(
+          current.id,
+          checkedName,
+          color ?? current.color ?? '',
+          input.behavior ?? current.behavior ?? 'active',
+        )
       }
       this.emit({ type: 'task_statuses.changed' })
       return this.getStatusDefinition(current.id)
@@ -812,7 +860,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
   concludeTask(id: TaskId): Task {
     return this.write(() => {
       const task = this.getTask(id)
-      if (isArchivedWorkflowStatus(task.workflowStatus)) {
+      if (this.taskArchives(task)) {
         throw new DomainError('invalid_transition', 'a tarefa já foi lançada ou cancelada', {
           taskId: id,
         })
@@ -829,10 +877,21 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     })
   }
 
+  /** Behavior do status personalizado da tarefa; null fora de personalizado. */
+  private customBehavior(task: Task): CustomStatusBehavior | null {
+    if (!task.customStatusId) return null
+    return this.store.listCustomStatuses().find((c) => c.id === task.customStatusId)?.behavior ?? null
+  }
+
+  /** W3 para a tarefa: o status dela (embutido ou personalizado) arquiva. */
+  private taskArchives(task: Task): boolean {
+    return statusArchives(task.workflowStatus, this.customBehavior(task))
+  }
+
   /** Aplica a regra automatica (taskWorkflow.ts). Chamar sempre dentro de write(). */
   private applyTaskSignal(id: TaskId, signal: TaskWorkflowSignal): Task {
     const task = this.getTask(id)
-    const to = nextTaskWorkflowStatus(task.workflowStatus, signal)
+    const to = nextTaskWorkflowStatus(task.workflowStatus, signal, this.customBehavior(task))
     // Todo sinal e atividade: grava o updatedAt mesmo sem mudar o status.
     return this.touch(task, to ?? task.workflowStatus)
   }
@@ -1643,7 +1702,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       )
       for (const taskId of lostLeaderTasks) {
         const task = this.store.getTask(taskId)
-        if (!task || task.status !== 'open' || task.workflowStatus === 'em_espera' || task.workflowStatus === 'esperando_outra') continue
+        if (!task || task.status !== 'open' || task.workflowStatus === 'em_espera' || task.workflowStatus === 'esperando_outra' || this.customBehavior(task) === 'standby') continue
         if (this.getLiveLeaderSession(taskId)) continue
         const latest = this.getLatestLeaderSession(taskId)
         if (latest && latest.providerSessionId) report.leadersToResume.push(latest)

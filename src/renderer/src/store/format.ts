@@ -1,5 +1,5 @@
 import {
-  isArchivedWorkflowStatus,
+  taskArchives,
   taskStatusKey,
   type TaskStatusDefinition,
   SUBTASK_STATE_LABELS,
@@ -12,6 +12,7 @@ import {
   type TaskWorkflowStatus,
   type UserQuestion,
 } from '@shared/domain'
+import { DEFAULT_STATUS_DEFS } from './statusDefs'
 import type { TaskSort } from './taskFilters'
 
 /**
@@ -117,11 +118,12 @@ export function sortTasks(tasks: readonly Task[], sort: TaskSort = 'updated'): T
 export function splitTasks(
   tasks: readonly Task[],
   sort: TaskSort = 'updated',
+  defs: readonly TaskStatusDefinition[] = DEFAULT_STATUS_DEFS,
 ): { open: Task[]; archived: Task[] } {
   const sorted = sortTasks(tasks, sort)
   return {
-    open: sorted.filter((t) => !isArchivedWorkflowStatus(t.workflowStatus)),
-    archived: sorted.filter((t) => isArchivedWorkflowStatus(t.workflowStatus)),
+    open: sorted.filter((t) => !taskArchives(defs, t)),
+    archived: sorted.filter((t) => taskArchives(defs, t)),
   }
 }
 

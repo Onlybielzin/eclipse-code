@@ -140,12 +140,15 @@ export type TaskStatus = (typeof TASK_STATUSES)[number]
  *       - esperando_outra: so o app escreve, na criacao com depois_de (o menu de status nao oferece);
  *         quando a outra vira subiu ou lancado, o app move a tarefa para a_fazer e abre o Lider.
  *   W2. lancado e cancelado sao finais para a automacao: nada automatico tira a tarefa de la.
- *   W3. status 'archived' <=> workflowStatus em ('lancado','cancelado') (lancar ou cancelar
- *       arquiva; sair dos dois para um status aberto desarquiva).
+ *   W3. status 'archived' <=> lancado, cancelado ou personalizado com behavior 'done' (lancar,
+ *       cancelar ou escolher esse personalizado arquiva; sair para um status aberto desarquiva).
+ *       statusArchives e a unica regra; o main entrega o resultado em TaskStatusDefinition.archives.
  *   W4. workflowStatus === 'personalizado' <=> customStatusId !== null. 'personalizado' e o valor
  *       embutido de todo status criado pelo usuario (custom_task_statuses); o id do status fica em
- *       customStatusId. So o usuario escolhe, nunca arquiva, e work_started nao tira dele.
- *       Toda mudanca para outro status zera customStatusId, as automaticas (pergunta, em_revisao) tambem.
+ *       customStatusId. So o usuario escolhe. O behavior do status decide o efeito nos agentes:
+ *       'active' (padrao) os agentes seguem e work_started nao tira; 'standby' fecha os agentes como
+ *       em_espera e work_started, pergunta e conclusao tiram; 'done' arquiva como lancado e a
+ *       automacao nao tira (W2). Toda mudanca para outro status zera customStatusId, as automaticas tambem.
  */
 export const TASK_WORKFLOW_STATUSES = [
   'a_fazer',
@@ -176,9 +179,21 @@ export const TASK_WORKFLOW_STATUS_LABELS: Record<TaskWorkflowStatus, string> = {
   cancelado: 'Cancelada',
 }
 
-/** Status que arquivam a tarefa (W3). */
+/** Efeito de um status personalizado nos agentes (W4). */
+export const CUSTOM_STATUS_BEHAVIORS = ['active', 'standby', 'done'] as const
+export type CustomStatusBehavior = (typeof CUSTOM_STATUS_BEHAVIORS)[number]
+
+/** Status embutido que arquiva a tarefa (W3). Para o personalizado, use statusArchives. */
 export function isArchivedWorkflowStatus(status: TaskWorkflowStatus): boolean {
   return status === 'lancado' || status === 'cancelado'
+}
+
+/** Regra unica de W3: o status (embutido ou personalizado com o behavior dele) arquiva a tarefa? */
+export function statusArchives(
+  status: TaskWorkflowStatus,
+  behavior: CustomStatusBehavior | null,
+): boolean {
+  return status === 'personalizado' ? behavior === 'done' : isArchivedWorkflowStatus(status)
 }
 
 /** Status que agente e automacao nunca escrevem (W1). */
@@ -261,6 +276,10 @@ export interface TaskStatusDefinition {
   taskCount: number
   /** false so em esperando_outra: o usuario edita nome e cor, mas nao escolhe na tarefa. */
   selectable: boolean
+  /** Efeito nos agentes (W4); null nos embutidos. */
+  behavior: CustomStatusBehavior | null
+  /** Tarefa neste status fica arquivada (W3), ja calculado pelo main. */
+  archives: boolean
 }
 
 /** Status criado pelo usuario (tabela custom_task_statuses). */
@@ -268,6 +287,7 @@ export interface CustomTaskStatus {
   id: string
   name: string
   color: string
+  behavior: CustomStatusBehavior
   createdAt: EpochMs
 }
 
@@ -284,6 +304,15 @@ export const TASK_STATUS_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 /** Chave do status da tarefa nas definicoes: id do personalizado ou o status embutido. */
 export function taskStatusKey(task: Pick<Task, 'workflowStatus' | 'customStatusId'>): string {
   return task.customStatusId ?? task.workflowStatus
+}
+
+/** A tarefa esta num status que arquiva (W3)? Usa o archives da definicao; sem ela, a regra do embutido. */
+export function taskArchives(
+  defs: readonly Pick<TaskStatusDefinition, 'id' | 'archives'>[],
+  task: Pick<Task, 'workflowStatus' | 'customStatusId'>,
+): boolean {
+  const key = taskStatusKey(task)
+  return defs.find((d) => d.id === key)?.archives ?? isArchivedWorkflowStatus(task.workflowStatus)
 }
 
 /** Nome do status da tarefa para qualquer texto: o resolvido da definicao ou o rotulo padrao. */

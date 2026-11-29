@@ -6,6 +6,7 @@
 import { z } from 'zod'
 import { isAbsolutePath } from './paths'
 import {
+  CUSTOM_STATUS_BEHAVIORS,
   DELIVERY_STATES,
   MAX_QUESTION_ITEMS,
   MAX_QUESTION_OPTIONS,
@@ -44,6 +45,7 @@ export const taskWorkflowStatusSchema = z.enum(TASK_WORKFLOW_STATUSES)
 /** Nome de status: aparado, 1 a 40 letras. A unicidade e do TaskService. */
 export const taskStatusNameSchema = z.string().trim().min(1).max(TASK_STATUS_NAME_MAX)
 export const taskStatusColorSchema = z.string().regex(TASK_STATUS_COLOR_PATTERN)
+export const customStatusBehaviorSchema = z.enum(CUSTOM_STATUS_BEHAVIORS)
 export const deliveryStateSchema = z.enum(DELIVERY_STATES)
 
 export const jsonObjectSchema: z.ZodType<JsonObject> = z.record(

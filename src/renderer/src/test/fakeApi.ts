@@ -16,7 +16,7 @@ import type {
   UserQuestion,
 } from '@shared/domain'
 import type { WallSnapshot } from '@shared/wall'
-import { isArchivedWorkflowStatus, taskStatusKey } from '@shared/domain'
+import { isArchivedWorkflowStatus, taskStatusKey, type CustomStatusBehavior } from '@shared/domain'
 import { DEFAULT_STATUS_DEFS } from '../store/statusDefs'
 import { describeTaskWait } from '@shared/taskWorkflow'
 import type {
@@ -453,6 +453,8 @@ export class FakeApi implements EclipseApi {
           color: String(input.color),
           taskCount: 0,
           selectable: true,
+          behavior: (input.behavior as CustomStatusBehavior | undefined) ?? 'active',
+          archives: input.behavior === 'done',
         }
         const at = this.statusDefs.findIndex((x) => x.id === 'em_espera')
         this.statusDefs.splice(at, 0, def)
@@ -463,6 +465,14 @@ export class FakeApi implements EclipseApi {
         if (!current) throw new Error('status inexistente no fake')
         if ('name' in input) current.name = (input.name as string | null) ?? current.defaultName ?? current.name
         if ('color' in input) current.color = input.color as string | null
+        if (input.behavior !== undefined) {
+          const n = d.tasks.filter((t) => taskStatusKey(t) === current.id).length
+          if (n > 0 && input.behavior !== current.behavior) {
+            throw new Error(`Não dá para mudar: ${n} tarefas estão neste status.`)
+          }
+          current.behavior = input.behavior as CustomStatusBehavior
+          current.archives = current.behavior === 'done'
+        }
         return current
       }
       case 'taskStatuses.delete':
@@ -472,12 +482,13 @@ export class FakeApi implements EclipseApi {
         const current = d.tasks.find((t) => t.id === input.taskId)
         if (!current) throw new Error('tarefa inexistente no fake')
         if (typeof input.customStatusId === 'string') {
+          const archives = this.statusDefs.find((x) => x.id === input.customStatusId)?.archives === true
           const next: Task = {
             ...current,
             workflowStatus: 'personalizado',
             customStatusId: input.customStatusId,
-            status: 'open',
-            archivedAt: null,
+            status: archives ? 'archived' : 'open',
+            archivedAt: archives ? T0 + 60_000 : null,
             updatedAt: current.updatedAt + 1,
           }
           d.tasks = d.tasks.map((t) => (t.id === next.id ? next : t))

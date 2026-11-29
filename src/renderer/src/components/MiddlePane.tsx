@@ -52,7 +52,12 @@ export function MiddlePane() {
 
   // Em espera nao abre o Lider so por estar selecionada: o usuario clica em Retomar.
   const [resumedId, setResumedId] = useState<string | null>(null)
-  if (resumedId && task?.workflowStatus !== 'em_espera') setResumedId(null)
+  const statusDefs = useAppState((s) => s.statusDefs)
+  // Em espera, ou personalizado cujo status para os agentes: a tela oferece Retomar.
+  const standby =
+    task?.workflowStatus === 'em_espera' ||
+    (task !== null && statusDefs.find((d) => d.id === task.customStatusId)?.behavior === 'standby')
+  if (resumedId && !standby) setResumedId(null)
   const closeBrain = (
     <button
       type="button"
@@ -146,7 +151,7 @@ export function MiddlePane() {
               </div>
             ) : task.workflowStatus === 'esperando_outra' ? (
               <TaskWaiting task={task} />
-            ) : task.workflowStatus === 'em_espera' && resumedId !== task.id ? (
+            ) : standby && resumedId !== task.id ? (
               <div className="empty" data-testid="task-standby">
                 <p>Tarefa em espera. Os agentes estão fechados.</p>
                 <button type="button" onClick={() => setResumedId(task.id)}>

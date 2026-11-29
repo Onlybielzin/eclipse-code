@@ -1,4 +1,5 @@
 import {
+  isArchivedWorkflowStatus,
   TASK_WORKFLOW_STATUS_LABELS,
   TASK_WORKFLOW_STATUSES,
   taskStatusKey,
@@ -17,6 +18,8 @@ export const DEFAULT_STATUS_DEFS: TaskStatusDefinition[] = TASK_WORKFLOW_STATUSE
   color: null,
   taskCount: 0,
   selectable: id !== 'esperando_outra',
+  behavior: null,
+  archives: isArchivedWorkflowStatus(id),
 }))
 
 /** Definição de uma chave (status embutido ou id de personalizado); nunca falta. */
@@ -33,6 +36,8 @@ export function statusDefOf(
       color: null,
       taskCount: 0,
       selectable: true,
+      behavior: 'active',
+      archives: false,
     }
   )
 }

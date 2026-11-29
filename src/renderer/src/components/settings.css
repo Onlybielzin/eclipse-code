@@ -288,6 +288,18 @@
   background: var(--bg);
   border-color: var(--line-2);
 }
+.status-behavior {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted, inherit);
+  font-size: 12px;
+}
+.status-behavior .field {
+  height: 32px;
+  max-width: 260px;
+}
 .status-color {
   flex: none;
   width: 36px;

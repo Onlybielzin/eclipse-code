@@ -356,6 +356,15 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE tasks ADD COLUMN custom_status_id TEXT REFERENCES custom_task_statuses(id);
     `,
   },
+  {
+    version: 15,
+    name: 'comportamento do status personalizado',
+    // active = agentes seguem (igual a antes); standby = como em_espera; done = como lancado.
+    sql: `
+      ALTER TABLE custom_task_statuses ADD COLUMN behavior TEXT NOT NULL DEFAULT 'active'
+        CHECK (behavior IN ('active', 'standby', 'done'));
+    `,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

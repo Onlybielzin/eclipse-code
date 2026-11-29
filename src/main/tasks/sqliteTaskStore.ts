@@ -40,6 +40,7 @@ import type {
   TaskStatus,
   TaskStatusOverride,
   TaskWorkflowStatus,
+  CustomStatusBehavior,
   CustomTaskStatus,
   Turn,
   TurnError,
@@ -336,22 +337,23 @@ export class SqliteTaskStore implements TaskStore {
         id: str(r['id']),
         name: str(r['name']),
         color: str(r['color']),
+        behavior: str(r['behavior']) as CustomStatusBehavior,
         createdAt: num(r['created_at']),
       }),
     )
   }
   insertCustomStatus(s: CustomTaskStatus): void {
     this.run(
-      'INSERT INTO custom_task_statuses (id, name, color, created_at) VALUES (@id, @name, @color, @createdAt)',
+      `INSERT INTO custom_task_statuses (id, name, color, behavior, created_at)
+       VALUES (@id, @name, @color, @behavior, @createdAt)`,
       { ...s },
     )
   }
-  updateCustomStatus(id: string, name: string, color: string): void {
-    this.run('UPDATE custom_task_statuses SET name = @name, color = @color WHERE id = @id', {
-      id,
-      name,
-      color,
-    })
+  updateCustomStatus(id: string, name: string, color: string, behavior: CustomStatusBehavior): void {
+    this.run(
+      'UPDATE custom_task_statuses SET name = @name, color = @color, behavior = @behavior WHERE id = @id',
+      { id, name, color, behavior },
+    )
   }
   deleteCustomStatus(id: string): void {
     this.run('DELETE FROM custom_task_statuses WHERE id = @id', { id })
