@@ -8,6 +8,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import { findUrls } from './findUrls'
 import { dropPathsText } from './dropPaths'
+import { watchAtlasRefresh } from './atlasRefresh'
 import { clipboardKeyAction, isImageOnlyPaste } from './clipboardKeys'
 
 export interface XtermHandle {
@@ -52,13 +53,24 @@ export function createXterm(container: HTMLElement): XtermHandle {
   const fitAddon = new FitAddon()
   term.loadAddon(fitAddon)
   term.open(container)
+  let webgl: WebglAddon | null = null
   try {
-    const webgl = new WebglAddon()
-    webgl.onContextLoss(() => webgl.dispose())
-    term.loadAddon(webgl)
+    const addon = new WebglAddon()
+    addon.onContextLoss(() => {
+      addon.dispose()
+      webgl = null
+    })
+    term.loadAddon(addon)
+    webgl = addon
   } catch {
     // sem WebGL: o xterm segue com o renderizador DOM
   }
+  // Atlas de glifos compartilhado fica velho (letras trocadas): limpa e redesenha nos gatilhos.
+  const stopAtlasWatch = watchAtlasRefresh(() => {
+    if (!webgl) return
+    webgl.clearTextureAtlas()
+    term.refresh(0, term.rows - 1)
+  })
   term.registerLinkProvider({
     provideLinks: (y, callback) => {
       const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? ''
@@ -147,6 +159,10 @@ export function createXterm(container: HTMLElement): XtermHandle {
     },
     resize: (cols, rows) => term.resize(cols, rows),
     focus: () => term.focus(),
-    dispose: () => term.dispose(),
+    dispose: () => {
+      stopAtlasWatch()
+      webgl = null
+      term.dispose()
+    },
   }
 }
