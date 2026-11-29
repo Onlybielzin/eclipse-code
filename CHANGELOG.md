@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.27 - 2026-11-29
+
+- Terminal: corrigidas as letras trocadas que às vezes apareciam no meio das palavras. O terminal se redesenha quando a janela ganha foco, quando a aba volta a ficar visível, quando o zoom ou o monitor muda e quando as fontes terminam de carregar.
+
 ## 0.1.26 - 2026-11-27
 
 - Eclipse no celular: em Configurações > Celular, ligue o acesso e abra o link de pareamento no celular, pela Tailscale (rode uma vez `tailscale serve --bg 47821`). A tela de celular mostra uma coluna por vez (Tarefas, Líder, Subtarefas), com uma barra para digitar no terminal do Líder. No Chrome, "Adicionar à tela inicial" instala como app.
