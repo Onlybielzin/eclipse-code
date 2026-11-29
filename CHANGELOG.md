@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.28 - 2026-11-29
+
+- Status próprios: cada status novo escolhe o que acontece com os agentes. "Continuam trabalhando", "Param (como Em espera)" fecha o Líder e os membros e deixa a tarefa aberta, e "Param e concluem a tarefa (como Concluída)" fecha os agentes e encerra a tarefa. Um status com tarefas não muda de opção.
+
 ## 0.1.27 - 2026-11-29
 
 - Aba Revisão na tarefa: mostra os arquivos mudados contra a base, o diff colorido com números de linha, o arquivo inteiro e a árvore de pastas. Só leitura.
