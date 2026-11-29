@@ -1,5 +1,6 @@
 import {
   app,
+  autoUpdater as nativeUpdater,
   BrowserWindow,
   Notification,
   dialog,
@@ -31,6 +32,7 @@ import {
 } from './app'
 import { autoUpdater } from 'electron-updater'
 import { createNotificationHolder } from './app/electronNotifier'
+import { createQuitGuard } from './app/quitGuard'
 import { attachExternalLinks } from './app/externalLinks'
 import { applyLoginShellPath } from './app/loginShellPath'
 import { DomainError } from '@shared/domain'
@@ -66,6 +68,35 @@ const windows = new Set<number>()
 let releaseWindow: (id: number) => void = () => {}
 let updater: ReturnType<typeof createUpdater> | null = null
 
+/** Fechar o app pergunta antes: fechar sem querer para todos os agentes de uma vez. */
+const quitGuard = createQuitGuard(async () => {
+  const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const options = {
+    type: 'question' as const,
+    buttons: ['Cancelar', 'Fechar'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    title: APP_PRODUCT_NAME,
+    message: 'Fechar o Eclipse Code?',
+    detail: 'Os agentes que estão trabalhando vão parar. Os Líderes voltam quando você abrir o app de novo.',
+  }
+  const { response } = parent
+    ? await dialog.showMessageBox(parent, options)
+    : await dialog.showMessageBox(options)
+  return response === 1
+}, () => app.quit())
+// Testes nunca abrem caixa de dialogo; instalar atualizacao ja foi um pedido explicito de sair.
+if (isTestRun) quitGuard.allow()
+nativeUpdater.on('before-quit-for-update', () => quitGuard.allow())
+// kill, logoff e desligamento nao podem ficar presos esperando a pergunta.
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+  process.on(signal, () => {
+    quitGuard.allow()
+    app.quit()
+  })
+}
+
 function createMainWindow(): BrowserWindow {
   // Sem a barra File/Edit/View/Window padrao do Electron (a tela tem o proprio topo).
   Menu.setApplicationMenu(null)
@@ -90,6 +121,9 @@ function createMainWindow(): BrowserWindow {
   const id = window.webContents.id
   windows.add(id)
   window.on('closed', () => windows.delete(id))
+  window.on('close', (event) => {
+    if (!quitGuard.check()) event.preventDefault()
+  })
   // Recarregar ou fechar a janela nao avisa a tela: o main solta as assinaturas dela.
   window.webContents.on('destroyed', () => releaseWindow(id))
   window.webContents.on('did-start-navigation', (details) => {
@@ -375,6 +409,10 @@ if (cliParse.kind !== 'none') {
   // Desligamento ordenado: mata membros e Lideres sem fechar turnos; a proxima partida recupera.
   app.on('before-quit', (event) => {
     if (quitting || !services) return
+    if (!quitGuard.check()) {
+      event.preventDefault()
+      return
+    }
     event.preventDefault()
     quitting = true
     updater?.dispose()

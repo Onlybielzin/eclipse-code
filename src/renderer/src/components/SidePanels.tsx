@@ -34,7 +34,7 @@ function saveCollapsed(state: Partial<Record<SidePanelId, boolean>>): void {
 }
 
 /** Secao recolhivel no estilo Outline/Timeline do VS Code: cabecalho pequeno e corpo compacto. */
-function SidePanel({
+export function SidePanel({
   id,
   title,
   count,
@@ -43,7 +43,7 @@ function SidePanel({
   onToggle,
   children,
 }: {
-  id: SidePanelId
+  id: string
   title: string
   count: number
   countLabel: string

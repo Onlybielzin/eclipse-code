@@ -36,6 +36,7 @@ import {
 import type { AgentLimitSettings } from './ports'
 import { remoteSaveSchema, type RemoteStatus } from './remote'
 import type { WallSnapshot } from './wall'
+import type { ReviewChanges, ReviewDiff, ReviewFileContent, ReviewTree } from './review'
 import {
   absolutePathSchema,
   idSchema,
@@ -74,6 +75,8 @@ function command<TOutput>() {
 }
 
 const emptyInput = z.object({}).strict()
+
+const reviewPathSchema = z.string().min(1).max(4096)
 
 /** Limite de agentes: inteiro de 1 a 100, ou null para sem limite. */
 const agentLimitSchema = z.number().int().min(1).max(100).nullable()
@@ -265,6 +268,14 @@ export const ipcCommands = {
 
   /** Retrato de todos os projetos para a Parede (tarefas abertas, diff das worktrees, numeros). */
   'wall.snapshot': command<WallSnapshot>()(emptyInput),
+
+  /** Aba Revisao (so leitura). `path` e relativo a pasta da tarefa; o main recusa `..`, absoluto e symlink para fora. */
+  'review.changes': command<ReviewChanges>()(z.object({ taskId: idSchema }).strict()),
+  'review.diff': command<ReviewDiff>()(z.object({ taskId: idSchema, path: reviewPathSchema }).strict()),
+  'review.tree': command<ReviewTree>()(z.object({ taskId: idSchema }).strict()),
+  'review.file': command<ReviewFileContent>()(
+    z.object({ taskId: idSchema, path: reviewPathSchema }).strict(),
+  ),
 
   'roles.list': command<Role[]>()(z.object({ projectId: idSchema }).strict()),
   /** Cria (sem roleId) ou atualiza (com roleId) um papel. */

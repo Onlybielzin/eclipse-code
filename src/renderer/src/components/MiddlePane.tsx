@@ -7,6 +7,7 @@ import { WallView } from '../wall/WallView'
 import { ActivityView } from './ActivityView'
 import { DeliveryView, QuestionBox } from './DeliveryView'
 import { LeaderTerminal } from './LeaderTerminal'
+import { ReviewTab } from './ReviewTab'
 import { ShellTab, StartTab } from './TaskProcessTab'
 import { TaskStatusMenu } from './TaskStatusMenu'
 import { TaskWaiting } from './TaskWaiting'
@@ -15,6 +16,7 @@ const LEADER_TABS: { id: MidTab; label: string }[] = [
   { id: 'leader', label: 'Líder' },
   { id: 'start', label: 'Iniciar' },
   { id: 'terminal', label: 'Terminal' },
+  { id: 'review', label: 'Revisão' },
 ]
 const TERMINAL_TABS: { id: MidTab; label: string }[] = [
   { id: 'terminal', label: 'Terminal' },
@@ -88,9 +90,10 @@ export function MiddlePane() {
   const terminalOnly = !subtask && isTerminalTask(task)
   const tab = terminalOnly && storeTab !== 'start' ? 'terminal' : storeTab
   const procTab = tab === 'start' || tab === 'terminal'
-  const showLeader = subtask ? tab === 'leader' : !procTab
+  const reviewTab = tab === 'review' && !terminalOnly
+  const showLeader = subtask ? tab === 'leader' : !procTab && !reviewTab
   const tabs = subtask ? SUBTASK_TABS : terminalOnly ? TERMINAL_TABS : LEADER_TABS
-  const midTitle = procTab ? (tab === 'start' ? 'Iniciar' : 'Terminal') : null
+  const midTitle = reviewTab ? 'Revisão' : procTab ? (tab === 'start' ? 'Iniciar' : 'Terminal') : null
   const leaderTitle = task.kind === 'team' ? 'Líder · terminal' : 'Terminal'
 
   return (
@@ -179,6 +182,11 @@ export function MiddlePane() {
             ) : (
               <ShellTab key={task.id} task={task} />
             )}
+          </div>
+        )}
+        {!full && reviewTab && (
+          <div className="mid-layer">
+            <ReviewTab key={task.id} task={task} />
           </div>
         )}
         {!full && subtask && tab === 'delivery' && (

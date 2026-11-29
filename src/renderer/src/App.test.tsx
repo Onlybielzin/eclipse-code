@@ -1772,10 +1772,10 @@ describe('abas Iniciar e Terminal', () => {
   it('sem subtarefa: Líder, Iniciar e Terminal; com subtarefa: cinco abas', async () => {
     await renderApp()
     const names = () => screen.getAllByRole('tab').map((t) => t.textContent)
-    expect(names()).toEqual(['Líder', 'Iniciar', 'Terminal'])
+    expect(names()).toEqual(['Líder', 'Iniciar', 'Terminal', 'Revisão'])
     fireEvent.click(screen.getByTestId('subtask-d1'))
     await within(middle()).findByTestId('delivery')
-    expect(names()).toEqual(['Entrega', 'Atividade', 'Líder', 'Iniciar', 'Terminal'])
+    expect(names()).toEqual(['Entrega', 'Atividade', 'Líder', 'Iniciar', 'Terminal', 'Revisão'])
   })
 
   it('o terminal do Líder continua montado ao trocar de aba', async () => {
