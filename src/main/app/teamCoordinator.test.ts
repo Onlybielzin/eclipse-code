@@ -847,6 +847,15 @@ describe('em espera automática por inatividade', () => {
     expect(h.tasks.getTask(h.fx.task.id).workflowStatus).toBe('cancelado')
   })
 
+  it('não põe em espera a tarefa em status personalizado (fica até o usuário trocar)', async () => {
+    const h = idleSetup(2)
+    const custom = h.tasks.createTaskStatus({ name: 'Bloqueada', color: '#ff0000' })
+    h.tasks.setTaskCustomStatus(h.fx.task.id, custom.id, 'user')
+    h.clock.time += 100 * HOUR
+    expect(await h.coordinator.standbyIdleTasks()).toEqual([])
+    expect(h.tasks.getTask(h.fx.task.id).workflowStatus).toBe('personalizado')
+  })
+
   it('não muda a tarefa cujo Líder está no meio de um turno', async () => {
     const h = idleSetup(2)
     const leader = await h.coordinator.ensureLeader(h.fx.task.id)

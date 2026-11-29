@@ -10,7 +10,8 @@
  *
  * subiu (Lancada) e tratada como pronto_lancar: work_started nao mexe; question_opened e
  * leader_concluded seguem a regra acima. esperando_outra nao tem Lider: work_started nao mexe.
- * Em todos: lancado e cancelado nao mudam (W2). A automacao nunca produz pronto_lancar,
+ * personalizado (status do usuario, W4): work_started nao mexe (a tarefa fica nele); question_opened e
+ * leader_concluded saem dele. Em todos: lancado e cancelado nao mudam (W2). A automacao nunca produz pronto_lancar,
  * subiu, esperando_outra, em_espera, lancado nem cancelado (W1); a espera automatica por inatividade nao e sinal daqui:
  * e o TeamCoordinator, com a configuracao ligada, no mesmo caminho do usuario.
  * So work_started, question_opened e leader_concluded tiram de em_espera.
@@ -54,10 +55,14 @@ export function releasesWaitingTasks(status: TaskWorkflowStatus): boolean {
 }
 
 /** Linha da tela para a tarefa que espera `other` (null = a outra nao existe mais). */
-export function describeTaskWait(other: Pick<Task, 'name' | 'workflowStatus'> | null): string {
+export function describeTaskWait(
+  other: Pick<Task, 'name' | 'workflowStatus'> | null,
+  /** Nome do status da outra tarefa, ja resolvido (personalizado ou renomeado). */
+  statusName?: string,
+): string {
   if (other === null) return 'A tarefa que esta aguardava foi apagada. Inicie esta tarefa ou cancele.'
   if (other.workflowStatus === 'cancelado') {
     return `A tarefa "${other.name}" foi cancelada. Inicie esta tarefa ou cancele.`
   }
-  return `Esperando: ${other.name} (${TASK_WORKFLOW_STATUS_LABELS[other.workflowStatus]})`
+  return `Esperando: ${other.name} (${statusName ?? TASK_WORKFLOW_STATUS_LABELS[other.workflowStatus]})`
 }

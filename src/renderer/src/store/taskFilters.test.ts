@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { TASK_WORKFLOW_STATUSES } from '@shared/domain'
+import { TASK_WORKFLOW_STATUSES, type TaskStatusDefinition } from '@shared/domain'
+import { DEFAULT_STATUS_DEFS } from './statusDefs'
 import { makeSubtask, makeTask } from '../test/fakeApi'
 import {
   activePreset,
@@ -11,6 +12,7 @@ import {
   normalizeTaskFilters,
   orderSubtasks,
   parseTaskFilters,
+  resolveTaskFilters,
   removeTaskFilter,
   taskFilterChips,
   type TaskFilters,
@@ -97,6 +99,35 @@ describe('presets e normalização', () => {
     expect(
       normalizeTaskFilters({ ...EMPTY_TASK_FILTERS, statuses: ['lancado', 'a_fazer'] }).statuses,
     ).toEqual(['a_fazer', 'lancado'])
+  })
+})
+
+describe('atalho "Abertas" e status novo', () => {
+  it('filtro "Abertas" salvo mostra a tarefa de um status criado depois', () => {
+    const custom: TaskStatusDefinition = {
+      id: '11111111-1111-4111-8111-111111111111',
+      builtin: false,
+      name: 'Bloqueada',
+      defaultName: null,
+      color: null,
+      taskCount: 1,
+      selectable: true,
+    }
+    const defs = [...DEFAULT_STATUS_DEFS, custom]
+    const saved = parseTaskFilters(
+      JSON.stringify({ ...applyPreset(EMPTY_TASK_FILTERS, 'open'), openOnly: true }),
+    )
+    const blocked = makeTask('e', 'travada', {
+      workflowStatus: 'personalizado',
+      customStatusId: custom.id,
+    })
+    expect(filterTasks([blocked], saved, '', {})).toEqual([])
+    const resolved = resolveTaskFilters(saved, defs)
+    expect(filterTasks([blocked], resolved, '', {})).toEqual([blocked])
+    expect(activePreset(resolved, defs)).toBe('open')
+    // Filtro manual (sem a intencao) nao ganha status novo.
+    const manual = parseTaskFilters(JSON.stringify({ statuses: ['a_fazer'] }))
+    expect(resolveTaskFilters(manual, defs).statuses).toEqual(['a_fazer'])
   })
 })
 
@@ -187,7 +218,7 @@ describe('parseTaskFilters', () => {
     expect(
       parseTaskFilters(
         JSON.stringify({
-          statuses: ['em_revisao', 'xx', 3],
+          statuses: ['em_revisao', 'xx', 3, 'personalizado', '0b2f6c1e-1c52-4f3a-9d0e-6a1b7c8d9e0f'],
           kinds: ['solo'],
           runningOnly: true,
           showDoneSubtasks: false,
@@ -196,7 +227,8 @@ describe('parseTaskFilters', () => {
         }),
       ),
     ).toEqual({
-      statuses: ['em_revisao'],
+      // 'personalizado' puro não é filtro; o id (uuid) de um personalizado fica.
+      statuses: ['em_revisao', '0b2f6c1e-1c52-4f3a-9d0e-6a1b7c8d9e0f'],
       kinds: ['solo'],
       runningOnly: true,
       showDoneSubtasks: false,

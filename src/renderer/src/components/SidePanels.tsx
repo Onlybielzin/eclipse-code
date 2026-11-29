@@ -1,10 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
-import {
-  PROVIDER_LABELS,
-  TASK_WORKFLOW_STATUS_LABELS,
-  TASK_WORKFLOW_STATUSES,
-  type TaskWorkflowStatus,
-} from '@shared/domain'
+import { PROVIDER_LABELS } from '@shared/domain'
 import { countTasksByStatus, sortTeamRoles } from '../store/format'
 import { useAppState } from '../store/context'
 import { TaskStatusIcon } from './TaskStatusMenu'
@@ -39,7 +34,7 @@ function saveCollapsed(state: Partial<Record<SidePanelId, boolean>>): void {
 }
 
 /** Secao recolhivel no estilo Outline/Timeline do VS Code: cabecalho pequeno e corpo compacto. */
-function SidePanel({
+export function SidePanel({
   id,
   title,
   count,
@@ -48,7 +43,7 @@ function SidePanel({
   onToggle,
   children,
 }: {
-  id: SidePanelId
+  id: string
   title: string
   count: number
   countLabel: string
@@ -90,9 +85,10 @@ function SidePanel({
 export function SidePanels({
   onPickStatus,
 }: {
-  onPickStatus: (status: TaskWorkflowStatus) => void
+  onPickStatus: (status: string) => void
 }) {
   const tasks = useAppState((s) => s.tasks)
+  const statusDefs = useAppState((s) => s.statusDefs)
   const roles = useAppState((s) => s.roles)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const counts = useMemo(() => countTasksByStatus(tasks), [tasks])
@@ -117,18 +113,18 @@ export function SidePanels({
         onToggle={() => toggle('status')}
       >
         <ul className="side-list" aria-label="Tarefas por status">
-          {TASK_WORKFLOW_STATUSES.map((status) => (
-            <li key={status}>
+          {statusDefs.map((def) => (
+            <li key={def.id}>
               <button
                 type="button"
                 className="side-row"
-                data-testid={`status-row-${status}`}
-                disabled={counts[status] === 0}
-                onClick={() => onPickStatus(status)}
+                data-testid={`status-row-${def.id}`}
+                disabled={(counts[def.id] ?? 0) === 0}
+                onClick={() => onPickStatus(def.id)}
               >
-                <TaskStatusIcon status={status} />
-                <span className="side-name">{TASK_WORKFLOW_STATUS_LABELS[status]}</span>
-                <span className="side-num">{counts[status]}</span>
+                <TaskStatusIcon status={def.id} color={def.color} />
+                <span className="side-name">{def.name}</span>
+                <span className="side-num">{counts[def.id] ?? 0}</span>
               </button>
             </li>
           ))}

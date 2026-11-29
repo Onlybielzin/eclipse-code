@@ -2,7 +2,18 @@
  * Retrato da Parede: tarefas abertas de todos os projetos com o diff de cada worktree.
  * So le. O git das worktrees roda em paralelo, no maximo 4 por vez.
  */
-import type { Project, ProjectId, Role, Subtask, Task, TaskId, UserQuestion } from '@shared/domain'
+import {
+  taskStatusKey,
+  taskStatusName,
+  type Project,
+  type ProjectId,
+  type Role,
+  type Subtask,
+  type Task,
+  type TaskId,
+  type TaskStatusDefinition,
+  type UserQuestion,
+} from '@shared/domain'
 import type { AgentLimitSettings } from '@shared/ports'
 import type { WallSnapshot, WallTask } from '@shared/wall'
 import { readWorktreeDiff, type WorktreeDiff } from './worktreeDiff'
@@ -14,6 +25,7 @@ export interface WallSource {
   listSubtasks(taskId: TaskId): Subtask[]
   listOpenQuestions(projectId: ProjectId): UserQuestion[]
   getAgentLimitSettings(): AgentLimitSettings
+  listTaskStatuses(): TaskStatusDefinition[]
 }
 
 export interface WallOptions {
@@ -43,6 +55,7 @@ export async function buildWallSnapshot(
   const d = new Date(now)
   const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 
+  const statuses = source.listTaskStatuses()
   let doneToday = 0
   let workingAgents = 0
   let openQuestions = 0
@@ -69,6 +82,8 @@ export async function buildWallSnapshot(
           projectName: project.name,
           title: task.name,
           workflowStatus: task.workflowStatus,
+          statusName: taskStatusName(statuses, task),
+          statusColor: statuses.find((d) => d.id === taskStatusKey(task))?.color ?? null,
           branch: task.branch,
           updatedAt: task.updatedAt,
           members: subtasks.map((s) => ({

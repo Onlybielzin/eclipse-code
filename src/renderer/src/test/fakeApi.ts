@@ -12,10 +12,12 @@ import type {
   Session,
   Subtask,
   Task,
+  TaskStatusDefinition,
   UserQuestion,
 } from '@shared/domain'
 import type { WallSnapshot } from '@shared/wall'
-import { isArchivedWorkflowStatus } from '@shared/domain'
+import { isArchivedWorkflowStatus, taskStatusKey } from '@shared/domain'
+import { DEFAULT_STATUS_DEFS } from '../store/statusDefs'
 import { describeTaskWait } from '@shared/taskWorkflow'
 import type {
   TaskProcessState,
@@ -69,6 +71,7 @@ export function makeTask(id: string, title: string, extra: Partial<Task> = {}): 
     soloProvider: null,
     status: 'open',
     workflowStatus: 'em_andamento',
+    customStatusId: null,
     waitForTaskId: null,
     startCommand: null,
     startDir: null,
@@ -169,6 +172,9 @@ export class FakeApi implements EclipseApi {
     maxLiveAgents: null,
     maxLiveMembersPerTask: null,
   }
+
+  /** Definicoes devolvidas por taskStatuses.list; create/update/delete do fake mexem aqui. */
+  statusDefs: TaskStatusDefinition[] = DEFAULT_STATUS_DEFS.map((d) => ({ ...d }))
 
   /** Chave do Cerebro guardada pelo fake (so o final sai em brain.status). */
   brainKey: string | null = null
@@ -433,13 +439,55 @@ export class FakeApi implements EclipseApi {
         const other = d.tasks.find((t) => t.id === current.waitForTaskId)
         return { message: describeTaskWait(other ?? null) }
       }
+      case 'taskStatuses.list':
+        return this.statusDefs.map((def) => ({
+          ...def,
+          taskCount: d.tasks.filter((t) => taskStatusKey(t) === def.id).length,
+        }))
+      case 'taskStatuses.create': {
+        const def: TaskStatusDefinition = {
+          id: `custom-${this.statusDefs.length + 1}`,
+          builtin: false,
+          name: String(input.name),
+          defaultName: null,
+          color: String(input.color),
+          taskCount: 0,
+          selectable: true,
+        }
+        const at = this.statusDefs.findIndex((x) => x.id === 'em_espera')
+        this.statusDefs.splice(at, 0, def)
+        return def
+      }
+      case 'taskStatuses.update': {
+        const current = this.statusDefs.find((x) => x.id === input.id)
+        if (!current) throw new Error('status inexistente no fake')
+        if ('name' in input) current.name = (input.name as string | null) ?? current.defaultName ?? current.name
+        if ('color' in input) current.color = input.color as string | null
+        return current
+      }
+      case 'taskStatuses.delete':
+        this.statusDefs = this.statusDefs.filter((x) => x.id !== input.id)
+        return undefined
       case 'tasks.setStatus': {
         const current = d.tasks.find((t) => t.id === input.taskId)
         if (!current) throw new Error('tarefa inexistente no fake')
+        if (typeof input.customStatusId === 'string') {
+          const next: Task = {
+            ...current,
+            workflowStatus: 'personalizado',
+            customStatusId: input.customStatusId,
+            status: 'open',
+            archivedAt: null,
+            updatedAt: current.updatedAt + 1,
+          }
+          d.tasks = d.tasks.map((t) => (t.id === next.id ? next : t))
+          return next
+        }
         const status = input.status as Task['workflowStatus']
         const next: Task = {
           ...current,
           workflowStatus: status,
+          customStatusId: null,
           status: isArchivedWorkflowStatus(status) ? 'archived' : 'open',
           archivedAt: isArchivedWorkflowStatus(status) ? T0 + 60_000 : null,
           updatedAt: current.updatedAt + 1,

@@ -261,3 +261,54 @@
     transition: none;
   }
 }
+
+/* Seção Status: uma linha por status, com o erro do main logo abaixo. */
+.status-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.status-line {
+  padding: 10px 20px;
+}
+.status-line + .status-line,
+.status-list + .status-line,
+.status-list + .settings-foot {
+  border-top: 1px solid var(--line);
+}
+.status-line-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.status-line-main .field.status-name {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  background: var(--bg);
+  border-color: var(--line-2);
+}
+.status-color {
+  flex: none;
+  width: 36px;
+  height: 30px;
+  padding: 2px;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.status-color.is-default {
+  opacity: 0.55;
+}
+.status-line-main button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+}
+.status-error {
+  margin: 8px 0 0 24px;
+}
+.status-new {
+  border-top: 1px solid var(--line);
+}

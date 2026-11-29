@@ -22,6 +22,7 @@ import type {
   Session,
   Subtask,
   Task,
+  TaskStatusDefinition,
   Turn,
   UserQuestion,
 } from './domain'
@@ -35,12 +36,15 @@ import {
 import type { AgentLimitSettings } from './ports'
 import { remoteSaveSchema, type RemoteStatus } from './remote'
 import type { WallSnapshot } from './wall'
+import type { ReviewChanges, ReviewDiff, ReviewFileContent, ReviewTree } from './review'
 import {
   absolutePathSchema,
   idSchema,
   providerSchema,
   questionAnswerSchema,
   taskKindSchema,
+  taskStatusColorSchema,
+  taskStatusNameSchema,
   taskWorkflowStatusSchema,
   titleSchema,
   textSchema,
@@ -70,6 +74,8 @@ function command<TOutput>() {
 }
 
 const emptyInput = z.object({}).strict()
+
+const reviewPathSchema = z.string().min(1).max(4096)
 
 /** Limite de agentes: inteiro de 1 a 100, ou null para sem limite. */
 const agentLimitSchema = z.number().int().min(1).max(100).nullable()
@@ -262,6 +268,14 @@ export const ipcCommands = {
   /** Retrato de todos os projetos para a Parede (tarefas abertas, diff das worktrees, numeros). */
   'wall.snapshot': command<WallSnapshot>()(emptyInput),
 
+  /** Aba Revisao (so leitura). `path` e relativo a pasta da tarefa; o main recusa `..`, absoluto e symlink para fora. */
+  'review.changes': command<ReviewChanges>()(z.object({ taskId: idSchema }).strict()),
+  'review.diff': command<ReviewDiff>()(z.object({ taskId: idSchema, path: reviewPathSchema }).strict()),
+  'review.tree': command<ReviewTree>()(z.object({ taskId: idSchema }).strict()),
+  'review.file': command<ReviewFileContent>()(
+    z.object({ taskId: idSchema, path: reviewPathSchema }).strict(),
+  ),
+
   'roles.list': command<Role[]>()(z.object({ projectId: idSchema }).strict()),
   /** Cria (sem roleId) ou atualiza (com roleId) um papel. */
   'roles.save': command<Role>()(
@@ -300,8 +314,35 @@ export const ipcCommands = {
    * arquivam (fecha agentes, mantem a worktree) e sair deles reabre a tarefa.
    */
   'tasks.setStatus': command<Task>()(
-    z.object({ taskId: idSchema, status: taskWorkflowStatusSchema }).strict(),
+    z.union([
+      z
+        .object({
+          taskId: idSchema,
+          // 'personalizado' so existe com um id: o pedido certo e { taskId, customStatusId }.
+          status: taskWorkflowStatusSchema.exclude(['personalizado']),
+        })
+        .strict(),
+      z.object({ taskId: idSchema, customStatusId: idSchema }).strict(),
+    ]),
   ),
+
+  /** Status (embutidos e personalizados) ja na ordem da tela, com nome resolvido e contagem. */
+  'taskStatuses.list': command<TaskStatusDefinition[]>()(emptyInput),
+  'taskStatuses.create': command<TaskStatusDefinition>()(
+    z.object({ name: taskStatusNameSchema, color: taskStatusColorSchema }).strict(),
+  ),
+  /** color null = cor padrao; name null (so embutido) = nome padrao. */
+  'taskStatuses.update': command<TaskStatusDefinition>()(
+    z
+      .object({
+        id: idSchema,
+        name: taskStatusNameSchema.nullable().optional(),
+        color: taskStatusColorSchema.nullable().optional(),
+      })
+      .strict(),
+  ),
+  /** Falha com status_in_use (details.task_count) se ainda ha tarefa nele. Embutido nao apaga. */
+  'taskStatuses.delete': command<void>()(z.object({ id: idSchema }).strict()),
 
   /**
    * Linha de espera da tarefa em esperando_outra, pronta do main ("Esperando: <nome> (<status>)" ou

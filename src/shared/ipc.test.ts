@@ -30,6 +30,38 @@ describe('parseIpcInvokeRequest', () => {
     expect(parse({ access: 'root' }).ok).toBe(false)
   })
 
+  describe('status personalizados', () => {
+    const ok = (channel: string, input: unknown) => parseIpcInvokeRequest({ channel, input }).ok
+    it('taskStatuses.create: nome aparado de 1 a 40, cor #rrggbb, sem campo extra', () => {
+      expect(ok('taskStatuses.create', { name: ' Bloqueada ', color: '#aabbcc' })).toBe(true)
+      expect(ok('taskStatuses.create', { name: '   ', color: '#aabbcc' })).toBe(false)
+      expect(ok('taskStatuses.create', { name: 'x'.repeat(41), color: '#aabbcc' })).toBe(false)
+      expect(ok('taskStatuses.create', { name: 'Ok', color: 'red' })).toBe(false)
+      expect(ok('taskStatuses.create', { name: 'Ok', color: '#abc' })).toBe(false)
+      expect(ok('taskStatuses.create', { name: 'Ok', color: '#aabbcc', extra: 1 })).toBe(false)
+    })
+    it('taskStatuses.update: name e color aceitam null; campo extra e nome vazio não', () => {
+      expect(ok('taskStatuses.update', { id: 'a_fazer', name: null, color: null })).toBe(true)
+      expect(ok('taskStatuses.update', { id: 'a_fazer' })).toBe(true)
+      expect(ok('taskStatuses.update', { id: 'a_fazer', name: '' })).toBe(false)
+      expect(ok('taskStatuses.update', { id: 'a_fazer', color: '#12345g' })).toBe(false)
+      expect(ok('taskStatuses.update', { id: 'a_fazer', taskCount: 3 })).toBe(false)
+    })
+    it('taskStatuses.delete e list são estritos', () => {
+      expect(ok('taskStatuses.delete', { id: 'x' })).toBe(true)
+      expect(ok('taskStatuses.delete', { id: 'x', force: true })).toBe(false)
+      expect(ok('taskStatuses.list', {})).toBe(true)
+      expect(ok('taskStatuses.list', { x: 1 })).toBe(false)
+    })
+    it('tasks.setStatus: status OU customStatusId; "personalizado" direto e os dois juntos não', () => {
+      expect(ok('tasks.setStatus', { taskId: 't', status: 'em_revisao' })).toBe(true)
+      expect(ok('tasks.setStatus', { taskId: 't', customStatusId: 'c1' })).toBe(true)
+      expect(ok('tasks.setStatus', { taskId: 't', status: 'personalizado' })).toBe(false)
+      expect(ok('tasks.setStatus', { taskId: 't', status: 'a_fazer', customStatusId: 'c1' })).toBe(false)
+      expect(ok('tasks.setStatus', { taskId: 't' })).toBe(false)
+    })
+  })
+
   it('recusa canal desconhecido e prototipo', () => {
     for (const channel of ['nao.existe', '__proto__', 'toString']) {
       const r = parseIpcInvokeRequest({ channel, input: {} })

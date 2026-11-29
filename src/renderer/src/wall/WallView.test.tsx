@@ -25,6 +25,7 @@ vi.mock('../terminal/createXterm', () => ({
 
 const task = (id: string, extra: Partial<WallTask> = {}): WallTask => ({
   id, projectId: 'p1', projectName: 'ereemby', title: `Tarefa ${id}`, workflowStatus: 'em_andamento',
+  statusName: 'Em andamento', statusColor: null,
   branch: id, updatedAt: 1, members: [{ subtaskId: 's', role: 'Dev', title: 'x', state: 'working' }],
   linesAdded: 1234, linesRemoved: 5, lastFile: 'src/a.ts', lastLines: ['+const a = 1', '-const b = 2'],
   openQuestions: 0, ...extra,

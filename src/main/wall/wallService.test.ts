@@ -23,6 +23,7 @@ function source(tasks: Task[], subs: Subtask[], questions: UserQuestion[] = []):
     listSubtasks: (tid) => subs.filter((s) => s.taskId === tid),
     listOpenQuestions: (pid) =>
       questions.filter((q) => tasks.find((t) => t.id === q.taskId)?.projectId === pid),
+    listTaskStatuses: () => [],
     getAgentLimitSettings: () => ({ maxLiveAgents: 12, maxLiveMembersPerTask: null, idleStandbyHours: 0, releasedDoneHours: 24 }),
   }
 }
@@ -55,6 +56,26 @@ describe('buildWallSnapshot', () => {
     expect(snap).toMatchObject({
       workingAgents: 1, maxLiveAgents: 12, doneToday: 2, inReview: 1, openQuestions: 1, at: NOW,
     })
+  })
+
+  it('usa o nome e a cor resolvidos do status (renomeado ou personalizado)', async () => {
+    const def = (id: string, name: string, color: string | null) =>
+      ({ id, name, color, builtin: false, defaultName: null, taskCount: 0, selectable: true })
+    const src = source(
+      [
+        task('a', 'p1', { workflowStatus: 'personalizado', customStatusId: 'c1' }),
+        task('b', 'p1', { workflowStatus: 'em_revisao', customStatusId: null }),
+        task('c', 'p1', { workflowStatus: 'a_fazer', customStatusId: null }),
+      ],
+      [],
+    )
+    src.listTaskStatuses = () => [def('c1', 'Bloqueada', '#ff0000'), def('em_revisao', 'Conferir', null)]
+    const snap = await buildWallSnapshot(src, { now: () => NOW, readDiff: async () => ({ linesAdded: 0, linesRemoved: 0, lastFile: null, lastLines: [] }) })
+    const by = (id: string) => snap.tasks.find((t) => t.id === id)
+    expect(by('a')).toMatchObject({ statusName: 'Bloqueada', statusColor: '#ff0000' })
+    expect(by('b')).toMatchObject({ statusName: 'Conferir', statusColor: null })
+    // Sem definição, cai no nome padrão do status.
+    expect(by('c')).toMatchObject({ statusName: 'A fazer', statusColor: null })
   })
 
   it('time sem worktree conta os agentes e aparece sem ler o diff', async () => {

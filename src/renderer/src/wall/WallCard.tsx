@@ -1,4 +1,4 @@
-import { SUBTASK_STATE_LABELS, TASK_WORKFLOW_STATUS_LABELS } from '@shared/domain'
+import { SUBTASK_STATE_LABELS } from '@shared/domain'
 import type { WallTask } from '@shared/wall'
 import { TaskStatusIcon } from '../components/TaskStatusMenu'
 
@@ -12,7 +12,7 @@ export function WallCard({ task, flash }: { task: WallTask; flash: number }) {
     <article
       className={`wall-card ${asking ? 'ask' : ''}`}
       tabIndex={0}
-      aria-label={`${task.projectName}: ${task.title}. ${TASK_WORKFLOW_STATUS_LABELS[task.workflowStatus]}.`}
+      aria-label={`${task.projectName}: ${task.title}. ${task.statusName}.`}
     >
       {flash > 0 && (
         <span key={flash} className="wall-flash" aria-hidden="true">
@@ -22,8 +22,8 @@ export function WallCard({ task, flash }: { task: WallTask; flash: number }) {
       <div className="wall-card-top">
         <span className="wall-proj">{task.projectName}</span>
         <span className={`wall-chip st-${task.workflowStatus}`}>
-          <TaskStatusIcon status={task.workflowStatus} />
-          {TASK_WORKFLOW_STATUS_LABELS[task.workflowStatus]}
+          <TaskStatusIcon status={task.workflowStatus} color={task.statusColor} />
+          {task.statusName}
         </span>
       </div>
       <div className="wall-title">{task.title}</div>

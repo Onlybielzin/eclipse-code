@@ -11,6 +11,8 @@ import {
   MAX_QUESTION_OPTIONS,
   PROVIDERS,
   TASK_KINDS,
+  TASK_STATUS_COLOR_PATTERN,
+  TASK_STATUS_NAME_MAX,
   TASK_WORKFLOW_STATUSES,
   type ChangedFile,
   type Delivery,
@@ -39,6 +41,9 @@ export const absolutePathSchema = z
 export const providerSchema = z.enum(PROVIDERS)
 export const taskKindSchema = z.enum(TASK_KINDS)
 export const taskWorkflowStatusSchema = z.enum(TASK_WORKFLOW_STATUSES)
+/** Nome de status: aparado, 1 a 40 letras. A unicidade e do TaskService. */
+export const taskStatusNameSchema = z.string().trim().min(1).max(TASK_STATUS_NAME_MAX)
+export const taskStatusColorSchema = z.string().regex(TASK_STATUS_COLOR_PATTERN)
 export const deliveryStateSchema = z.enum(DELIVERY_STATES)
 
 export const jsonObjectSchema: z.ZodType<JsonObject> = z.record(

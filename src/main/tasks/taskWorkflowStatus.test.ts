@@ -222,7 +222,10 @@ describe('TaskService: quem pode escolher o status', () => {
 
   it('usuário escolhe qualquer status, em qualquer ordem', () => {
     const { service, fx } = setup()
-    for (const to of [...TASK_WORKFLOW_STATUSES].reverse()) force(service, fx, to)
+    // 'personalizado' tem teste próprio (taskStatuses.test.ts): precisa do id.
+    for (const to of [...TASK_WORKFLOW_STATUSES].reverse()) {
+      if (to !== 'personalizado') force(service, fx, to)
+    }
     expect(service.getTask(fx.task.id).status).toBe('open')
   })
 

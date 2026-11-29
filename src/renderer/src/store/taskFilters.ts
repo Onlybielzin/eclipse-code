@@ -14,13 +14,23 @@
 import {
   TASK_KINDS,
   isArchivedWorkflowStatus,
-  TASK_WORKFLOW_STATUS_LABELS,
   TASK_WORKFLOW_STATUSES,
+  taskStatusKey,
   type Subtask,
   type Task,
   type TaskKind,
+  type TaskStatusDefinition,
   type TaskWorkflowStatus,
 } from '@shared/domain'
+import { DEFAULT_STATUS_DEFS } from './statusDefs'
+
+/**
+ * Os filtros guardam chaves de status: o status embutido ou o id do personalizado. As funcoes que
+ * precisam saber quais existem recebem as definicoes (padrao: so os embutidos).
+ */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const allIdsOf = (defs: readonly TaskStatusDefinition[]): string[] => defs.map((d) => d.id)
+const isArchivedKey = (key: string): boolean => isArchivedWorkflowStatus(key as TaskWorkflowStatus)
 
 export const TASK_SORTS = ['updated', 'created', 'name', 'status'] as const
 export type TaskSort = (typeof TASK_SORTS)[number]
@@ -33,7 +43,7 @@ export const TASK_SORT_LABELS: Record<TaskSort, string> = {
 }
 
 export interface TaskFilters {
-  statuses: TaskWorkflowStatus[]
+  statuses: string[]
   kinds: TaskKind[]
   runningOnly: boolean
   /** Opcao de visao (nao conta como filtro): mostra as subtarefas encerradas na lista. */
@@ -42,6 +52,11 @@ export interface TaskFilters {
   sort: TaskSort
   /** Opcao de visao: separa as abertas em grupos por status. */
   groupByStatus: boolean
+  /**
+   * Intencao "Abertas": os status acompanham as definicoes (status novo entra sozinho). Quem
+   * grava e a tela (useTaskFilters); a lista de statuses fica so como copia do momento.
+   */
+  openOnly?: boolean
 }
 
 export const EMPTY_TASK_FILTERS: TaskFilters = {
@@ -63,23 +78,31 @@ export type TaskFilterPresetId = 'open' | 'needs_me' | 'all'
 export const TASK_FILTER_PRESETS: readonly {
   id: TaskFilterPresetId
   label: string
-  statuses: readonly TaskWorkflowStatus[]
+  statuses: readonly string[]
 }[] = [
   {
     id: 'open',
     label: 'Abertas',
-    statuses: TASK_WORKFLOW_STATUSES.filter((s) => !isArchivedWorkflowStatus(s)),
+    statuses: allIdsOf(DEFAULT_STATUS_DEFS).filter((s) => !isArchivedKey(s)),
   },
   { id: 'needs_me', label: 'Precisam de mim', statuses: ['pergunta', 'em_revisao'] },
   { id: 'all', label: 'Todas', statuses: [] },
 ]
 
-/** Ordem canonica, sem repetidos, e "todos marcados" vira "nenhum" (F1). */
-export function normalizeTaskFilters(filters: TaskFilters): TaskFilters {
-  const statuses = TASK_WORKFLOW_STATUSES.filter((s) => filters.statuses.includes(s))
+/**
+ * Ordem canonica, sem repetidos, e "todos marcados" vira "nenhum" (F1). Chave que as definicoes
+ * nao conhecem (status apagado) vai para o fim: sem status nenhuma tarefa a usa, e filtrar nao quebra.
+ */
+export function normalizeTaskFilters(
+  filters: TaskFilters,
+  defs: readonly TaskStatusDefinition[] = DEFAULT_STATUS_DEFS,
+): TaskFilters {
+  const all = allIdsOf(defs)
+  const known = all.filter((s) => filters.statuses.includes(s))
+  const statuses = [...known, ...new Set(filters.statuses.filter((s) => !all.includes(s)))]
   const kinds = TASK_KINDS.filter((k) => filters.kinds.includes(k))
   return {
-    statuses: statuses.length === TASK_WORKFLOW_STATUSES.length ? [] : statuses,
+    statuses: known.length === all.length ? [] : statuses,
     kinds: kinds.length === TASK_KINDS.length ? [] : kinds,
     runningOnly: filters.runningOnly,
     showDoneSubtasks: filters.showDoneSubtasks === true,
@@ -98,24 +121,46 @@ export function toggleValue<T>(list: readonly T[], value: T): T[] {
 }
 
 /** Preset escolhe so os status; tipo e "rodando" ficam como estavam. */
-export function applyPreset(filters: TaskFilters, id: TaskFilterPresetId): TaskFilters {
-  const preset = TASK_FILTER_PRESETS.find((p) => p.id === id)
-  return normalizeTaskFilters({ ...filters, statuses: [...(preset?.statuses ?? [])] })
+export function applyPreset(
+  filters: TaskFilters,
+  id: TaskFilterPresetId,
+  defs: readonly TaskStatusDefinition[] = DEFAULT_STATUS_DEFS,
+): TaskFilters {
+  return normalizeTaskFilters({ ...filters, statuses: presetStatuses(id, defs) }, defs)
+}
+
+/** "Abertas" inclui os personalizados; os outros atalhos tem lista fixa. */
+function presetStatuses(id: TaskFilterPresetId, defs: readonly TaskStatusDefinition[]): string[] {
+  if (id === 'open') return allIdsOf(defs).filter((s) => !isArchivedKey(s))
+  return [...(TASK_FILTER_PRESETS.find((p) => p.id === id)?.statuses ?? [])]
+}
+
+/** Filtro salvo como "Abertas" ganha os status criados depois; os demais ficam como estao. */
+export function resolveTaskFilters(
+  filters: TaskFilters,
+  defs: readonly TaskStatusDefinition[],
+): TaskFilters {
+  return filters.openOnly
+    ? { ...applyPreset(filters, 'open', defs), openOnly: true }
+    : filters
 }
 
 /** Preset cujos status batem exatamente com o filtro atual (para marcar o botao). */
-export function activePreset(filters: TaskFilters): TaskFilterPresetId | null {
-  const current = normalizeTaskFilters(filters).statuses
+export function activePreset(
+  filters: TaskFilters,
+  defs: readonly TaskStatusDefinition[] = DEFAULT_STATUS_DEFS,
+): TaskFilterPresetId | null {
+  const current = normalizeTaskFilters(filters, defs).statuses
   const match = TASK_FILTER_PRESETS.find(
     (p) =>
-      normalizeTaskFilters({ ...EMPTY_TASK_FILTERS, statuses: [...p.statuses] }).statuses.join() ===
-      current.join(),
+      normalizeTaskFilters({ ...EMPTY_TASK_FILTERS, statuses: presetStatuses(p.id, defs) }, defs)
+        .statuses.join() === current.join(),
   )
   return match?.id ?? null
 }
 
 /** O status aparece com esses filtros de status? */
-export function statusVisible(filters: TaskFilters, status: TaskWorkflowStatus): boolean {
+export function statusVisible(filters: TaskFilters, status: string): boolean {
   return filters.statuses.length === 0 || filters.statuses.includes(status)
 }
 
@@ -151,7 +196,7 @@ export function filterTasks(
   const needle = foldText(query.trim())
   return tasks.filter(
     (t) =>
-      statusVisible(filters, t.workflowStatus) &&
+      statusVisible(filters, taskStatusKey(t)) &&
       (filters.kinds.length === 0 || filters.kinds.includes(t.kind)) &&
       (!filters.runningOnly || hasRunningAgent(subtasks[t.id])) &&
       (needle === '' || foldText(t.name).includes(needle) || foldText(t.title).includes(needle)),
@@ -165,22 +210,27 @@ export interface TaskFilterChip {
   label: string
 }
 
-function statusChipLabel(statuses: readonly TaskWorkflowStatus[]): string {
-  const preset = activePreset({ ...EMPTY_TASK_FILTERS, statuses: [...statuses] })
+function statusChipLabel(
+  statuses: readonly string[],
+  defs: readonly TaskStatusDefinition[],
+): string {
+  const preset = activePreset({ ...EMPTY_TASK_FILTERS, statuses: [...statuses] }, defs)
   if (preset === 'needs_me') return 'Precisam de mim'
-  const hidden = TASK_WORKFLOW_STATUSES.filter((s) => !statuses.includes(s))
+  const name = (id: string) => defs.find((d) => d.id === id)?.name ?? id
+  const hidden = allIdsOf(defs).filter((s) => !statuses.includes(s))
   // Mais curto dizer o que some quando quase tudo esta marcado ("Sem Lançado").
-  if (hidden.length < statuses.length) {
-    return `Sem ${hidden.map((s) => TASK_WORKFLOW_STATUS_LABELS[s]).join(', ')}`
-  }
-  return statuses.map((s) => TASK_WORKFLOW_STATUS_LABELS[s]).join(', ')
+  if (hidden.length < statuses.length) return `Sem ${hidden.map(name).join(', ')}`
+  return statuses.map(name).join(', ')
 }
 
 /** Um chip por categoria ativa (F3). */
-export function taskFilterChips(filters: TaskFilters): TaskFilterChip[] {
-  const f = normalizeTaskFilters(filters)
+export function taskFilterChips(
+  filters: TaskFilters,
+  defs: readonly TaskStatusDefinition[] = DEFAULT_STATUS_DEFS,
+): TaskFilterChip[] {
+  const f = normalizeTaskFilters(filters, defs)
   const chips: TaskFilterChip[] = []
-  if (f.statuses.length > 0) chips.push({ key: 'status', label: statusChipLabel(f.statuses) })
+  if (f.statuses.length > 0) chips.push({ key: 'status', label: statusChipLabel(f.statuses, defs) })
   if (f.kinds.length > 0) {
     chips.push({ key: 'kind', label: f.kinds.map((k) => TASK_KIND_FILTER_LABELS[k]).join(', ') })
   }
@@ -188,8 +238,11 @@ export function taskFilterChips(filters: TaskFilters): TaskFilterChip[] {
   return chips
 }
 
-export function activeTaskFilterCount(filters: TaskFilters): number {
-  return taskFilterChips(filters).length
+export function activeTaskFilterCount(
+  filters: TaskFilters,
+  defs: readonly TaskStatusDefinition[] = DEFAULT_STATUS_DEFS,
+): number {
+  return taskFilterChips(filters, defs).length
 }
 
 export function removeTaskFilter(filters: TaskFilters, key: TaskFilterChipKey): TaskFilters {
@@ -220,9 +273,12 @@ export function parseTaskFilters(raw: string | null | undefined): TaskFilters {
     const obj = parsed as Record<string, unknown>
     const strings = (v: unknown): string[] =>
       Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
-    return normalizeTaskFilters({
-      statuses: strings(obj.statuses).filter((s): s is TaskWorkflowStatus =>
-        (TASK_WORKFLOW_STATUSES as readonly string[]).includes(s),
+    const parsedFilters = normalizeTaskFilters({
+      // Id de personalizado e um uuid do main; entra como veio (as definicoes ainda nao chegaram).
+      statuses: strings(obj.statuses).filter(
+        (s) =>
+          (s !== 'personalizado' && (TASK_WORKFLOW_STATUSES as readonly string[]).includes(s)) ||
+          UUID.test(s),
       ),
       kinds: strings(obj.kinds).filter((k): k is TaskKind =>
         (TASK_KINDS as readonly string[]).includes(k),
@@ -232,6 +288,7 @@ export function parseTaskFilters(raw: string | null | undefined): TaskFilters {
       sort: TASK_SORTS.find((x) => x === obj.sort) ?? EMPTY_TASK_FILTERS.sort,
       groupByStatus: obj.groupByStatus === true,
     })
+    return obj.openOnly === true ? { ...parsedFilters, openOnly: true } : parsedFilters
   } catch {
     return EMPTY_TASK_FILTERS
   }

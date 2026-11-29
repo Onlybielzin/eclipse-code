@@ -4,6 +4,7 @@ import { MOTIONS, STYLES } from '../brain/looks'
 import { SHAPES } from '../brain/shapes'
 import { useAppState, useStore } from '../store/context'
 import { RemoteSettings } from './RemoteSettings'
+import { StatusSettings } from './StatusSettings'
 import './settings.css'
 
 const LIMIT_ERROR = 'Informe um número inteiro de 1 a 100, ou deixe vazio para sem limite.'
@@ -339,6 +340,17 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
               </form>
             </section>
 
+            <section id="status" aria-labelledby="h-status">
+              <header>
+                <h2 id="h-status">Status</h2>
+                <p>
+                  Troque o nome e a cor de qualquer status e crie status novos. Só você escolhe um
+                  status novo; os agentes nunca mexem nele.
+                </p>
+              </header>
+              <StatusSettings />
+            </section>
+
             <section id="second-brain" aria-labelledby="h-brain">
               <header>
                 <h2 id="h-brain">Second Brain</h2>
@@ -539,6 +551,7 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
 
 const SECTIONS = [
   { id: 'agentes', label: 'Agentes' },
+  { id: 'status', label: 'Status' },
   { id: 'second-brain', label: 'Second Brain' },
   { id: 'celular', label: 'Celular' },
   { id: 'atualizacao', label: 'Atualização' },

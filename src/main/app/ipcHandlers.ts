@@ -6,6 +6,7 @@
 import { homedir } from 'node:os'
 import { DomainError } from '@shared/domain'
 import type { IpcCommandHandlers } from '@shared/ipc'
+import { readChanges, readDiff, readFile, readTree, type ReviewContext } from '../review/reviewService'
 import { buildWallSnapshot, coalesced } from '../wall'
 import type { AppServices } from './services'
 
@@ -33,6 +34,14 @@ export function createIpcHandlers(
 > {
   const { tasks, coordinator, brain, taskProcesses, worktrees } = services
   const homeDir = options.homeDir ?? homedir()
+  // Pasta da revisao: a worktree da tarefa, ou a raiz do projeto (mistura o trabalho de outras tarefas).
+  const reviewContext = (taskId: string): ReviewContext => {
+    const task = tasks.getTask(taskId)
+    return {
+      cwd: task.worktreePath ?? tasks.getProject(task.projectId).rootPath,
+      baseBranch: task.worktreePath ? task.baseBranch : null,
+    }
+  }
   const wallSnapshot = coalesced(() => buildWallSnapshot(tasks))
   return {
     'projects.list': async () => tasks.listProjects(),
@@ -65,6 +74,15 @@ export function createIpcHandlers(
 
     'wall.snapshot': wallSnapshot,
 
+    'review.changes': async (input) => {
+      const ctx = reviewContext(input.taskId)
+      const changes = await readChanges(ctx)
+      return { ...changes, hasWorktree: tasks.getTask(input.taskId).worktreePath !== null }
+    },
+    'review.diff': (input) => readDiff(reviewContext(input.taskId), input.path),
+    'review.tree': (input) => readTree(reviewContext(input.taskId)),
+    'review.file': (input) => readFile(reviewContext(input.taskId), input.path),
+
     'roles.list': async (input) => tasks.listRoles(input.projectId),
     'roles.save': async (input) => tasks.saveRole(input),
     'roles.delete': async (input) => tasks.deleteRole(input.roleId),
@@ -74,7 +92,14 @@ export function createIpcHandlers(
     'tasks.create': (input) => coordinator.createTask(input),
     'tasks.archive': (input) =>
       coordinator.archiveTask(input.taskId, { removeWorktree: input.removeWorktree }),
-    'tasks.setStatus': (input) => coordinator.setTaskStatus(input.taskId, input.status),
+    'tasks.setStatus': (input) =>
+      'customStatusId' in input
+        ? coordinator.setTaskCustomStatus(input.taskId, input.customStatusId)
+        : coordinator.setTaskStatus(input.taskId, input.status),
+    'taskStatuses.list': async () => tasks.listTaskStatuses(),
+    'taskStatuses.create': async (input) => tasks.createTaskStatus(input),
+    'taskStatuses.update': async (input) => tasks.updateTaskStatus(input),
+    'taskStatuses.delete': async (input) => tasks.deleteTaskStatus(input.id),
     'tasks.waitInfo': async (input) => coordinator.getTaskWaitInfo(input.taskId),
 
     'subtasks.list': async (input) => tasks.listSubtasks(input.taskId),

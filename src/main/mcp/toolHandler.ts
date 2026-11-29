@@ -2,7 +2,7 @@ import {
   DELIVERY_STATE_LABELS,
   DomainError,
   isFinalSubtaskState,
-  TASK_WORKFLOW_STATUS_LABELS,
+  taskStatusName,
   SUBTASK_STATE_LABELS,
   type Artifact,
   type JsonObject,
@@ -409,7 +409,7 @@ export function createMcpToolHandler(deps: McpToolHandlerDeps): DisposableMcpToo
       const task = tasks.concludeTask(caller.taskId)
       deps.alerts?.publish(task.id, `${task.name} foi para Em revisão.`)
       return {
-        text: `Tarefa marcada como "${TASK_WORKFLOW_STATUS_LABELS[task.workflowStatus]}". O usuário revisa e decide quando lançar.`,
+        text: `Tarefa marcada como "${taskStatusName(tasks.listTaskStatuses(), task)}". O usuário revisa e decide quando lançar.`,
         data: { tarefa_id: task.id, status: task.workflowStatus, resumo: input.resumo },
       }
     },

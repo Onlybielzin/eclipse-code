@@ -1,5 +1,7 @@
 import {
   isArchivedWorkflowStatus,
+  taskStatusKey,
+  type TaskStatusDefinition,
   SUBTASK_STATE_LABELS,
   TASK_WORKFLOW_STATUSES,
   TASK_WORKFLOW_STATUS_LABELS,
@@ -24,6 +26,7 @@ export const TASK_STATUS_ICON_CLASS: Record<TaskWorkflowStatus, string> = {
   em_revisao: 'ts-review',
   pronto_lancar: 'ts-ready',
   subiu: 'ts-released',
+  personalizado: 'ts-custom',
   em_espera: 'ts-waiting',
   lancado: 'ts-launched',
   cancelado: 'ts-canceled',
@@ -72,7 +75,7 @@ export function openQuestions(questions: readonly UserQuestion[]): UserQuestion[
 }
 
 /** Ordem dos status abertos na ordenacao "Status" e nos grupos. */
-const OPEN_STATUS_ORDER: readonly TaskWorkflowStatus[] = [
+const OPEN_STATUS_ORDER: readonly string[] = [
   'pergunta',
   'em_andamento',
   'em_revisao',
@@ -91,6 +94,8 @@ export function sortTasks(tasks: readonly Task[], sort: TaskSort = 'updated'): T
   const byRecent = (a: Task, b: Task) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt
   // Encerradas (fora da lista) vao para o fim da ordem por status.
   const rank = (t: Task) => {
+    // Personalizados ficam entre "Lançada" e "Em espera", como no menu.
+    if (t.customStatusId) return OPEN_STATUS_ORDER.indexOf('em_espera') - 0.5
     const i = OPEN_STATUS_ORDER.indexOf(t.workflowStatus)
     return i === -1 ? OPEN_STATUS_ORDER.length : i
   }
@@ -121,8 +126,10 @@ export function splitTasks(
 }
 
 export interface TaskGroup {
-  status: TaskWorkflowStatus
+  /** Chave do status: embutido ou id do personalizado. */
+  status: string
   label: string
+  color: string | null
   tasks: Task[]
 }
 
@@ -130,20 +137,38 @@ export interface TaskGroup {
  * Grupos por status das tarefas abertas ja ordenadas (splitTasks), na ordem de
  * OPEN_STATUS_ORDER ("Pergunta para você" primeiro). Grupo vazio some.
  */
-export function groupOpenTasks(open: readonly Task[]): TaskGroup[] {
-  return OPEN_STATUS_ORDER.flatMap((status) => {
-    const tasks = open.filter((t) => t.workflowStatus === status)
-    return tasks.length > 0 ? [{ status, label: TASK_WORKFLOW_STATUS_LABELS[status], tasks }] : []
+export function groupOpenTasks(
+  open: readonly Task[],
+  defs: readonly TaskStatusDefinition[] = [],
+): TaskGroup[] {
+  // Cada personalizado e um grupo proprio, na ordem da definicao, antes de "Em espera".
+  const custom = defs.filter((d) => !d.builtin).map((d) => d.id)
+  const at = OPEN_STATUS_ORDER.indexOf('em_espera')
+  const order = [...OPEN_STATUS_ORDER.slice(0, at), ...custom, ...OPEN_STATUS_ORDER.slice(at)]
+  return order.flatMap((status) => {
+    const tasks = open.filter((t) => taskStatusKey(t) === status)
+    if (tasks.length === 0) return []
+    const def = defs.find((d) => d.id === status)
+    return [
+      {
+        status,
+        label: def?.name ?? TASK_WORKFLOW_STATUS_LABELS[status as TaskWorkflowStatus] ?? status,
+        color: def?.color ?? null,
+        tasks,
+      },
+    ]
   })
 }
 
-/** Numero de tarefas por status, sempre com os 6 status (0 quando vazio). */
-export function countTasksByStatus(tasks: readonly Task[]): Record<TaskWorkflowStatus, number> {
-  const counts = Object.fromEntries(TASK_WORKFLOW_STATUSES.map((s) => [s, 0])) as Record<
-    TaskWorkflowStatus,
-    number
-  >
-  for (const t of tasks) counts[t.workflowStatus] += 1
+/** Numero de tarefas por chave de status (embutidos sempre presentes; 0 quando vazio). */
+export function countTasksByStatus(tasks: readonly Task[]): Record<string, number> {
+  const counts: Record<string, number> = Object.fromEntries(
+    TASK_WORKFLOW_STATUSES.map((s) => [s, 0]),
+  )
+  for (const t of tasks) {
+    const key = taskStatusKey(t)
+    counts[key] = (counts[key] ?? 0) + 1
+  }
   return counts
 }
 

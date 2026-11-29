@@ -1,10 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import {
-  isArchivedWorkflowStatus,
   isTerminalTask,
+  taskStatusKey,
   PROVIDER_LABELS,
   type Task,
-  type TaskWorkflowStatus,
 } from '@shared/domain'
 import { formatShortElapsed, groupOpenTasks, splitTasks, STATE_ICON_CLASS } from '../store/format'
 import { useNow } from '../store/useNow'
@@ -41,6 +40,7 @@ export function TaskList() {
   const selectedTaskId = useAppState((s) => s.selectedTaskId)
   const selectedSubtaskId = useAppState((s) => s.selectedSubtaskId)
   const projectId = useAppState((s) => s.projectId)
+  const statusDefs = useAppState((s) => s.statusDefs)
   const [creating, setCreating] = useState(false)
   const addButton = useRef<HTMLButtonElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -72,11 +72,11 @@ export function TaskList() {
     [visibleTasks, filters.sort],
   )
   const groups = useMemo(
-    () => (filters.groupByStatus ? groupOpenTasks(openTasks) : []),
-    [filters.groupByStatus, openTasks],
+    () => (filters.groupByStatus ? groupOpenTasks(openTasks, statusDefs) : []),
+    [filters.groupByStatus, openTasks, statusDefs],
   )
   // Grupos que o usuario recolheu (so da sessao); troca de projeto zera.
-  const [collapsed, setCollapsed] = useState<Partial<Record<TaskWorkflowStatus, boolean>>>({})
+  const [collapsed, setCollapsed] = useState<Partial<Record<string, boolean>>>({})
   const [collapsedProject, setCollapsedProject] = useState(projectId)
   if (collapsedProject !== projectId) {
     setCollapsedProject(projectId)
@@ -87,9 +87,9 @@ export function TaskList() {
     setQuery('')
   }
   /** Painel Status: filtra a lista so por esse status; Concluída e Cancelada abrem o bloco. */
-  const filterByStatus = (status: TaskWorkflowStatus) => {
-    setFilters(normalizeTaskFilters({ ...filters, statuses: [status] }))
-    if (isArchivedWorkflowStatus(status)) setArchivedCollapsed(false)
+  const filterByStatus = (status: string) => {
+    setFilters(normalizeTaskFilters({ ...filters, statuses: [status] }, statusDefs))
+    if (status === 'lancado' || status === 'cancelado') setArchivedCollapsed(false)
     scrollRef.current?.scrollTo?.({ top: 0 })
   }
   // Sem tarefa aberta visivel, o bloco abre sozinho (a lista nao parece vazia); o estado salvo fica.
@@ -158,7 +158,7 @@ export function TaskList() {
             {subs.length > 0 ? (open ? '⌄' : '›') : ''}
           </span>
           <TaskStatusMenu
-            status={task.workflowStatus}
+            status={taskStatusKey(task)}
             taskTitle={task.name}
             onChange={(status) => void store.setTaskStatus(task.id, status)}
             openAt={statusMenuAt?.taskId === task.id ? statusMenuAt : null}
