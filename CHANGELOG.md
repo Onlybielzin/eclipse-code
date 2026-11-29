@@ -4,6 +4,9 @@ Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostr
 
 ## 0.1.27 - 2026-11-29
 
+- Aba Revisão na tarefa: mostra os arquivos mudados contra a base, o diff colorido com números de linha, o arquivo inteiro e a árvore de pastas. Só leitura.
+- Status próprios: em Configurações > Status, crie status novos e troque o nome e a cor de todos.
+- Fechar a janela ou sair do app agora pede confirmação. Cancelar é o padrão.
 - Terminal: corrigidas as letras trocadas que às vezes apareciam no meio das palavras. O terminal se redesenha quando a janela ganha foco, quando a aba volta a ficar visível, quando o zoom ou o monitor muda e quando as fontes terminam de carregar.
 
 ## 0.1.26 - 2026-11-27
