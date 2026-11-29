@@ -13,6 +13,7 @@ import {
 
 const task = (id: string, extra: Partial<WallTask> = {}): WallTask => ({
   id, projectId: 'p', projectName: 'proj', title: `Tarefa ${id}`, workflowStatus: 'em_andamento',
+  statusName: 'Em andamento', statusColor: null,
   branch: id, updatedAt: 1, members: [], linesAdded: 0, linesRemoved: 0, lastFile: null,
   lastLines: [], openQuestions: 0, ...extra,
 })

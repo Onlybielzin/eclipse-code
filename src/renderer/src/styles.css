@@ -584,6 +584,19 @@ button.danger {
 .ts-canceled {
   background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%238891a1' stroke-width='1.5'/><path d='M3.2 10.8 10.8 3.2' stroke='%238891a1' stroke-width='1.5'/></svg>");
 }
+/* Status com cor escolhida e personalizados: circulo com contorno e miolo na cor (--ts-color). */
+.ts-colored {
+  box-sizing: border-box;
+  border: 1.5px solid var(--ts-color);
+  border-radius: 50%;
+  background-image: radial-gradient(circle, var(--ts-color) 0 2.6px, transparent 3px);
+}
+.ts-custom {
+  box-sizing: border-box;
+  border: 1.5px solid #8891a1;
+  border-radius: 50%;
+  background-image: radial-gradient(circle, #8891a1 0 2.6px, transparent 3px);
+}
 
 /* ===== menu de status da tarefa ===== */
 .status-pick {

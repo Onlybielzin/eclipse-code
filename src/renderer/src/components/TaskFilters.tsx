@@ -1,10 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import {
-  TASK_KINDS,
-  TASK_WORKFLOW_STATUS_LABELS,
-  TASK_WORKFLOW_STATUSES,
-  type TaskWorkflowStatus,
-} from '@shared/domain'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { TASK_KINDS, type TaskStatusDefinition } from '@shared/domain'
 import {
   activePreset,
   activeTaskFilterCount,
@@ -13,6 +8,7 @@ import {
   EMPTY_TASK_FILTERS,
   normalizeTaskFilters,
   readTaskFilters,
+  resolveTaskFilters,
   saveTaskFilters,
   TASK_FILTER_PRESETS,
   TASK_SORT_LABELS,
@@ -24,6 +20,7 @@ import {
   type TaskFilters,
   removeTaskFilter,
 } from '../store/taskFilters'
+import { useAppState } from '../store/context'
 import { TaskStatusIcon } from './TaskStatusMenu'
 
 /**
@@ -40,15 +37,18 @@ export function useTaskFilters(
     current = { projectId, filters: readTaskFilters(projectId) }
     setSlot(current)
   }
+  const defs = useAppState((s) => s.statusDefs)
   const set = useCallback(
     (next: TaskFilters) => {
-      const filters = normalizeTaskFilters(next)
+      const normalized = normalizeTaskFilters(next, defs)
+      const filters = activePreset(normalized, defs) === 'open' ? { ...normalized, openOnly: true } : normalized
       saveTaskFilters(projectId, filters)
       setSlot({ projectId, filters })
     },
-    [projectId],
+    [projectId, defs],
   )
-  return [current.filters, set]
+  const resolved = useMemo(() => resolveTaskFilters(current.filters, defs), [current.filters, defs])
+  return [resolved, set]
 }
 
 function FunnelIcon() {
@@ -76,8 +76,9 @@ export function TaskFilterButton({
   const [pos, setPos] = useState<CSSProperties>({})
   const buttonRef = useRef<HTMLButtonElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
-  const count = activeTaskFilterCount(filters)
-  const preset = activePreset(filters)
+  const defs = useAppState((s) => s.statusDefs)
+  const count = activeTaskFilterCount(filters, defs)
+  const preset = activePreset(filters, defs)
 
   useEffect(() => {
     if (!open) return
@@ -176,7 +177,7 @@ export function TaskFilterButton({
                 type="button"
                 className={`filter-preset ${preset === p.id ? 'cur' : ''}`}
                 aria-pressed={preset === p.id}
-                onClick={() => onChange(applyPreset(filters, p.id))}
+                onClick={() => onChange(applyPreset(filters, p.id, defs))}
               >
                 {p.label}
               </button>
@@ -184,17 +185,17 @@ export function TaskFilterButton({
           </div>
           <fieldset className="filter-sec">
             <legend>Status</legend>
-            {TASK_WORKFLOW_STATUSES.map((s) => (
-              <label key={s} className="filter-opt">
+            {defs.map((d) => (
+              <label key={d.id} className="filter-opt">
                 <input
                   type="checkbox"
-                  checked={filters.statuses.includes(s)}
+                  checked={filters.statuses.includes(d.id)}
                   onChange={() =>
-                    onChange({ ...filters, statuses: toggleValue(filters.statuses, s) })
+                    onChange({ ...filters, statuses: toggleValue(filters.statuses, d.id) })
                   }
                 />
-                <TaskStatusIcon status={s} />
-                {TASK_WORKFLOW_STATUS_LABELS[s]}
+                <TaskStatusIcon status={d.id} color={d.color} />
+                {d.name}
               </label>
             ))}
           </fieldset>
@@ -302,19 +303,19 @@ export function TaskSearch({
 }
 
 /** Atalhos de status da maquete; reusam os filtros de status (sem logica nova). */
-const QUICK_FILTERS: readonly {
-  label: string
-  dot: string | null
-  statuses: TaskWorkflowStatus[]
-}[] = [
-  {
-    label: 'Abertas',
-    dot: null,
-    statuses: [...(TASK_FILTER_PRESETS.find((p) => p.id === 'open')?.statuses ?? [])],
-  },
-  { label: 'Pergunta', dot: 'var(--st-pink)', statuses: ['pergunta'] },
-  { label: 'Revisão', dot: 'var(--st-violet)', statuses: ['em_revisao'] },
-]
+function quickFilters(
+  defs: readonly TaskStatusDefinition[],
+): readonly { label: string; dot: string | null; statuses: string[] }[] {
+  return [
+    {
+      label: 'Abertas',
+      dot: null,
+      statuses: applyPreset(EMPTY_TASK_FILTERS, 'open', defs).statuses,
+    },
+    { label: 'Pergunta', dot: 'var(--st-pink)', statuses: ['pergunta'] },
+    { label: 'Revisão', dot: 'var(--st-violet)', statuses: ['em_revisao'] },
+  ]
+}
 
 /** Chips rapidos abaixo da busca: um clique filtra, outro clique limpa os status. */
 export function TaskQuickFilters({
@@ -324,11 +325,12 @@ export function TaskQuickFilters({
   filters: TaskFilters
   onChange: (next: TaskFilters) => void
 }) {
-  const key = (statuses: readonly TaskWorkflowStatus[]) =>
-    normalizeTaskFilters({ ...EMPTY_TASK_FILTERS, statuses: [...statuses] }).statuses.join()
+  const defs = useAppState((s) => s.statusDefs)
+  const key = (statuses: readonly string[]) =>
+    normalizeTaskFilters({ ...EMPTY_TASK_FILTERS, statuses: [...statuses] }, defs).statuses.join()
   return (
     <div className="quick-chips" role="toolbar" aria-label="Filtros rápidos">
-      {QUICK_FILTERS.map((q) => {
+      {quickFilters(defs).map((q) => {
         const on = key(q.statuses) === key(filters.statuses)
         return (
           <button
@@ -355,7 +357,8 @@ export function TaskFilterChips({
   filters: TaskFilters
   onChange: (next: TaskFilters) => void
 }) {
-  const chips = taskFilterChips(filters)
+  const defs = useAppState((s) => s.statusDefs)
+  const chips = taskFilterChips(filters, defs)
   if (chips.length === 0) return null
   const remove = (key: TaskFilterChipKey) => onChange(removeTaskFilter(filters, key))
   return (

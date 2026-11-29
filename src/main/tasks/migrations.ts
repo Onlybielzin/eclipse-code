@@ -327,6 +327,35 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE tasks ADD COLUMN wait_for_task_id TEXT;
     `,
   },
+  {
+    version: 14,
+    name: 'status personalizados',
+    // Mesmo metodo das migracoes 10, 11 e 13 (o CHECK recusa 'personalizado'). custom_status_id sem
+    // cascade: o TaskService recusa apagar status com tarefa, e o banco tambem (FK).
+    sql: `
+      CREATE TABLE custom_task_statuses (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE task_status_overrides (
+        status TEXT PRIMARY KEY CHECK (status IN
+          ('a_fazer', 'esperando_outra', 'em_andamento', 'pergunta', 'em_revisao', 'pronto_lancar',
+           'subiu', 'em_espera', 'lancado', 'cancelado')),
+        name TEXT,
+        color TEXT
+      );
+      ALTER TABLE tasks ADD COLUMN workflow_status_v14 TEXT NOT NULL DEFAULT 'a_fazer'
+        CHECK (workflow_status_v14 IN
+          ('a_fazer', 'esperando_outra', 'em_andamento', 'pergunta', 'em_revisao', 'pronto_lancar',
+           'subiu', 'personalizado', 'em_espera', 'lancado', 'cancelado'));
+      UPDATE tasks SET workflow_status_v14 = workflow_status;
+      ALTER TABLE tasks DROP COLUMN workflow_status;
+      ALTER TABLE tasks RENAME COLUMN workflow_status_v14 TO workflow_status;
+      ALTER TABLE tasks ADD COLUMN custom_status_id TEXT REFERENCES custom_task_statuses(id);
+    `,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

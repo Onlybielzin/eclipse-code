@@ -1,19 +1,31 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import {
-  TASK_WORKFLOW_STATUS_LABELS,
-  TASK_WORKFLOW_STATUSES,
-  type TaskWorkflowStatus,
-} from '@shared/domain'
+import type { TaskWorkflowStatus } from '@shared/domain'
 import { TASK_STATUS_ICON_CLASS } from '../store/format'
+import { useAppState } from '../store/context'
+import { statusDefOf } from '../store/statusDefs'
 
-/** Icone do status da tarefa (so desenho). */
-export function TaskStatusIcon({ status }: { status: TaskWorkflowStatus }) {
-  return <i className={`ic ${TASK_STATUS_ICON_CLASS[status]}`} aria-hidden="true" />
+/**
+ * Icone do status da tarefa (so desenho). `status` e a chave embutida ou o id do personalizado.
+ * Com cor escolhida (e nos personalizados) vira um circulo com miolo nessa cor; sem cor, o
+ * icone de cada status embutido.
+ */
+export function TaskStatusIcon({ status, color }: { status: string; color?: string | null }) {
+  if (color) {
+    return (
+      <i
+        className="ic ts-colored"
+        style={{ '--ts-color': color } as CSSProperties}
+        aria-hidden="true"
+      />
+    )
+  }
+  const cls = TASK_STATUS_ICON_CLASS[status as TaskWorkflowStatus] ?? 'ts-custom'
+  return <i className={`ic ${cls}`} aria-hidden="true" />
 }
 
 /**
- * Icone de status clicavel. Abre um menu com os status que o usuario escolhe (esperando_outra so o app escreve); escolher um pede ao main
- * (tasks.setStatus). A tela nao muda o status sozinha: espera a resposta.
+ * Icone de status clicavel. Abre um menu com os status que o usuario escolhe (esperando_outra so o app
+ * escreve; os personalizados entram na ordem da definicao); escolher um pede ao main (tasks.setStatus). A tela nao muda o status sozinha: espera a resposta.
  */
 export function TaskStatusMenu({
   status,
@@ -22,9 +34,10 @@ export function TaskStatusMenu({
   variant = 'icon',
   openAt,
 }: {
-  status: TaskWorkflowStatus
+  /** Chave do status da tarefa: embutido ou id do personalizado. */
+  status: string
   taskTitle: string
-  onChange: (status: TaskWorkflowStatus) => void
+  onChange: (status: string) => void
   /** 'icon': so o circulo (linha da lista). 'pill': circulo + nome + seta (cabecalho). */
   variant?: 'icon' | 'pill'
   /** Abre o menu nesse ponto (clique direito na linha). nonce novo = abrir de novo. */
@@ -34,7 +47,9 @@ export function TaskStatusMenu({
   const [pos, setPos] = useState<CSSProperties>({})
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const label = TASK_WORKFLOW_STATUS_LABELS[status]
+  const defs = useAppState((s) => s.statusDefs)
+  const current = statusDefOf(defs, status)
+  const label = current.name
 
   useEffect(() => {
     if (!open) return
@@ -85,7 +100,7 @@ export function TaskStatusMenu({
         onClick={toggle}
         onKeyDown={(e) => e.stopPropagation()}
       >
-        <TaskStatusIcon status={status} />
+        <TaskStatusIcon status={status} color={current.color} />
         {variant === 'pill' && (
           <>
             <span className="status-pill-label">{label}</span>
@@ -115,20 +130,22 @@ export function TaskStatusMenu({
             items[(next + items.length) % items.length]?.focus()
           }}
         >
-          {TASK_WORKFLOW_STATUSES.filter((s) => s !== 'esperando_outra').map((s) => (
+          {defs
+            .filter((d) => d.selectable)
+            .map((d) => (
             <button
-              key={s}
+              key={d.id}
               type="button"
               role="menuitemradio"
-              aria-checked={s === status}
-              className={`status-opt ${s === status ? 'cur' : ''}`}
+              aria-checked={d.id === status}
+              className={`status-opt ${d.id === status ? 'cur' : ''}`}
               onClick={() => {
                 setOpen(false)
-                if (s !== status) onChange(s)
+                if (d.id !== status) onChange(d.id)
               }}
             >
-              <TaskStatusIcon status={s} />
-              {TASK_WORKFLOW_STATUS_LABELS[s]}
+              <TaskStatusIcon status={d.id} color={d.color} />
+              {d.name}
             </button>
           ))}
         </div>

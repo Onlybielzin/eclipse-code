@@ -27,6 +27,7 @@ const task: Task = {
   soloProvider: null,
   status: 'open',
   workflowStatus: 'a_fazer',
+  customStatusId: null,
   waitForTaskId: null,
   startCommand: null,
   startDir: null,

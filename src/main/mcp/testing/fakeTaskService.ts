@@ -54,6 +54,7 @@ export function createFakeTaskService(): FakeTaskService {
     soloProvider: null,
     status: 'open',
     workflowStatus: 'em_andamento',
+    customStatusId: null,
     waitForTaskId: null,
     startCommand: null,
     startDir: null,
@@ -130,6 +131,7 @@ export function createFakeTaskService(): FakeTaskService {
       emit({ type: 'task.upserted', task })
       return task
     },
+    listTaskStatuses: () => [],
     listProjects: () => [
       { id: 'proj1', name: 'Eclipse Code', rootPath: '/tmp/p1', createdAt: 1, updatedAt: 1 },
       { id: 'proj2', name: 'Ereemby', rootPath: '/tmp/p2', createdAt: 1, updatedAt: 1 },

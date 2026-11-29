@@ -15,6 +15,10 @@ export interface WallTask {
   projectName: string
   title: string
   workflowStatus: TaskWorkflowStatus
+  /** Nome do status ja resolvido (renomeado ou personalizado). */
+  statusName: string
+  /** '#rrggbb' do status; null = cor padrao do icone. */
+  statusColor: string | null
   branch: string | null
   updatedAt: number
   members: WallMember[]

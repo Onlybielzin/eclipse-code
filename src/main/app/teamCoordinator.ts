@@ -33,6 +33,7 @@ import { join } from 'node:path'
 import {
   DomainError,
   isArchivedWorkflowStatus,
+  taskStatusName,
   isFinalSubtaskState,
   isTerminalTask,
   type Provider,
@@ -375,6 +376,19 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     return result
   }
 
+  /** Status personalizado escolhido pelo usuario (tasks.setStatus com customStatusId). */
+  async setTaskCustomStatus(taskId: TaskId, customStatusId: string): Promise<Task> {
+    const task = this.tasks.getTask(taskId)
+    if (task.status === 'archived' && task.worktreePath && !existsSync(task.worktreePath)) {
+      throw new DomainError(
+        'unavailable',
+        'a worktree desta tarefa foi removida; crie uma tarefa nova para continuar',
+        { taskId, worktreePath: task.worktreePath },
+      )
+    }
+    return this.tasks.setTaskCustomStatus(taskId, customStatusId, 'user')
+  }
+
   private async applyTaskStatus(taskId: TaskId, status: TaskWorkflowStatus): Promise<Task> {
     const task = this.tasks.getTask(taskId)
     if (task.workflowStatus === status) return task
@@ -417,9 +431,11 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       for (const task of this.tasks.listTasks(project.id, { includeArchived: false })) {
         if (task.status !== 'open' || isTerminalTask(task)) continue
         // subiu: quem cuida dela e completeReleasedTasks. esperando_outra: nao tem agente aberto.
+        // personalizado: o status novo fica ate o usuario trocar.
         if (
           task.workflowStatus === 'em_espera' ||
           task.workflowStatus === 'subiu' ||
+          task.workflowStatus === 'personalizado' ||
           task.workflowStatus === 'esperando_outra' ||
           isArchivedWorkflowStatus(task.workflowStatus)
         )
@@ -575,7 +591,9 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   getTaskWaitInfo(taskId: TaskId): TaskWaitInfo | null {
     const task = this.tasks.getTask(taskId)
     if (!task.waitForTaskId) return null
-    return { message: describeTaskWait(this.findTask(task.waitForTaskId)) }
+    const other = this.findTask(task.waitForTaskId)
+    const statusName = other ? taskStatusName(this.tasks.listTaskStatuses(), other) : undefined
+    return { message: describeTaskWait(other, statusName) }
   }
 
   // -------------------------------------------------------------------------

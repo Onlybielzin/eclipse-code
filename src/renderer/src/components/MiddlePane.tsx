@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isTerminalTask } from '@shared/domain'
+import { isTerminalTask, taskStatusKey } from '@shared/domain'
 import type { MidTab } from '../store/appStore'
 import { useAppState, useStore } from '../store/context'
 import { BrainView } from '../brain/BrainView'
@@ -104,7 +104,7 @@ export function MiddlePane() {
           <span className="mid-status" data-testid="mid-status">
             <TaskStatusMenu
               variant="pill"
-              status={task.workflowStatus}
+              status={taskStatusKey(task)}
               taskTitle={task.name}
               onChange={(status) => void store.setTaskStatus(task.id, status)}
             />

@@ -22,6 +22,7 @@ import type {
   Session,
   Subtask,
   Task,
+  TaskStatusDefinition,
   Turn,
   UserQuestion,
 } from './domain'
@@ -41,6 +42,8 @@ import {
   providerSchema,
   questionAnswerSchema,
   taskKindSchema,
+  taskStatusColorSchema,
+  taskStatusNameSchema,
   taskWorkflowStatusSchema,
   titleSchema,
   textSchema,
@@ -300,8 +303,35 @@ export const ipcCommands = {
    * arquivam (fecha agentes, mantem a worktree) e sair deles reabre a tarefa.
    */
   'tasks.setStatus': command<Task>()(
-    z.object({ taskId: idSchema, status: taskWorkflowStatusSchema }).strict(),
+    z.union([
+      z
+        .object({
+          taskId: idSchema,
+          // 'personalizado' so existe com um id: o pedido certo e { taskId, customStatusId }.
+          status: taskWorkflowStatusSchema.exclude(['personalizado']),
+        })
+        .strict(),
+      z.object({ taskId: idSchema, customStatusId: idSchema }).strict(),
+    ]),
   ),
+
+  /** Status (embutidos e personalizados) ja na ordem da tela, com nome resolvido e contagem. */
+  'taskStatuses.list': command<TaskStatusDefinition[]>()(emptyInput),
+  'taskStatuses.create': command<TaskStatusDefinition>()(
+    z.object({ name: taskStatusNameSchema, color: taskStatusColorSchema }).strict(),
+  ),
+  /** color null = cor padrao; name null (so embutido) = nome padrao. */
+  'taskStatuses.update': command<TaskStatusDefinition>()(
+    z
+      .object({
+        id: idSchema,
+        name: taskStatusNameSchema.nullable().optional(),
+        color: taskStatusColorSchema.nullable().optional(),
+      })
+      .strict(),
+  ),
+  /** Falha com status_in_use (details.task_count) se ainda ha tarefa nele. Embutido nao apaga. */
+  'taskStatuses.delete': command<void>()(z.object({ id: idSchema }).strict()),
 
   /**
    * Linha de espera da tarefa em esperando_outra, pronta do main ("Esperando: <nome> (<status>)" ou

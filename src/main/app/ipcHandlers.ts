@@ -74,7 +74,14 @@ export function createIpcHandlers(
     'tasks.create': (input) => coordinator.createTask(input),
     'tasks.archive': (input) =>
       coordinator.archiveTask(input.taskId, { removeWorktree: input.removeWorktree }),
-    'tasks.setStatus': (input) => coordinator.setTaskStatus(input.taskId, input.status),
+    'tasks.setStatus': (input) =>
+      'customStatusId' in input
+        ? coordinator.setTaskCustomStatus(input.taskId, input.customStatusId)
+        : coordinator.setTaskStatus(input.taskId, input.status),
+    'taskStatuses.list': async () => tasks.listTaskStatuses(),
+    'taskStatuses.create': async (input) => tasks.createTaskStatus(input),
+    'taskStatuses.update': async (input) => tasks.updateTaskStatus(input),
+    'taskStatuses.delete': async (input) => tasks.deleteTaskStatus(input.id),
     'tasks.waitInfo': async (input) => coordinator.getTaskWaitInfo(input.taskId),
 
     'subtasks.list': async (input) => tasks.listSubtasks(input.taskId),

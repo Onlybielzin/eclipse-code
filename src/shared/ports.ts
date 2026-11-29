@@ -46,6 +46,9 @@ import type {
   SubtaskId,
   SubtaskState,
   Task,
+  TaskStatusDefinition,
+  TaskStatusOverride,
+  CustomTaskStatus,
   TaskId,
   TaskKind,
   TaskWorkflowActor,
@@ -105,6 +108,17 @@ export interface TaskStore {
   updateProject(project: Project): void
   deleteProject(id: ProjectId): void
   /** Configuracao do app (chave -> JSON). Ausente = null. */
+  listCustomStatuses(): CustomTaskStatus[]
+  insertCustomStatus(status: CustomTaskStatus): void
+  updateCustomStatus(id: string, name: string, color: string): void
+  deleteCustomStatus(id: string): void
+  listStatusOverrides(): TaskStatusOverride[]
+  /** Grava o override; com name e color null apaga a linha. */
+  saveStatusOverride(override: TaskStatusOverride): void
+  /** Tarefas por workflow_status (todos os projetos, arquivadas incluidas). */
+  countTasksByWorkflowStatus(): Record<string, number>
+  /** Tarefas por custom_status_id. */
+  countTasksByCustomStatus(): Record<string, number>
   getSetting(key: string): string | null
   setSetting(key: string, valueJson: string): void
 
@@ -281,6 +295,23 @@ export interface TaskService {
    * lancado e cancelado arquivam (mesma regra do markTaskArchived) e sair deles desarquiva.
    */
   setTaskWorkflowStatus(id: TaskId, to: TaskWorkflowStatus, actor: TaskWorkflowActor): Task
+  /**
+   * Poe a tarefa num status personalizado (W4). So o usuario escolhe ('forbidden' para 'agent');
+   * status inexistente = 'not_found'. Desarquiva como qualquer status aberto.
+   */
+  setTaskCustomStatus(id: TaskId, customStatusId: string, actor: TaskWorkflowActor): Task
+  /** Status na ordem da tela, com nome resolvido, cor e contagem de tarefas. */
+  listTaskStatuses(): TaskStatusDefinition[]
+  /** Nome unico (sem diferenciar maiusculas) entre todos os status; cor '#rrggbb'. */
+  createTaskStatus(input: { name: string; color: string }): TaskStatusDefinition
+  /** color null = cor padrao; name null = nome padrao (so embutido). Emite task_statuses.changed. */
+  updateTaskStatus(input: {
+    id: string
+    name?: string | null | undefined
+    color?: string | null | undefined
+  }): TaskStatusDefinition
+  /** 'status_in_use' (details.task_count) com tarefa nele; embutido = 'invalid_input'. */
+  deleteTaskStatus(id: string): void
   /** Comando da aba Iniciar (null limpa) e subpasta relativa. Recusa subpasta absoluta ou com `..`. */
   setTaskStartCommand(id: TaskId, command: string | null, dir: string | null): Task
   /** Troca o nome curto mostrado na tela (title nao muda). Nome vazio = 'invalid_input'. */

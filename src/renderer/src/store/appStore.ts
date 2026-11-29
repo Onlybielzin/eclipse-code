@@ -18,9 +18,10 @@ import type {
   Role,
   Subtask,
   Task,
-  TaskWorkflowStatus,
+  TaskStatusDefinition,
   UserQuestion,
 } from '@shared/domain'
+import { TASK_WORKFLOW_STATUSES, type TaskWorkflowStatus } from '@shared/domain'
 import type { BrainStatus } from '@shared/brain'
 import type { WallSnapshot } from '@shared/wall'
 import type { AgentLimitSettings } from '@shared/ports'
@@ -38,6 +39,7 @@ import type {
   WhatsNew,
 } from '@shared/ipc'
 import { upsertById } from './format'
+import { DEFAULT_STATUS_DEFS } from './statusDefs'
 import { isMotion, isStyle, type Motion, type Style } from '../brain/looks'
 import { readPref, savePref } from '../brain/prefs'
 import { isShape, type Shape } from '../brain/shapes'
@@ -86,6 +88,8 @@ export interface AppState {
   tasks: Task[]
   subtasks: Record<string, Subtask[]>
   questions: UserQuestion[]
+  /** Definicoes de status (nome, cor, personalizados), na ordem da tela. Vem do main. */
+  statusDefs: TaskStatusDefinition[]
   selectedTaskId: string | null
   selectedSubtaskId: string | null
   midTab: MidTab
@@ -117,6 +121,7 @@ export const initialState: AppState = {
   tasks: [],
   subtasks: {},
   questions: [],
+  statusDefs: DEFAULT_STATUS_DEFS,
   selectedTaskId: null,
   selectedSubtaskId: null,
   midTab: 'leader',
@@ -266,6 +271,7 @@ export class AppStore {
         }),
       ]
     }
+    void this.reloadStatusDefs()
     // Aviso de versao nao pode travar a partida: falha aqui so some em silencio.
     void Promise.all([this.call('update.state', {}), this.call('app.whatsNew', {})])
       .then(([update, whatsNew]) => this.set({ update, whatsNew }))
@@ -603,12 +609,52 @@ export class AppStore {
     })
   }
 
-  /** Status escolhido no menu do icone. O main decide; a tela so troca pela resposta (S1). */
-  async setTaskStatus(taskId: string, status: TaskWorkflowStatus): Promise<void> {
+  /**
+   * Status escolhido no menu do icone: chave embutida ou id de personalizado. O main decide; a
+   * tela so troca pela resposta (S1).
+   */
+  async setTaskStatus(taskId: string, status: string): Promise<void> {
     await this.guard(async () => {
-      const task = await this.call('tasks.setStatus', { taskId, status })
+      const builtin = (TASK_WORKFLOW_STATUSES as readonly string[]).includes(status)
+      const task = await this.call(
+        'tasks.setStatus',
+        builtin
+          ? { taskId, status: status as Exclude<TaskWorkflowStatus, 'personalizado'> }
+          : { taskId, customStatusId: status },
+      )
       this.applyTask(task)
     })
+  }
+
+  /** Recarrega as definicoes de status. Falha deixa as atuais (a tela segue com nomes padrao). */
+  async reloadStatusDefs(): Promise<void> {
+    try {
+      this.set({ statusDefs: await this.call('taskStatuses.list', {}) })
+    } catch {
+      // sem resposta do main: ficam as definicoes que ja estavam
+    }
+  }
+
+  /** Criar, editar e apagar status: o erro sobe para a linha da pagina (nao vai para a faixa). */
+  async createTaskStatus(name: string, color: string): Promise<TaskStatusDefinition> {
+    const def = await this.call('taskStatuses.create', { name, color })
+    await this.reloadStatusDefs()
+    return def
+  }
+
+  async updateTaskStatus(input: {
+    id: string
+    name?: string | null
+    color?: string | null
+  }): Promise<TaskStatusDefinition> {
+    const def = await this.call('taskStatuses.update', input)
+    await this.reloadStatusDefs()
+    return def
+  }
+
+  async deleteTaskStatus(id: string): Promise<void> {
+    await this.call('taskStatuses.delete', { id })
+    await this.reloadStatusDefs()
   }
 
   private applyTask(task: Task): void {
@@ -728,6 +774,9 @@ export class AppStore {
       }
       case 'activity.appended':
         this.mergeActivity(event.events)
+        return
+      case 'task_statuses.changed':
+        void this.reloadStatusDefs()
         return
       case 'question.upserted':
         if (!s.tasks.some((t) => t.id === event.question.taskId)) return

@@ -135,13 +135,17 @@ export type TaskStatus = (typeof TASK_STATUSES)[number]
  *   W1. pronto_lancar, subiu, esperando_outra, em_espera, lancado e cancelado so o usuario escolhe
  *       (USER_ONLY_TASK_WORKFLOW_STATUSES). Agente via MCP nunca escreve. Excecoes do app, sempre
  *       pelo mesmo caminho do usuario (TeamCoordinator):
- *       - "Colocar em espera apos X horas": standbyIdleTasks poe em_espera a tarefa parada (pula subiu).
+ *       - "Colocar em espera apos X horas": standbyIdleTasks poe em_espera a tarefa parada (pula subiu e personalizado).
  *       - "Concluir lancadas apos X horas": completeReleasedTasks move subiu -> lancado.
  *       - esperando_outra: so o app escreve, na criacao com depois_de (o menu de status nao oferece);
  *         quando a outra vira subiu ou lancado, o app move a tarefa para a_fazer e abre o Lider.
  *   W2. lancado e cancelado sao finais para a automacao: nada automatico tira a tarefa de la.
  *   W3. status 'archived' <=> workflowStatus em ('lancado','cancelado') (lancar ou cancelar
  *       arquiva; sair dos dois para um status aberto desarquiva).
+ *   W4. workflowStatus === 'personalizado' <=> customStatusId !== null. 'personalizado' e o valor
+ *       embutido de todo status criado pelo usuario (custom_task_statuses); o id do status fica em
+ *       customStatusId. So o usuario escolhe, nunca arquiva, e work_started nao tira dele.
+ *       Toda mudanca para outro status zera customStatusId, as automaticas (pergunta, em_revisao) tambem.
  */
 export const TASK_WORKFLOW_STATUSES = [
   'a_fazer',
@@ -151,6 +155,7 @@ export const TASK_WORKFLOW_STATUSES = [
   'em_revisao',
   'pronto_lancar',
   'subiu',
+  'personalizado',
   'em_espera',
   'lancado',
   'cancelado',
@@ -165,6 +170,7 @@ export const TASK_WORKFLOW_STATUS_LABELS: Record<TaskWorkflowStatus, string> = {
   em_revisao: 'Em revisão',
   pronto_lancar: 'Pronto pra lançar',
   subiu: 'Lançada',
+  personalizado: 'Personalizado',
   em_espera: 'Em espera',
   lancado: 'Concluída',
   cancelado: 'Cancelada',
@@ -180,6 +186,7 @@ export const USER_ONLY_TASK_WORKFLOW_STATUSES = [
   'pronto_lancar',
   'subiu',
   'esperando_outra',
+  'personalizado',
   'em_espera',
   'lancado',
   'cancelado',
@@ -222,6 +229,8 @@ export interface Task {
   status: TaskStatus
   /** Status de trabalho mostrado na lista (ver TASK_WORKFLOW_STATUSES). */
   workflowStatus: TaskWorkflowStatus
+  /** Id do status personalizado (W4). null quando workflowStatus nao e 'personalizado'. */
+  customStatusId: string | null
   /**
    * Tarefa que esta precisa esperar (tarefa_iniciar com depois_de). Escrito so na criacao; null =
    * nao espera. Quem espera nasce em esperando_outra.
@@ -234,6 +243,56 @@ export interface Task {
   createdAt: EpochMs
   updatedAt: EpochMs
   archivedAt: EpochMs | null
+}
+
+/**
+ * Status como a tela mostra e edita (taskStatuses.list). `id` e a chave embutida ou o id do
+ * personalizado. `name` ja vem resolvido (nome escolhido ou padrao).
+ */
+export interface TaskStatusDefinition {
+  id: string
+  builtin: boolean
+  name: string
+  /** Nome padrao do embutido; null nos personalizados. */
+  defaultName: string | null
+  /** '#rrggbb'; null = cor padrao do icone. */
+  color: string | null
+  /** Tarefas (de todos os projetos) neste status. */
+  taskCount: number
+  /** false so em esperando_outra: o usuario edita nome e cor, mas nao escolhe na tarefa. */
+  selectable: boolean
+}
+
+/** Status criado pelo usuario (tabela custom_task_statuses). */
+export interface CustomTaskStatus {
+  id: string
+  name: string
+  color: string
+  createdAt: EpochMs
+}
+
+/** Nome e cor escolhidos para um status embutido; null = padrao. */
+export interface TaskStatusOverride {
+  status: TaskWorkflowStatus
+  name: string | null
+  color: string | null
+}
+
+export const TASK_STATUS_NAME_MAX = 40
+export const TASK_STATUS_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
+
+/** Chave do status da tarefa nas definicoes: id do personalizado ou o status embutido. */
+export function taskStatusKey(task: Pick<Task, 'workflowStatus' | 'customStatusId'>): string {
+  return task.customStatusId ?? task.workflowStatus
+}
+
+/** Nome do status da tarefa para qualquer texto: o resolvido da definicao ou o rotulo padrao. */
+export function taskStatusName(
+  defs: readonly Pick<TaskStatusDefinition, 'id' | 'name'>[],
+  task: Pick<Task, 'workflowStatus' | 'customStatusId'>,
+): string {
+  const key = taskStatusKey(task)
+  return defs.find((d) => d.id === key)?.name ?? TASK_WORKFLOW_STATUS_LABELS[task.workflowStatus]
 }
 
 /** Terminal: avulso sem agente (so o shell da aba Terminal, sem Sessão nem vaga). */
@@ -694,6 +753,8 @@ export type DomainEvent =
   | { type: 'turn.upserted'; turn: Turn }
   | { type: 'activity.appended'; events: ActivityEvent[] }
   | { type: 'question.upserted'; question: UserQuestion }
+  /** A lista de status (nome, cor, personalizados) mudou: a tela recarrega taskStatuses.list. */
+  | { type: 'task_statuses.changed' }
 
 export type DomainEventType = DomainEvent['type']
 
@@ -720,6 +781,8 @@ export const DOMAIN_ERROR_CODES = [
   'conflict',
   /** Recurso externo indisponivel (git, CLI do provedor, limite de agentes). */
   'unavailable',
+  /** Apagar status personalizado que ainda tem tarefa (details.task_count). */
+  'status_in_use',
   'internal',
 ] as const
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number]

@@ -29,6 +29,10 @@ import {
   isArchivedWorkflowStatus,
   isFinalSubtaskState,
   isUserOnlyTaskWorkflowStatus,
+  TASK_STATUS_COLOR_PATTERN,
+  TASK_STATUS_NAME_MAX,
+  TASK_WORKFLOW_STATUSES,
+  type TaskStatusDefinition,
   TASK_WORKFLOW_STATUS_LABELS,
   type ActivityEvent,
   type ActivityEventDraft,
@@ -514,6 +518,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         soloProvider: record.soloProvider,
         status: 'open',
         workflowStatus: record.waitForTaskId ? 'esperando_outra' : 'a_fazer',
+        customStatusId: null,
         waitForTaskId: record.waitForTaskId ?? null,
         startCommand: null,
         startDir: null,
@@ -556,6 +561,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         ...this.getTask(id),
         status: 'archived',
         workflowStatus: finalStatus,
+        customStatusId: null,
         archivedAt: now,
         updatedAt: now,
       }
@@ -588,6 +594,11 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
           )
         }
       }
+      if (to === 'personalizado') {
+        throw new DomainError('invalid_input', 'escolha o status personalizado pelo id dele', {
+          taskId: id,
+        })
+      }
       if (task.workflowStatus === to) return task
       // Lancar arquiva (W3): fecha subtarefas e perguntas pelo mesmo caminho do arquivar.
       if (isArchivedWorkflowStatus(to) && task.status !== 'archived') {
@@ -597,12 +608,169 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       // Ja arquivada e indo para o outro status final: so troca o rotulo (continua arquivada).
       const next: Task =
         task.status === 'archived' && !isArchivedWorkflowStatus(to)
-          ? { ...task, status: 'open', archivedAt: null, workflowStatus: to, updatedAt: now }
-          : { ...task, workflowStatus: to, updatedAt: now }
+          ? { ...task, status: 'open', archivedAt: null, workflowStatus: to, customStatusId: null, updatedAt: now }
+          : { ...task, workflowStatus: to, customStatusId: null, updatedAt: now }
       this.store.updateTask(next)
       this.emit({ type: 'task.upserted', task: next })
       return next
     })
+  }
+
+  setTaskCustomStatus(id: TaskId, customStatusId: string, actor: TaskWorkflowActor): Task {
+    return this.write(() => {
+      const task = this.getTask(id)
+      if (actor !== 'user') {
+        throw new DomainError('forbidden', 'só o usuário escolhe um status personalizado', {
+          taskId: id,
+        })
+      }
+      if (!this.store.listCustomStatuses().some((c) => c.id === customStatusId)) {
+        throw new DomainError('not_found', 'status não existe', { statusId: customStatusId })
+      }
+      if (task.workflowStatus === 'personalizado' && task.customStatusId === customStatusId) {
+        return task
+      }
+      const next: Task = {
+        ...task,
+        status: 'open',
+        archivedAt: null,
+        workflowStatus: 'personalizado',
+        customStatusId,
+        updatedAt: this.clock.now(),
+      }
+      this.store.updateTask(next)
+      this.emit({ type: 'task.upserted', task: next })
+      return next
+    })
+  }
+
+  // -------------------------------------------------------------------------
+  // Definicoes de status (nome e cor dos embutidos, status personalizados)
+  // -------------------------------------------------------------------------
+
+  listTaskStatuses(): TaskStatusDefinition[] {
+    const overrides = new Map(this.store.listStatusOverrides().map((o) => [o.status, o]))
+    const byStatus = this.store.countTasksByWorkflowStatus()
+    const byCustom = this.store.countTasksByCustomStatus()
+    const builtin = (status: TaskWorkflowStatus): TaskStatusDefinition => ({
+      id: status,
+      builtin: true,
+      name: overrides.get(status)?.name ?? TASK_WORKFLOW_STATUS_LABELS[status],
+      defaultName: TASK_WORKFLOW_STATUS_LABELS[status],
+      color: overrides.get(status)?.color ?? null,
+      taskCount: byStatus[status] ?? 0,
+      selectable: status !== 'esperando_outra',
+    })
+    const builtins = TASK_WORKFLOW_STATUSES.filter((s) => s !== 'personalizado')
+    const at = builtins.indexOf('em_espera')
+    const custom = this.store.listCustomStatuses().map(
+      (c): TaskStatusDefinition => ({
+        id: c.id,
+        builtin: false,
+        name: c.name,
+        defaultName: null,
+        color: c.color,
+        taskCount: byCustom[c.id] ?? 0,
+        selectable: true,
+      }),
+    )
+    return [...builtins.slice(0, at).map(builtin), ...custom, ...builtins.slice(at).map(builtin)]
+  }
+
+  createTaskStatus(input: { name: string; color: string }): TaskStatusDefinition {
+    return this.write(() => {
+      const name = this.checkStatusName(input.name, null)
+      const color = checkStatusColor(input.color)
+      const id = this.ids.newId()
+      this.store.insertCustomStatus({ id, name, color, createdAt: this.clock.now() })
+      this.emit({ type: 'task_statuses.changed' })
+      return this.getStatusDefinition(id)
+    })
+  }
+
+  updateTaskStatus(input: {
+    id: string
+    name?: string | null | undefined
+    color?: string | null | undefined
+  }): TaskStatusDefinition {
+    return this.write(() => {
+      const current = this.getStatusDefinition(input.id)
+      if (input.name === null && !current.builtin) {
+        throw new DomainError('invalid_input', 'status personalizado precisa de nome', {
+          param: 'name',
+        })
+      }
+      if (input.color === null && !current.builtin) {
+        throw new DomainError('invalid_input', 'status personalizado precisa de cor', {
+          param: 'color',
+        })
+      }
+      const name =
+        input.name === undefined
+          ? current.name
+          : (input.name ?? current.defaultName ?? current.name)
+      const checkedName = name === current.name ? name : this.checkStatusName(name, current.id)
+      const color =
+        input.color === undefined ? current.color : input.color && checkStatusColor(input.color)
+      if (current.builtin) {
+        this.store.saveStatusOverride({
+          status: current.id as TaskWorkflowStatus,
+          name: checkedName === current.defaultName ? null : checkedName,
+          color,
+        })
+      } else {
+        this.store.updateCustomStatus(current.id, checkedName, color ?? current.color ?? '')
+      }
+      this.emit({ type: 'task_statuses.changed' })
+      return this.getStatusDefinition(current.id)
+    })
+  }
+
+  deleteTaskStatus(id: string): void {
+    this.write(() => {
+      const current = this.getStatusDefinition(id)
+      if (current.builtin) {
+        throw new DomainError('invalid_input', 'status embutido não pode ser apagado', {
+          param: 'id',
+        })
+      }
+      if (current.taskCount > 0) {
+        throw new DomainError(
+          'status_in_use',
+          `Não dá para apagar: ${current.taskCount} ${current.taskCount === 1 ? 'tarefa está' : 'tarefas estão'} neste status.`,
+          { task_count: current.taskCount },
+        )
+      }
+      this.store.deleteCustomStatus(id)
+      this.emit({ type: 'task_statuses.changed' })
+    })
+  }
+
+  private getStatusDefinition(id: string): TaskStatusDefinition {
+    const found = this.listTaskStatuses().find((d) => d.id === id)
+    if (!found) throw new DomainError('not_found', 'status não existe', { statusId: id })
+    return found
+  }
+
+  /** Nome aparado, 1 a 40 letras e unico entre todos os status (sem diferenciar maiusculas). */
+  private checkStatusName(raw: string, exceptId: string | null): string {
+    const name = raw.trim()
+    const length = Array.from(name).length
+    if (length < 1 || length > TASK_STATUS_NAME_MAX) {
+      throw new DomainError(
+        'invalid_input',
+        `o nome precisa ter de 1 a ${TASK_STATUS_NAME_MAX} letras`,
+        { param: 'name' },
+      )
+    }
+    const key = name.toLocaleLowerCase('pt-BR')
+    const clash = this.listTaskStatuses().some(
+      (d) => d.id !== exceptId && d.name.toLocaleLowerCase('pt-BR') === key,
+    )
+    if (clash) {
+      throw new DomainError('conflict', 'já existe um status com esse nome', { param: 'name' })
+    }
+    return name
   }
 
   setTaskStartCommand(id: TaskId, command: string | null, dir: string | null): Task {
@@ -671,7 +839,9 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
 
   /** Grava updatedAt (e o status, se vier). Nao mexe em archivedAt. Dentro de write(). */
   private touch(task: Task, workflowStatus: TaskWorkflowStatus): Task {
-    const next: Task = { ...task, workflowStatus, updatedAt: this.clock.now() }
+    // W4: so 'personalizado' guarda o id; qualquer outro status zera.
+    const customStatusId = workflowStatus === 'personalizado' ? task.customStatusId : null
+    const next: Task = { ...task, workflowStatus, customStatusId, updatedAt: this.clock.now() }
     this.store.updateTask(next)
     this.emit({ type: 'task.upserted', task: next })
     return next
@@ -1507,4 +1677,11 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
 
 export function createTaskService(deps: TaskServiceDeps): SqliteTaskService {
   return new SqliteTaskService(deps)
+}
+
+function checkStatusColor(color: string): string {
+  if (!TASK_STATUS_COLOR_PATTERN.test(color)) {
+    throw new DomainError('invalid_input', 'a cor precisa ser #rrggbb', { param: 'color' })
+  }
+  return color.toLowerCase()
 }

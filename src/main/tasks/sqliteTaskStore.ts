@@ -38,7 +38,9 @@ import type {
   TaskId,
   TaskKind,
   TaskStatus,
+  TaskStatusOverride,
   TaskWorkflowStatus,
+  CustomTaskStatus,
   Turn,
   TurnError,
   RoleAccess,
@@ -142,6 +144,7 @@ function toTask(r: Row): Task {
     soloProvider: strOrNull(r['solo_provider']) as Provider | null,
     status: str(r['status']) as TaskStatus,
     workflowStatus: str(r['workflow_status']) as TaskWorkflowStatus,
+    customStatusId: strOrNull(r['custom_status_id']),
     waitForTaskId: strOrNull(r['wait_for_task_id']),
     startCommand: strOrNull(r['start_command']),
     startDir: strOrNull(r['start_dir']),
@@ -326,6 +329,63 @@ export class SqliteTaskStore implements TaskStore {
       { ...p },
     )
   }
+  listCustomStatuses(): CustomTaskStatus[] {
+    return this.all(
+      'SELECT * FROM custom_task_statuses ORDER BY created_at, rowid',
+      (r) => ({
+        id: str(r['id']),
+        name: str(r['name']),
+        color: str(r['color']),
+        createdAt: num(r['created_at']),
+      }),
+    )
+  }
+  insertCustomStatus(s: CustomTaskStatus): void {
+    this.run(
+      'INSERT INTO custom_task_statuses (id, name, color, created_at) VALUES (@id, @name, @color, @createdAt)',
+      { ...s },
+    )
+  }
+  updateCustomStatus(id: string, name: string, color: string): void {
+    this.run('UPDATE custom_task_statuses SET name = @name, color = @color WHERE id = @id', {
+      id,
+      name,
+      color,
+    })
+  }
+  deleteCustomStatus(id: string): void {
+    this.run('DELETE FROM custom_task_statuses WHERE id = @id', { id })
+  }
+  listStatusOverrides(): TaskStatusOverride[] {
+    return this.all('SELECT * FROM task_status_overrides', (r) => ({
+      status: str(r['status']) as TaskWorkflowStatus,
+      name: strOrNull(r['name']),
+      color: strOrNull(r['color']),
+    }))
+  }
+  saveStatusOverride(o: TaskStatusOverride): void {
+    if (o.name === null && o.color === null) {
+      this.run('DELETE FROM task_status_overrides WHERE status = @status', { status: o.status })
+      return
+    }
+    this.run(
+      `INSERT INTO task_status_overrides (status, name, color) VALUES (@status, @name, @color)
+       ON CONFLICT(status) DO UPDATE SET name = @name, color = @color`,
+      { ...o },
+    )
+  }
+  countTasksByWorkflowStatus(): Record<string, number> {
+    return this.countBy('SELECT workflow_status AS k, COUNT(*) AS n FROM tasks GROUP BY workflow_status')
+  }
+  countTasksByCustomStatus(): Record<string, number> {
+    return this.countBy(
+      'SELECT custom_status_id AS k, COUNT(*) AS n FROM tasks WHERE custom_status_id IS NOT NULL GROUP BY custom_status_id',
+    )
+  }
+  private countBy(sql: string): Record<string, number> {
+    const rows = this.db.prepare(sql).all() as { k: string; n: number }[]
+    return Object.fromEntries(rows.map((r) => [r.k, r.n]))
+  }
   getSetting(key: string): string | null {
     const row = this.db.prepare('SELECT value_json FROM app_settings WHERE key = ?').get(key) as
       { value_json: string } | undefined
@@ -417,11 +477,11 @@ export class SqliteTaskStore implements TaskStore {
   insertTask(t: Task): void {
     this.run(
       `INSERT INTO tasks (id, project_id, context_id, title, name, description, kind, worktree_path, branch,
-         base_branch, lead_role_id, solo_provider, status, workflow_status, wait_for_task_id, start_command,
-         start_dir, created_at, updated_at, archived_at)
+         base_branch, lead_role_id, solo_provider, status, workflow_status, custom_status_id, wait_for_task_id,
+         start_command, start_dir, created_at, updated_at, archived_at)
        VALUES (@id, @projectId, @contextId, @title, @name, @description, @kind, @worktreePath, @branch,
-         @baseBranch, @leadRoleId, @soloProvider, @status, @workflowStatus, @waitForTaskId, @startCommand,
-         @startDir, @createdAt, @updatedAt, @archivedAt)`,
+         @baseBranch, @leadRoleId, @soloProvider, @status, @workflowStatus, @customStatusId, @waitForTaskId,
+         @startCommand, @startDir, @createdAt, @updatedAt, @archivedAt)`,
       { ...t },
     )
   }
@@ -429,7 +489,8 @@ export class SqliteTaskStore implements TaskStore {
     this.run(
       `UPDATE tasks SET title = @title, name = @name, worktree_path = @worktreePath, branch = @branch,
          base_branch = @baseBranch, lead_role_id = @leadRoleId, solo_provider = @soloProvider,
-         status = @status, workflow_status = @workflowStatus, start_command = @startCommand,
+         status = @status, workflow_status = @workflowStatus, custom_status_id = @customStatusId,
+         start_command = @startCommand,
          start_dir = @startDir, updated_at = @updatedAt, archived_at = @archivedAt
        WHERE id = @id`,
       { ...t },
