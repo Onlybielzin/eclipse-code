@@ -55,6 +55,7 @@ export function createIpcHandlers(
       return tasks.addProject(input)
     },
     'projects.update': async (input) => tasks.renameProject(input.projectId, input.name),
+    'projects.reorder': async (input) => tasks.reorderProjects(input.projectIds),
     'projects.remove': async (input) => tasks.removeProject(input.projectId),
     'projects.summary': async () => ({ homeDir, projects: tasks.summarizeProjects() }),
 

@@ -365,6 +365,19 @@ export const MIGRATIONS: readonly Migration[] = [
         CHECK (behavior IN ('active', 'standby', 'done'));
     `,
   },
+  {
+    version: 16,
+    name: 'ordem manual dos projetos',
+    // Ordem atual (created_at, id) vira 0..n-1; projeto novo entra no fim (insertProject).
+    sql: `
+      ALTER TABLE projects ADD COLUMN position INTEGER;
+      UPDATE projects SET position = (
+        SELECT COUNT(*) FROM projects q
+        WHERE q.created_at < projects.created_at
+           OR (q.created_at = projects.created_at AND q.id < projects.id)
+      );
+    `,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

@@ -44,6 +44,40 @@ describe('SqliteTaskStore', () => {
     expect(access).toEqual({ rev: 'read_only', dev: 'no_commit', outro: 'full', lid: 'full' })
   })
 
+  it('migração 16: projetos antigos mantêm a ordem de criação; novo vai ao fim; reorder grava', () => {
+    const db = new Database(':memory:')
+    db.pragma('foreign_keys = ON')
+    for (const m of MIGRATIONS.filter((x) => x.version <= 15)) db.exec(m.sql)
+    db.pragma('user_version = 15')
+    db.exec(`INSERT INTO projects VALUES ('c', 'c', '/c', 3, 3), ('a', 'a', '/a', 1, 1),
+      ('b', 'b', '/b', 2, 2);`)
+    expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION)
+    expect(db.prepare('SELECT id FROM projects ORDER BY position').all()).toEqual([
+      { id: 'a' },
+      { id: 'b' },
+      { id: 'c' },
+    ])
+  })
+
+  it('projeto novo entra no fim e reorderProjects muda listProjects', () => {
+    const { store } = createHarness()
+    const mk = (id: string, createdAt: number) => ({
+      id,
+      name: id,
+      rootPath: `/${id}`,
+      createdAt,
+      updatedAt: createdAt,
+    })
+    store.insertProject(mk('a', 5))
+    store.insertProject(mk('b', 1))
+    store.insertProject(mk('c', 3))
+    expect(store.listProjects().map((p) => p.id)).toEqual(['a', 'b', 'c'])
+    store.reorderProjects(['c', 'a', 'b'])
+    expect(store.listProjects().map((p) => p.id)).toEqual(['c', 'a', 'b'])
+    store.insertProject(mk('d', 0))
+    expect(store.listProjects().map((p) => p.id)).toEqual(['c', 'a', 'b', 'd'])
+  })
+
   it('migração 9: tarefa criada antes da v9 fica com name = title', () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')

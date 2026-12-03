@@ -308,7 +308,7 @@ export class SqliteTaskStore implements TaskStore {
   // --- projects -----------------------------------------------------------
 
   listProjects(): Project[] {
-    return this.all('SELECT * FROM projects ORDER BY created_at, id', toProject)
+    return this.all('SELECT * FROM projects ORDER BY position, created_at, id', toProject)
   }
   getProject(id: ProjectId): Project | null {
     return this.one('SELECT * FROM projects WHERE id = ?', toProject, id)
@@ -318,10 +318,18 @@ export class SqliteTaskStore implements TaskStore {
   }
   insertProject(p: Project): void {
     this.run(
-      `INSERT INTO projects (id, name, root_path, created_at, updated_at)
-       VALUES (@id, @name, @rootPath, @createdAt, @updatedAt)`,
+      `INSERT INTO projects (id, name, root_path, created_at, updated_at, position)
+       VALUES (@id, @name, @rootPath, @createdAt, @updatedAt,
+               (SELECT COALESCE(MAX(position) + 1, 0) FROM projects))`,
       { ...p },
     )
+  }
+  reorderProjects(ids: ProjectId[]): void {
+    this.transaction(() => {
+      ids.forEach((id, position) =>
+        this.run('UPDATE projects SET position = @position WHERE id = @id', { id, position }),
+      )
+    })
   }
   updateProject(p: Project): void {
     this.run(

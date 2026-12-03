@@ -243,6 +243,20 @@ describe('TaskService: projetos, papéis e tarefas', () => {
     expect(errorCode(() => service.renameProject('nao-existe', 'x'))).toBe('not_found')
   })
 
+  it('reorderProjects grava a ordem e recusa lista faltando, repetida ou com id desconhecido', () => {
+    const { service } = createHarness()
+    const a = service.addProject({ rootPath: '/repo/a' })
+    const b = service.addProject({ rootPath: '/repo/b' })
+    const c = service.addProject({ rootPath: '/repo/c' })
+    const ids = () => service.listProjects().map((p) => p.id)
+    for (const bad of [[a.id, b.id], [a.id, a.id, b.id], [a.id, b.id, 'x'], [a.id, b.id, c.id, a.id]]) {
+      expect(errorCode(() => service.reorderProjects(bad))).toBe('invalid_input')
+      expect(ids()).toEqual([a.id, b.id, c.id])
+    }
+    expect(service.reorderProjects([c.id, a.id, b.id]).map((p) => p.id)).toEqual([c.id, a.id, b.id])
+    expect(ids()).toEqual([c.id, a.id, b.id])
+  })
+
   it('projeto novo nasce com Líder, Dev e Revisor e aceita tarefa de time', () => {
     const { service } = createHarness()
     const p = service.addProject({ rootPath: '/repo/novo' })

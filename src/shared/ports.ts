@@ -107,6 +107,8 @@ export interface TaskStore {
   getProjectByRoot(rootPath: string): Project | null
   insertProject(project: Project): void
   updateProject(project: Project): void
+  /** Grava a ordem manual: ids na ordem nova (a validacao e do TaskService). */
+  reorderProjects(ids: ProjectId[]): void
   deleteProject(id: ProjectId): void
   /** Configuracao do app (chave -> JSON). Ausente = null. */
   listCustomStatuses(): CustomTaskStatus[]
@@ -268,6 +270,8 @@ export interface TaskService {
   /** Troca o nome (trim; vazio = invalid_input). Emite project.upserted. */
   renameProject(id: ProjectId, name: string): Project
   removeProject(id: ProjectId): void
+  /** Ordem manual dos projetos: precisa listar todos, sem repetir (senao invalid_input). */
+  reorderProjects(projectIds: ProjectId[]): Project[]
   /**
    * Contadores de cada projeto, na ordem de listProjects: tarefas nao arquivadas e
    * perguntas abertas (mesma regra de listOpenQuestions).

@@ -241,6 +241,10 @@ export const ipcCommands = {
   'projects.update': command<Project>()(
     z.object({ projectId: idSchema, name: titleSchema }).strict(),
   ),
+  /** Ordem manual do seletor: todos os ids, sem repetir. Fora da lista do celular. */
+  'projects.reorder': command<Project[]>()(
+    z.object({ projectIds: z.array(idSchema).max(1000) }).strict(),
+  ),
   'projects.remove': command<void>()(z.object({ projectId: idSchema }).strict()),
   /** Tarefas abertas e perguntas abertas de cada projeto (seletor de projeto do topo). */
   'projects.summary': command<ProjectsSummary>()(emptyInput),

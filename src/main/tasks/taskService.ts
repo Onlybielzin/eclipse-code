@@ -350,6 +350,22 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     })
   }
 
+  reorderProjects(projectIds: ProjectId[]): Project[] {
+    return this.write(() => {
+      const current = this.store.listProjects().map((p) => p.id)
+      const wanted = new Set(projectIds)
+      if (
+        wanted.size !== projectIds.length ||
+        projectIds.length !== current.length ||
+        !current.every((id) => wanted.has(id))
+      ) {
+        throw new DomainError('invalid_input', 'a ordem precisa listar cada projeto uma vez')
+      }
+      this.store.reorderProjects(projectIds)
+      return this.store.listProjects()
+    })
+  }
+
   removeProject(id: ProjectId): void {
     this.write(() => {
       this.getProject(id)

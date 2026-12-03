@@ -760,6 +760,33 @@ describe('seletor de projeto do topo', () => {
     expect(within(picker()).getByText('Nenhum projeto encontrado.')).toBeTruthy()
   })
 
+  it('Alt+↓ move o projeto destacado, mantém o destaque nele e grava a ordem', async () => {
+    await renderApp(threeProjects())
+    fireEvent.click(screen.getByRole('button', { name: 'Projeto: ereemby' }))
+    fireEvent.keyDown(search(), { key: 'ArrowDown', altKey: true })
+    expect(optionIds()).toEqual(['project-option-p2', 'project-option-p1', 'project-option-p3'])
+    expect(highlighted()).toBe('project-option-p1')
+    expect(api.callsTo('projects.reorder')).toEqual([{ projectIds: ['p2', 'p1', 'p3'] }])
+    fireEvent.keyDown(search(), { key: 'ArrowUp', altKey: true })
+    expect(optionIds()).toEqual(['project-option-p1', 'project-option-p2', 'project-option-p3'])
+    fireEvent.keyDown(search(), { key: 'ArrowUp', altKey: true })
+    expect(api.callsTo('projects.reorder')).toHaveLength(2)
+  })
+
+  it('arrastar e soltar muda a ordem; com busca preenchida o arrastar fica desligado', async () => {
+    await renderApp(threeProjects())
+    fireEvent.click(screen.getByRole('button', { name: 'Projeto: ereemby' }))
+    const opt = (id: string) => within(picker()).getByTestId(`project-option-${id}`)
+    fireEvent.dragStart(opt('p1'))
+    fireEvent.dragOver(opt('p3'))
+    fireEvent.drop(opt('p3'))
+    expect(optionIds()).toEqual(['project-option-p2', 'project-option-p3', 'project-option-p1'])
+    expect(api.callsTo('projects.reorder')).toEqual([{ projectIds: ['p2', 'p3', 'p1'] }])
+
+    fireEvent.change(search(), { target: { value: 'e' } })
+    expect(opt('p2').getAttribute('draggable')).toBe('false')
+  })
+
   it('↑/↓ movem o destaque a partir do atual e Enter abre o projeto', async () => {
     const { store } = await renderApp(threeProjects())
     const button = screen.getByRole('button', { name: 'Projeto: ereemby' })

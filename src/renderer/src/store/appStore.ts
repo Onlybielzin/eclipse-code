@@ -458,6 +458,15 @@ export class AppStore {
     )
   }
 
+  /** Ordem manual: mostra ja a ordem nova e volta a anterior se o main recusar. */
+  async reorderProjects(projectIds: string[]): Promise<void> {
+    const before = this.state.projects
+    const byId = new Map(before.map((p) => [p.id, p]))
+    this.set({ projects: projectIds.flatMap((id) => byId.get(id) ?? []) })
+    const projects = await this.guard(() => this.call('projects.reorder', { projectIds }))
+    this.set({ projects: projects ?? before })
+  }
+
   /** Devolve true se excluiu; 'project.removed' tira da lista e troca de projeto. */
   async removeProject(projectId: string): Promise<boolean> {
     return (

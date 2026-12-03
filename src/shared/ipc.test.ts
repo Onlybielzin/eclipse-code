@@ -142,6 +142,15 @@ describe('parseIpcInvokeRequest', () => {
     expect(add({ rootPath: '/abs/x', initGit: 'sim' })).toBe(false)
   })
 
+  it('projects.reorder exige lista de ids e recusa campo extra', () => {
+    const reorder = (input: unknown) =>
+      parseIpcInvokeRequest({ channel: 'projects.reorder', input }).ok
+    expect(reorder({ projectIds: ['a', 'b'] })).toBe(true)
+    expect(reorder({ projectIds: [''] })).toBe(false)
+    expect(reorder({ projectIds: 'a' })).toBe(false)
+    expect(reorder({ projectIds: [], extra: 1 })).toBe(false)
+  })
+
   it('projeto exige caminho absoluto', () => {
     expect(
       parseIpcInvokeRequest({ channel: 'projects.add', input: { rootPath: 'rel/x' } }).ok,

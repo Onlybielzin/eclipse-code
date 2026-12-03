@@ -80,6 +80,8 @@ export function ProjectPicker({ onAddProject }: { onAddProject: () => void }) {
   const [active, setActive] = useState(0)
   const [summary, setSummary] = useState<ProjectsSummary | null>(null)
   const [editing, setEditing] = useState<Project | null>(null)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
   const [pos, setPos] = useState<CSSProperties>({})
   const buttonRef = useRef<HTMLButtonElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
@@ -173,6 +175,23 @@ export function ProjectPicker({ onAddProject }: { onAddProject: () => void }) {
     el?.scrollIntoView?.({ block: 'nearest' })
   }, [open, active])
 
+  // Com busca a ordem da lista nao e a real; no celular a ordem nao muda.
+  const canReorder = !remote && query.trim() === ''
+
+  const move = (id: string, to: number) => {
+    const ids = projects.map((p) => p.id)
+    const from = ids.indexOf(id)
+    if (from < 0 || to < 0 || to >= ids.length || to === from) return
+    ids.splice(to, 0, ...ids.splice(from, 1))
+    void store.reorderProjects(ids)
+    setActive(to)
+  }
+  const endDrag = () => {
+    setDragId(null)
+    setOverId(null)
+    inputRef.current?.focus()
+  }
+
   const activeProject = filtered[Math.min(active, filtered.length - 1)]
 
   const choose = (project: Project) => {
@@ -182,6 +201,13 @@ export function ProjectPicker({ onAddProject }: { onAddProject: () => void }) {
 
   const onSearchKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     const last = filtered.length - 1
+    if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault()
+      if (canReorder && activeProject) {
+        move(activeProject.id, projects.indexOf(activeProject) + (e.key === 'ArrowDown' ? 1 : -1))
+      }
+      return
+    }
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault()
@@ -309,12 +335,33 @@ export function ProjectPicker({ onAddProject }: { onAddProject: () => void }) {
                       aria-current={isCurrent ? 'true' : undefined}
                       data-active={isActive}
                       data-testid={`project-option-${p.id}`}
-                      className={`proj-item ${isActive ? 'active' : ''}`}
+                      className={`proj-item ${isActive ? 'active' : ''} ${dragId && overId === p.id && dragId !== p.id ? (projects.findIndex((x) => x.id === dragId) < i ? 'drop-after' : 'drop-before') : ''}`}
+                      draggable={canReorder}
+                      onDragStart={(e) => {
+                        if (!canReorder) return
+                        e.dataTransfer?.setData('text/plain', p.id)
+                        setDragId(p.id)
+                      }}
+                      onDragOver={(e) => {
+                        if (!dragId) return
+                        e.preventDefault()
+                        setOverId(p.id)
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        if (dragId) move(dragId, i)
+                        endDrag()
+                      }}
+                      onDragEnd={endDrag}
                       onMouseMove={() => {
                         if (!isActive) setActive(i)
                       }}
-                      // Mantem o foco na busca para o teclado continuar valendo.
-                      onMouseDown={(e) => e.preventDefault()}
+                      // Mantem o foco na busca para o teclado continuar valendo. Com arrastar
+                      // ligado nao: no Chromium o preventDefault do mousedown impede o arrasto
+                      // (o foco volta para a busca no fim do arrasto).
+                      onMouseDown={(e) => {
+                        if (!canReorder) e.preventDefault()
+                      }}
                       onClick={() => choose(p)}
                     >
                       <span className="proj-check">{isCurrent && <CheckIcon />}</span>
@@ -362,6 +409,9 @@ export function ProjectPicker({ onAddProject }: { onAddProject: () => void }) {
               </ul>
               {filtered.length === 0 && <p className="proj-none">Nenhum projeto encontrado.</p>}
             </>
+          )}
+          {canReorder && projects.length > 1 && (
+            <p className="proj-hint">Arraste ou use Alt+Seta para mudar a ordem</p>
           )}
           {!remote && (
             <div className="proj-foot">

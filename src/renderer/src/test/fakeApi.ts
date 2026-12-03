@@ -271,6 +271,11 @@ export class FakeApi implements EclipseApi {
         project.name = String(input.name)
         return project
       }
+      case 'projects.reorder': {
+        const ids = input.projectIds as string[]
+        d.projects = ids.map((id) => d.projects.find((p) => p.id === id) as Project)
+        return d.projects
+      }
       case 'projects.remove':
         d.projects = d.projects.filter((p) => p.id !== input.projectId)
         return undefined
