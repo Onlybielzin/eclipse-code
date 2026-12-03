@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { DEFAULT_BRANCH_PREFIX, slugify } from '@shared/branch'
 import { PROVIDER_LABELS, PROVIDERS, type Provider } from '@shared/domain'
-import { MAX_DESCRIPTION_CHARS } from '@shared/schemas'
+import { MAX_DESCRIPTION_CHARS, MAX_TITLE_CHARS } from '@shared/schemas'
 import { useAppState, useStore } from '../store/context'
 
 type Kind = 'team' | 'solo' | 'term'
@@ -30,7 +30,9 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
   const [description, setDescription] = useState('')
   const [base, setBase] = useState('')
   const [busy, setBusy] = useState(false)
-  const name = title.trim()
+  // Sem título, a 1ª linha não vazia da descrição vira o nome (o Líder renomeia depois).
+  const firstLine = description.split('\n').find((l) => l.trim() !== '')?.trim() ?? ''
+  const name = title.trim() || firstLine.slice(0, MAX_TITLE_CHARS)
   const baseBranch = base.trim()
   const canCreate = name !== '' && !busy
 
@@ -118,7 +120,7 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
             autoFocus
             value={title}
             maxLength={200}
-            placeholder="ex: relatório por oferta"
+            placeholder="ex: relatório por oferta (opcional se houver descrição)"
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
