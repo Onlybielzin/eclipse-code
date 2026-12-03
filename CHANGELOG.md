@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.29 - 2026-12-02
+
+- Ordem dos projetos: no seletor de projetos (Ctrl+O), arraste um projeto para outra posição ou use Alt+Seta para cima e para baixo. A ordem fica salva. Com texto na busca, a ordem não muda.
+
 ## 0.1.28 - 2026-11-29
 
 - Status próprios: cada status novo escolhe o que acontece com os agentes. "Continuam trabalhando", "Param (como Em espera)" fecha o Líder e os membros e deixa a tarefa aberta, e "Param e concluem a tarefa (como Concluída)" fecha os agentes e encerra a tarefa. Um status com tarefas não muda de opção.
