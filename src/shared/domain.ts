@@ -674,6 +674,20 @@ export interface TurnResult {
 export const TOOL_CALL_STATUSES = ['pending', 'in_progress', 'completed', 'failed'] as const
 export type ToolCallStatus = (typeof TOOL_CALL_STATUSES)[number]
 
+/**
+ * Diff de arquivo que o agente mandou numa ferramenta de edicao (ACP ToolCallContent "diff").
+ * oldText null = arquivo novo. Textos cortados em MAX_ACTIVITY_TEXT_CHARS; ate
+ * MAX_ACTIVITY_DIFFS por evento.
+ */
+export interface ActivityDiff {
+  /** Caminho como o agente mandou (em geral absoluto, dentro da worktree). */
+  path: string
+  oldText: string | null
+  newText: string
+}
+
+export const MAX_ACTIVITY_DIFFS = 20
+
 /** Payload por tipo. Textos longos ja chegam cortados pelo runtime (MAX_ACTIVITY_TEXT_CHARS). */
 export type ActivityPayload =
   /** O prompt que o app mandou neste turno. */
@@ -690,12 +704,16 @@ export type ActivityPayload =
       toolKind: string | null
       status: ToolCallStatus
       input: JsonValue | null
+      /** Diffs que chegaram com a chamada. Ausente em atividade gravada antes deste campo. */
+      diffs?: ActivityDiff[]
     }
   | {
       kind: 'tool_result'
       toolCallId: string
       status: Extract<ToolCallStatus, 'completed' | 'failed'>
       output: string | null
+      /** Diffs finais da ferramenta. Ausente em atividade gravada antes deste campo. */
+      diffs?: ActivityDiff[]
     }
   | { kind: 'error'; message: string; code: TurnErrorCode | null }
   | { kind: 'turn_end'; stopReason: StopReason | null; error: TurnError | null }
