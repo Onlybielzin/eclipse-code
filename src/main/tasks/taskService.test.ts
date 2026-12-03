@@ -717,6 +717,53 @@ describe('TaskService: turnos e entregas', () => {
       'invalid_input',
     )
   })
+
+  it('atividade: diffs acima do limite chegam cortados no evento gravado', () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    const { subtask, session } = seedWorkingSubtask(service, fx)
+    const turn = service.startTurn({
+      sessionId: session.id,
+      subtaskId: subtask.id,
+      author: 'leader',
+      parts: [],
+    })
+    const diffs = [{ path: '/wt/a.ts', oldText: 'o'.repeat(20_000), newText: 'n'.repeat(20_000) }]
+    const base = { sessionId: session.id, subtaskId: subtask.id, turnId: turn.id, at: 1 }
+    service.appendActivity([
+      {
+        ...base,
+        payload: {
+          kind: 'tool_call',
+          toolCallId: 'c1',
+          title: 'Edit',
+          toolKind: 'edit',
+          status: 'completed',
+          input: null,
+          diffs: [{ ...diffs[0]!, oldText: null }],
+        },
+      },
+      {
+        ...base,
+        payload: {
+          kind: 'tool_result',
+          toolCallId: 'c1',
+          status: 'completed',
+          output: null,
+          diffs,
+        },
+      },
+    ])
+    const payloads = service.listActivity(subtask.id, null, 10).events.map((e) => e.payload)
+    const call = payloads.find((p) => p.kind === 'tool_call')
+    const result = payloads.find((p) => p.kind === 'tool_result')
+    const callDiff = call?.kind === 'tool_call' ? call.diffs?.[0] : undefined
+    const resDiff = result?.kind === 'tool_result' ? result.diffs?.[0] : undefined
+    expect(callDiff?.oldText).toBeNull()
+    expect(callDiff?.newText.length).toBe(16_000)
+    expect(resDiff?.oldText?.length).toBe(16_000)
+    expect(resDiff?.newText.length).toBe(16_000)
+  })
 })
 
 describe('TaskService: perguntas ao usuário', () => {

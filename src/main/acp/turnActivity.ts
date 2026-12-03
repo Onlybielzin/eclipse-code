@@ -9,8 +9,10 @@
  */
 import type { SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk'
 import {
+  MAX_ACTIVITY_DIFFS,
   MAX_ACTIVITY_TEXT_CHARS,
   TOOL_CALL_STATUSES,
+  type ActivityDiff,
   type ActivityEventDraft,
   type ActivityPayload,
   type JsonValue,
@@ -34,6 +36,8 @@ interface ToolState {
   title: string
   toolKind: string | null
   status: ToolCallStatus
+  /** Ultimos diffs recebidos: o tool_result final sempre leva o mais novo. */
+  diffs: ActivityDiff[]
 }
 
 export function truncateText(text: string, max = MAX_ACTIVITY_TEXT_CHARS): string {
@@ -58,6 +62,22 @@ function toolStatus(value: unknown): ToolCallStatus | null {
     : null
 }
 
+function extractDiffs(content: readonly ToolCallContent[] | null | undefined): ActivityDiff[] {
+  const diffs: ActivityDiff[] = []
+  for (const item of content ?? []) {
+    if (item.type !== 'diff' || diffs.length >= MAX_ACTIVITY_DIFFS) continue
+    diffs.push({
+      path: item.path,
+      oldText: item.oldText == null ? null : truncateText(item.oldText),
+      newText: truncateText(item.newText),
+    })
+  }
+  return diffs
+}
+
+/** Campo `diffs` so quando ha diff (evento sem diff fica igual ao de antes). */
+const withDiffs = (diffs: ActivityDiff[]) => (diffs.length > 0 ? { diffs } : {})
+
 function summarizeToolOutput(
   content: readonly ToolCallContent[] | null | undefined,
   rawOutput: unknown,
@@ -67,8 +87,6 @@ function summarizeToolOutput(
     if (item.type === 'content') {
       if (item.content.type === 'text') parts.push(item.content.text)
       else parts.push(`[${item.content.type}]`)
-    } else if (item.type === 'diff') {
-      parts.push(`[diff] ${item.path}`)
     } else if (item.type === 'terminal') {
       parts.push(`[terminal] ${item.terminalId}`)
     }
@@ -118,6 +136,7 @@ export class TurnActivity {
           title: update.title,
           toolKind: update.kind ?? null,
           status: toolStatus(update.status) ?? 'pending',
+          diffs: extractDiffs(update.content),
         }
         this.tools.set(update.toolCallId, state)
         this.push({
@@ -127,6 +146,7 @@ export class TurnActivity {
           toolKind: state.toolKind,
           status: state.status,
           input: toJsonValue(update.rawInput),
+          ...withDiffs(state.diffs),
         })
         if (state.status === 'completed' || state.status === 'failed') {
           this.push({
@@ -134,6 +154,7 @@ export class TurnActivity {
             toolCallId: update.toolCallId,
             status: state.status,
             output: summarizeToolOutput(update.content, update.rawOutput),
+            ...withDiffs(state.diffs),
           })
         }
         return
@@ -142,11 +163,15 @@ export class TurnActivity {
         this.flush()
         const previous = this.tools.get(update.toolCallId)
         const status = toolStatus(update.status) ?? previous?.status ?? 'in_progress'
+        const newDiffs = extractDiffs(update.content)
         const next: ToolState = {
           title: update.title ?? previous?.title ?? update.toolCallId,
           toolKind: update.kind ?? previous?.toolKind ?? null,
           status,
+          diffs: newDiffs.length > 0 ? newDiffs : (previous?.diffs ?? []),
         }
+        const diffsChanged =
+          newDiffs.length > 0 && JSON.stringify(newDiffs) !== JSON.stringify(previous?.diffs)
         this.tools.set(update.toolCallId, next)
         if (status === 'completed' || status === 'failed') {
           if (previous?.status === 'completed' || previous?.status === 'failed') return
@@ -155,10 +180,16 @@ export class TurnActivity {
             toolCallId: update.toolCallId,
             status,
             output: summarizeToolOutput(update.content, update.rawOutput),
+            ...withDiffs(next.diffs),
           })
           return
         }
-        if (!previous || previous.status !== next.status || previous.title !== next.title) {
+        if (
+          !previous ||
+          previous.status !== next.status ||
+          previous.title !== next.title ||
+          diffsChanged
+        ) {
           this.push({
             kind: 'tool_call',
             toolCallId: update.toolCallId,
@@ -166,6 +197,7 @@ export class TurnActivity {
             toolKind: next.toolKind,
             status: next.status,
             input: toJsonValue(update.rawInput),
+            ...withDiffs(next.diffs),
           })
         }
         return

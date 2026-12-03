@@ -44,6 +44,7 @@ export function MiddlePane() {
     taskId && subtaskId ? (s.subtasks[taskId]?.find((x) => x.id === subtaskId) ?? null) : null,
   )
   const detail = useAppState((s) => (subtaskId ? s.details[subtaskId] : undefined))
+  const subtaskRole = useAppState((s) => (subtask ? s.roles[subtask.roleId] : undefined))
   const activity = useAppState((s) => (subtaskId ? s.activity[subtaskId] : undefined))
   // Pergunta que o Lider repassou (sem subtarefa): aparece em cima do terminal dele.
   const leaderQuestion = useAppState(
@@ -193,7 +194,13 @@ export function MiddlePane() {
           <DeliveryView subtask={subtask} detail={detail} />
         )}
         {!full && subtask && tab === 'activity' && (
-          <ActivityView events={activity} working={subtask.state === 'working'} />
+          <ActivityView
+            events={activity}
+            working={subtask.state === 'working'}
+            subtask={subtask}
+            role={subtaskRole}
+            worktreePath={task?.worktreePath}
+          />
         )}
       </div>
     </section>

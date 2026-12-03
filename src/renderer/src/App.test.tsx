@@ -343,7 +343,7 @@ describe('tela de 3 colunas', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Atividade' }))
     const activity = within(middle()).getByTestId('activity')
     expect(within(middle()).queryByTestId('delivery')).toBeNull()
-    expect(activity.textContent).toContain('Ler report.ts')
+    expect(activity.textContent).toContain('Leu 1 arquivo')
     expect(activity.textContent).toContain('Pronto, group_by adicionado.')
     expect(activity.textContent).toContain('fim do turno · fim normal')
 

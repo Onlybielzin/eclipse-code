@@ -38,6 +38,7 @@ import {
   type CustomStatusBehavior,
   type ActivityEvent,
   type ActivityEventDraft,
+  type ActivityDiff,
   type ActivityPayload,
   type Artifact,
   type Delivery,
@@ -155,14 +156,28 @@ function clip(text: string, max = MAX_ACTIVITY_TEXT_CHARS): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
+function clipDiffs(diffs: ActivityDiff[]): ActivityDiff[] {
+  return diffs.map((d) => ({
+    ...d,
+    oldText: d.oldText === null ? null : clip(d.oldText),
+    newText: clip(d.newText),
+  }))
+}
+
 function clipPayload(payload: ActivityPayload): ActivityPayload {
   switch (payload.kind) {
     case 'prompt':
     case 'text':
     case 'thought':
       return { ...payload, text: clip(payload.text) }
+    case 'tool_call':
+      return payload.diffs ? { ...payload, diffs: clipDiffs(payload.diffs) } : payload
     case 'tool_result':
-      return { ...payload, output: payload.output === null ? null : clip(payload.output) }
+      return {
+        ...payload,
+        output: payload.output === null ? null : clip(payload.output),
+        ...(payload.diffs ? { diffs: clipDiffs(payload.diffs) } : {}),
+      }
     case 'error':
       return { ...payload, message: clip(payload.message) }
     default:

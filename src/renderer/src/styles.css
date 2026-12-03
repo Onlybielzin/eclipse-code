@@ -1587,6 +1587,460 @@ button:disabled {
   }
 }
 
+/* Aba Atividade em dois paineis: linha do tempo a esquerda, arquivos e comandos a direita. */
+.act2 {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  background: var(--term);
+  color: var(--fg);
+  font-size: 13px;
+}
+.act2-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  background: var(--head);
+  border-bottom: 1px solid var(--line);
+}
+.act2-av {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-md);
+  background: rgb(167 139 250 / 18%);
+  color: var(--st-violet);
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+}
+.act2-who {
+  min-width: 0;
+}
+.act2-who b {
+  display: block;
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.act2-who span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.act2-stats {
+  margin-left: auto;
+  display: flex;
+  gap: 18px;
+  text-align: right;
+}
+.act2-stats b {
+  display: block;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.act2-stats span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.act2-stats b span {
+  font-size: inherit;
+}
+.act2-stats b .ac-g {
+  color: var(--st-green);
+}
+.act2-stats b .ac-r {
+  color: var(--st-red);
+}
+.act2-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.act2-tl {
+  min-width: 0;
+  overflow: auto;
+  padding: 14px 16px 8px;
+  font-family: var(--f-ui);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.act2-side {
+  overflow: auto;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+.act2-side h4 {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--line);
+}
+@container (max-width: 760px) {
+  .act2-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .act2-side {
+    display: none;
+  }
+}
+.ac-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  margin-bottom: 8px;
+}
+.ac-body {
+  min-width: 0;
+  word-break: break-word;
+}
+.ac-ic {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ac-ic-read {
+  background: var(--raised);
+  color: var(--muted);
+}
+.ac-ic-edit {
+  background: var(--blue-soft);
+  color: var(--st-blue);
+}
+.ac-ic-new,
+.ac-ic-done {
+  background: rgb(74 222 128 / 14%);
+  color: var(--st-green);
+}
+.ac-ic-cmd {
+  background: var(--warn-soft);
+  color: var(--st-amber);
+}
+.ac-ic-mcp {
+  background: rgb(167 139 250 / 14%);
+  color: var(--st-violet);
+}
+.ac-ic-plain {
+  color: var(--muted);
+}
+.ac-ic-bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.ac-t {
+  font-size: 11.5px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+}
+.ac-muted {
+  color: var(--muted);
+}
+.ac-pad {
+  padding: 8px 14px;
+  margin: 0;
+}
+.ac-say {
+  white-space: pre-wrap;
+}
+.ac-think {
+  color: var(--muted);
+  font-style: italic;
+  white-space: pre-wrap;
+}
+.ac-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ac-bad {
+  color: var(--bad);
+}
+.ac-arg {
+  color: var(--muted);
+}
+.ac-g {
+  color: var(--st-green);
+  margin-right: 6px;
+}
+.ac-r {
+  color: var(--st-red);
+}
+.ac-mono,
+.ac-link {
+  font-family: var(--f-mono);
+}
+.ac-link {
+  padding: 0;
+  font-size: inherit;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.ac-link:hover {
+  text-decoration: underline;
+}
+.ac-grp {
+  color: var(--fg);
+  font-family: var(--f-ui);
+}
+.ac-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.ac-chip {
+  font-family: var(--f-mono);
+  background: var(--raised);
+  border-radius: var(--r-sm);
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--fg);
+}
+.ac-chip i {
+  color: var(--muted);
+  font-style: normal;
+}
+.ac-sel {
+  display: inline-block;
+  margin-left: 8px;
+  font: 11px var(--f-ui);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.ac-ok {
+  background: rgb(74 222 128 / 12%);
+  color: var(--st-green);
+}
+.ac-run {
+  background: var(--blue-soft);
+  color: var(--st-blue);
+}
+.ac-sel.ac-bad {
+  background: var(--bad-soft);
+}
+.ac-cmd {
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.ac-cmd-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--head);
+}
+.ac-cmd-head code,
+.ac-crow code {
+  background: none;
+  padding: 0;
+  font-family: var(--f-mono);
+}
+.ac-cmd-head code {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  word-break: break-all;
+}
+.ac-dur {
+  font-size: 11.5px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.ac-out {
+  margin: 0;
+  padding: 6px 10px;
+  font: 12px/1.5 var(--f-mono);
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ac-more {
+  display: block;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.ac-deliver {
+  border: 1px solid rgb(74 222 128 / 30%);
+  background: rgb(74 222 128 / 5%);
+  border-radius: var(--r-md);
+  padding: 8px 12px;
+}
+.ac-deliver b {
+  display: block;
+  margin-bottom: 2px;
+}
+.ac-deliver span {
+  color: var(--muted);
+}
+.ac-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--faint);
+  font-size: 12px;
+  margin: 6px 0 14px;
+}
+.ac-end::before,
+.ac-end::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.ac-working {
+  color: var(--st-amber);
+}
+.ac-spin {
+  display: inline-block;
+  animation: tl-spin 2s linear infinite;
+}
+.ac-card {
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  margin: 4px 0 14px;
+}
+.ac-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--head);
+}
+.ac-path i {
+  color: var(--muted);
+  font-style: normal;
+}
+.ac-sp {
+  flex: 1;
+}
+.ac-tag {
+  font-size: 11px;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.ac-tag-n {
+  background: rgb(74 222 128 / 12%);
+  color: var(--st-green);
+}
+.ac-tag-e {
+  background: var(--blue-soft);
+  color: var(--st-blue);
+}
+.ac-diff {
+  font: 12px/1.6 var(--f-mono);
+  overflow-x: auto;
+}
+.ac-dl {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  white-space: pre;
+}
+.ac-sg {
+  text-align: center;
+  user-select: none;
+}
+.ac-dl-add {
+  background: rgb(74 222 128 / 8%);
+}
+.ac-dl-add .ac-sg {
+  color: var(--st-green);
+}
+.ac-dl-del {
+  background: rgb(248 113 113 / 9%);
+}
+.ac-dl-del .ac-sg {
+  color: var(--st-red);
+}
+.ac-dl-context {
+  color: var(--muted);
+}
+.ac-tree {
+  padding: 4px 0;
+  font: 12.5px var(--f-mono);
+}
+.ac-dir {
+  padding: 4px 14px;
+  color: var(--muted);
+}
+.ac-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 14px;
+  font: inherit;
+  color: var(--fg);
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.ac-file:hover {
+  background: var(--hover);
+}
+.ac-indent {
+  padding-left: 28px;
+}
+.ac-sel-file {
+  background: var(--blue-soft);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.ac-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ac-crow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  font: 12.5px var(--f-mono);
+}
+.ac-crow code {
+  flex: 1;
+  min-width: 0;
+  font-size: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ac-link:focus-visible,
+.ac-more:focus-visible,
+.ac-file:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-spin {
+    animation: none;
+  }
+}
+
 /* Grupo recolhido de subtarefas bloqueadas e canceladas. */
 .sub-closed {
   margin-top: 8px;
