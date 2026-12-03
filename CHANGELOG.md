@@ -2,6 +2,12 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.30 - 2026-12-03
+
+- Aba Atividade do membro em dois painéis. À esquerda, a linha do tempo: ícone por tipo de ação, leituras agrupadas, comandos com selo "passou" ou "falhou" e o tempo, e a entrega num cartão verde. À direita, os arquivos mexidos em árvore, com +/− linhas, e a lista de comandos.
+- Clique num arquivo para ver o diff dele. Sem clique, aparece o diff do último arquivo editado. Só turnos novos têm diff; a atividade antiga mostra só a linha "Editou".
+- Nada de JSON cru na atividade: nomes de ferramentas MCP ficam curtos e os campos viram etiquetas.
+
 ## 0.1.29 - 2026-12-02
 
 - Ordem dos projetos: no seletor de projetos (Ctrl+O), arraste um projeto para outra posição ou use Alt+Seta para cima e para baixo. A ordem fica salva. Com texto na busca, a ordem não muda.
