@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { PROVIDER_LABELS, PROVIDERS, type Provider } from '@shared/domain'
+import { readPref, savePref } from '../brain/prefs'
+import { useAppState, useStore } from '../store/context'
+
+export const SOLO_PROVIDER_KEY = 'eclipse.soloProvider'
+
+const isProvider = (v: unknown): v is Provider => PROVIDERS.some((p) => p === v)
+
+/** "+ agente": abre um agente avulso na hora, sem modal. A seta escolhe o agente padrão. */
+export function SoloAgentButton() {
+  const store = useStore()
+  const projectId = useAppState((s) => s.projectId)
+  const [provider, setProvider] = useState<Provider>(() =>
+    readPref(SOLO_PROVIDER_KEY, isProvider, 'claude'),
+  )
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<CSSProperties>({})
+  const arrowRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (menuRef.current?.contains(target) || arrowRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        arrowRef.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    menuRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus()
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const start = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await store.createTask({
+        title: PROVIDER_LABELS[provider],
+        kind: 'solo',
+        useWorktree: true,
+        soloProvider: provider,
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggle = () => {
+    // Menu em position: fixed para nao ser cortado pelo scroll da coluna.
+    const rect = arrowRef.current?.getBoundingClientRect()
+    if (rect) setPos({ top: rect.bottom + 4, left: Math.max(4, rect.right - 150) })
+    setOpen((v) => !v)
+  }
+
+  const pick = (p: Provider) => {
+    setProvider(p)
+    savePref(SOLO_PROVIDER_KEY, p)
+    setOpen(false)
+    arrowRef.current?.focus()
+  }
+
+  return (
+    <span className="add-agent">
+      <button
+        type="button"
+        className="primary add-task add-agent-main"
+        disabled={projectId === null || busy}
+        title={`Abre o ${PROVIDER_LABELS[provider]} na hora, sem perguntas`}
+        onClick={() => void start()}
+      >
+        + agente
+      </button>
+      <button
+        type="button"
+        ref={arrowRef}
+        className="primary add-task add-agent-arrow"
+        disabled={projectId === null}
+        aria-label="Escolher agente padrão"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        ⌄
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          className="status-menu"
+          role="menu"
+          aria-label="Agente padrão"
+          style={{ ...pos, minWidth: 150 }}
+        >
+          {PROVIDERS.map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="menuitemradio"
+              aria-checked={p === provider}
+              className={`status-opt ${p === provider ? 'cur' : ''}`}
+              onClick={() => pick(p)}
+            >
+              {PROVIDER_LABELS[p]}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  )
+}

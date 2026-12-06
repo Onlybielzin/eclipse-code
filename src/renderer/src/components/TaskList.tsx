@@ -17,6 +17,7 @@ import {
 import { useAppState, useStore } from '../store/context'
 import { NewTaskModal } from './NewTaskModal'
 import { SidePanels } from './SidePanels'
+import { SoloAgentButton } from './SoloAgentButton'
 import { TaskStatusMenu } from './TaskStatusMenu'
 import {
   TaskFilterButton,
@@ -227,6 +228,7 @@ export function TaskList() {
         <div className="colhead">
           Tarefas
           <span className="colhead-n">{tasks.length}</span>
+          <SoloAgentButton />
           <button
             type="button"
             ref={addButton}

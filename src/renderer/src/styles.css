@@ -2539,6 +2539,24 @@ button:disabled {
 .add-task:hover:not(:disabled) {
   filter: brightness(1.08);
 }
+.add-agent {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 1px;
+}
+.add-agent .add-task {
+  margin-left: 0;
+}
+.add-agent-main {
+  border-radius: var(--r-md) 0 0 var(--r-md);
+}
+.add-agent-arrow {
+  padding: 0 6px;
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+.add-agent + .add-task {
+  margin-left: 6px;
+}
 .task-search {
   padding: 4px 12px 2px;
 }

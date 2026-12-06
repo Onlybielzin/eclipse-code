@@ -1,10 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { DEFAULT_BRANCH_PREFIX, slugify } from '@shared/branch'
-import { PROVIDER_LABELS, PROVIDERS, type Provider } from '@shared/domain'
 import { MAX_DESCRIPTION_CHARS, MAX_TITLE_CHARS } from '@shared/schemas'
 import { useAppState, useStore } from '../store/context'
 
-type Kind = 'team' | 'solo' | 'term'
+type Kind = 'team' | 'term'
 
 const KINDS: { id: Kind; icon: string; label: string; hint: string }[] = [
   {
@@ -13,19 +12,17 @@ const KINDS: { id: Kind; icon: string; label: string; hint: string }[] = [
     label: 'Com Líder e time',
     hint: 'O Líder divide o trabalho em subtarefas.',
   },
-  { id: 'solo', icon: 'A', label: 'Agente avulso', hint: 'Um Claude ou Codex, só você e ele.' },
   { id: 'term', icon: '$', label: 'Terminal', hint: 'Shell comum, sem agente.' },
 ]
 
-/** Modal "Nova tarefa": 3 cartões de tipo, nome, onde roda, agente e prévia do que será criado. */
+/** Modal "Nova tarefa": 2 cartões de tipo, nome, onde roda e prévia do que será criado. */
 export function NewTaskModal({ onClose }: { onClose: () => void }) {
   const store = useStore()
   const project = useAppState((s) => s.projects.find((p) => p.id === s.projectId) ?? null)
   const [kind, setKind] = useState<Kind>('team')
-  // null = padrão do tipo; depois que o usuário escolhe, a escolha vale para os 3 tipos.
+  // null = padrão do tipo; depois que o usuário escolhe, a escolha vale para os 2 tipos.
   const [picked, setPicked] = useState<boolean | null>(null)
   const worktree = picked ?? kind !== 'term'
-  const [provider, setProvider] = useState<Provider>('claude')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [base, setBase] = useState('')
@@ -54,7 +51,6 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
         ...(description.trim() ? { description: description.trim() } : {}),
         kind: kind === 'team' ? 'team' : 'solo',
         useWorktree: worktree,
-        ...(kind === 'solo' ? { soloProvider: provider } : {}),
         ...(worktree && baseBranch ? { baseBranch } : {}),
       })
       if (task) onClose()
@@ -63,13 +59,8 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const agent = PROVIDER_LABELS[provider]
   const second =
-    kind === 'team'
-      ? 'Abre o Líder com o prompt da tarefa'
-      : kind === 'solo'
-        ? `Abre o ${agent}, à espera do que você digitar`
-        : 'Abre só o shell. Não ocupa vaga de agente'
+    kind === 'team' ? 'Abre o Líder com o prompt da tarefa' : 'Abre só o shell. Não ocupa vaga de agente'
 
   return (
     <div
@@ -159,24 +150,6 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
               </button>
             </div>
           </div>
-          {kind === 'solo' && (
-            <div className="modal-field">
-              <span id="nt-agent">Agente</span>
-              <div className="nt-seg" role="radiogroup" aria-labelledby="nt-agent">
-                {PROVIDERS.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    role="radio"
-                    aria-checked={provider === p}
-                    onClick={() => setProvider(p)}
-                  >
-                    {PROVIDER_LABELS[p]}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
         {worktree && (
@@ -201,12 +174,8 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
               : `Roda em ${project?.rootPath ?? ''}, sem worktree`}
           </span>
           <span>{second}</span>
-          {!worktree && kind !== 'term' && (
-            <span className="nt-warn">
-              {kind === 'team'
-                ? 'O Líder e os membros mexem direto na branch atual do projeto'
-                : 'O agente mexe direto na branch atual do projeto'}
-            </span>
+          {!worktree && kind === 'team' && (
+            <span className="nt-warn">O Líder e os membros mexem direto na branch atual do projeto</span>
           )}
         </div>
 

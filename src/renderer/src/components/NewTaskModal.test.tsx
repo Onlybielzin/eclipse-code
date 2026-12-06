@@ -52,4 +52,21 @@ describe('NewTaskModal', () => {
     await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1))
     expect(createTask.mock.calls[0]?.[0]).toMatchObject({ title: 'meu título' })
   })
+
+  it('não tem mais o cartão "Agente avulso"; Time e Terminal seguem', async () => {
+    const { createTask, button } = open()
+    expect(screen.queryByText('Agente avulso')).toBeNull()
+    expect(screen.queryByText('Agente')).toBeNull()
+    expect(screen.getAllByRole('radio', { name: /Com Líder e time|Terminal/ })).toHaveLength(2)
+    type('Título', 'a')
+    fireEvent.click(button)
+    await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1))
+    expect(createTask.mock.calls[0]?.[0]).toMatchObject({ kind: 'team', useWorktree: true })
+    fireEvent.click(screen.getByRole('radio', { name: /Terminal/ }))
+    fireEvent.click(button)
+    await waitFor(() => expect(createTask).toHaveBeenCalledTimes(2))
+    const term = createTask.mock.calls[1]?.[0]
+    expect(term).toMatchObject({ kind: 'solo', useWorktree: false })
+    expect(term).not.toHaveProperty('soloProvider')
+  })
 })

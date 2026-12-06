@@ -461,27 +461,18 @@ describe('tela de 3 colunas', () => {
     )
   })
 
-  it('avulso na pasta do projeto, com Codex', async () => {
+  it('"+ agente" abre o avulso do padrão na hora, sem modal', async () => {
     await renderApp()
-    const dialog = openModal()
-    fireEvent.change(within(dialog).getByLabelText('Título'), {
-      target: { value: 'pergunta rápida' },
-    })
-    fireEvent.click(within(dialog).getByRole('radio', { name: /Agente avulso/ }))
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Codex' }))
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Pasta do projeto' }))
-    expect(within(dialog).getByTestId('new-task-preview').textContent).toContain(
-      'O agente mexe direto na branch atual do projeto',
-    )
-    fireEvent.click(within(dialog).getByText('Criar tarefa'))
+    fireEvent.click(screen.getByRole('button', { name: '+ agente' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() =>
       expect(api.callsTo('tasks.create')).toEqual([
         {
           projectId: 'p1',
-          title: 'pergunta rápida',
+          title: 'Claude',
           kind: 'solo',
-          useWorktree: false,
-          soloProvider: 'codex',
+          useWorktree: true,
+          soloProvider: 'claude',
         },
       ]),
     )
