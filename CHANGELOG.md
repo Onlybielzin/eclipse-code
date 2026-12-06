@@ -2,6 +2,11 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.32 - 2026-12-06
+
+- Botão "+ agente" no topo da lista de tarefas: abre o Claude ou o Codex na hora, numa worktree nova, sem título nem perguntas. A seta ao lado escolhe o agente padrão.
+- O modal "Nova tarefa" não tem mais o cartão "Agente avulso".
+
 ## 0.1.31 - 2026-12-06
 
 - Nova tarefa sem título: com a descrição preenchida, o título fica opcional. A 1ª linha da descrição vira o nome, e o Líder troca o nome depois.
