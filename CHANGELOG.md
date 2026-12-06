@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.31 - 2026-12-06
+
+- Nova tarefa sem título: com a descrição preenchida, o título fica opcional. A 1ª linha da descrição vira o nome, e o Líder troca o nome depois.
+
 ## 0.1.30 - 2026-12-03
 
 - Aba Atividade do membro em dois painéis. À esquerda, a linha do tempo: ícone por tipo de ação, leituras agrupadas, comandos com selo "passou" ou "falhou" e o tempo, e a entrega num cartão verde. À direita, os arquivos mexidos em árvore, com +/− linhas, e a lista de comandos.
