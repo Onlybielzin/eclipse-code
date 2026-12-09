@@ -7,6 +7,8 @@ import type {
   ActivityEvent,
   ActivityEventDraft,
   ActivityPayload,
+  LeaderActivityEvent,
+  LeaderActivityEventDraft,
   Artifact,
   ArtifactFormat,
   Delivery,
@@ -49,7 +51,7 @@ import type {
   UserQuestion,
   UserQuestionStatus,
 } from '@shared/domain'
-import type { ActivityPage } from '@shared/ipc'
+import type { ActivityPage, LeaderActivityPage } from '@shared/ipc'
 import type { LeaderNotice, TaskStore } from '@shared/ports'
 import { MIGRATIONS } from './migrations'
 
@@ -238,6 +240,17 @@ function toActivity(r: Row): ActivityEvent {
     seq: num(r['seq']),
     sessionId: str(r['session_id']),
     subtaskId: str(r['subtask_id']),
+    turnId: str(r['turn_id']),
+    at: num(r['at']),
+    payload: json<ActivityPayload>(r['payload_json']),
+  }
+}
+
+function toLeaderActivity(r: Row): LeaderActivityEvent {
+  return {
+    id: num(r['id']),
+    taskId: str(r['task_id']),
+    sessionId: str(r['session_id']),
     turnId: str(r['turn_id']),
     at: num(r['at']),
     payload: json<ActivityPayload>(r['payload_json']),
@@ -685,6 +698,40 @@ export class SqliteTaskStore implements TaskStore {
   }
   listTurnActivity(turnId: TurnId): ActivityEvent[] {
     return this.all('SELECT * FROM activity WHERE turn_id = ? ORDER BY seq', toActivity, turnId)
+  }
+
+  // --- leader activity ----------------------------------------------------
+
+  appendLeaderActivity(drafts: LeaderActivityEventDraft[]): LeaderActivityEvent[] {
+    return this.transaction(() => {
+      const insert = this.db.prepare(
+        `INSERT INTO leader_activity (task_id, session_id, turn_id, at, payload_json)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      return drafts.map((d) => {
+        const info = insert.run(d.taskId, d.sessionId, d.turnId, d.at, JSON.stringify(d.payload))
+        return { ...d, id: Number(info.lastInsertRowid) }
+      })
+    })
+  }
+  listLeaderActivity(taskId: TaskId, afterId: number | null, limit: number): LeaderActivityPage {
+    const rows = this.all(
+      'SELECT * FROM leader_activity WHERE task_id = ? AND id > ? ORDER BY id LIMIT ?',
+      toLeaderActivity,
+      taskId,
+      afterId ?? 0,
+      limit + 1,
+    )
+    const hasMore = rows.length > limit
+    const events = hasMore ? rows.slice(0, limit) : rows
+    return { events, lastId: events.at(-1)?.id ?? null, hasMore }
+  }
+  lastLeaderActivity(sessionId: SessionId): LeaderActivityEvent | null {
+    return this.one(
+      'SELECT * FROM leader_activity WHERE session_id = ? ORDER BY id DESC LIMIT 1',
+      toLeaderActivity,
+      sessionId,
+    )
   }
 
   // --- questions ----------------------------------------------------------

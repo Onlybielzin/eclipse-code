@@ -21,6 +21,8 @@
 import type {
   ActivityEvent,
   ActivityEventDraft,
+  LeaderActivityEvent,
+  LeaderActivityEventDraft,
   Artifact,
   Delivery,
   DomainEvent,
@@ -60,7 +62,7 @@ import type {
   TurnResult,
   UserQuestion,
 } from './domain'
-import type { ActivityPage, ProjectSummary, SubtaskDetail } from './ipc'
+import type { ActivityPage, LeaderActivityPage, ProjectSummary, SubtaskDetail } from './ipc'
 import type {
   McpCaller,
   McpCliTaskInput,
@@ -165,6 +167,12 @@ export interface TaskStore {
   listActivity(subtaskId: SubtaskId, afterSeq: number | null, limit: number): ActivityPage
   listTurnActivity(turnId: TurnId): ActivityEvent[]
 
+  /** Grava e devolve com id crescente. */
+  appendLeaderActivity(drafts: LeaderActivityEventDraft[]): LeaderActivityEvent[]
+  listLeaderActivity(taskId: TaskId, afterId: number | null, limit: number): LeaderActivityPage
+  /** Ultimo evento da sessao (maior id), ou null. */
+  lastLeaderActivity(sessionId: SessionId): LeaderActivityEvent | null
+
   listOpenQuestions(projectId: ProjectId): UserQuestion[]
   /** Perguntas 'open' de uma tarefa, da mais antiga a mais nova. */
   listOpenTaskQuestions(taskId: TaskId): UserQuestion[]
@@ -257,7 +265,7 @@ export interface FinishTurnOutcome {
  * Invariantes que cada implementacao garante (e testa):
  *   - transitionSubtask recusa estado final -> qualquer ('final_state') e
  *     transicoes fora de SUBTASK_TRANSITIONS ('invalid_transition').
- *   - openSession recusa um segundo 'leader-pty' nao encerrado na mesma tarefa ('conflict').
+ *   - openSession recusa um segundo Lider ('leader-pty' ou 'leader-acp') nao encerrado na mesma tarefa ('conflict').
  *   - recordDelivery so aceita sessao 'member-acp' com turno ativo.
  *   - Tarefa arquivada nao aceita subtarefa nova nem sessao nova.
  */
@@ -378,6 +386,10 @@ export interface TaskService {
 
   appendActivity(drafts: ActivityEventDraft[]): ActivityEvent[]
   listActivity(subtaskId: SubtaskId, afterSeq: number | null, limit: number): ActivityPage
+
+  /** Grava (cortando textos longos) e emite 'leader_activity.appended' depois do commit. */
+  appendLeaderActivity(drafts: LeaderActivityEventDraft[]): LeaderActivityEvent[]
+  listLeaderActivity(taskId: TaskId, afterId: number | null, limit: number): LeaderActivityPage
 
   listOpenQuestions(projectId: ProjectId): UserQuestion[]
   createQuestion(input: {
@@ -621,10 +633,16 @@ export interface LeaderRelay {
 // acp/: membros pelo ACP
 // ---------------------------------------------------------------------------
 
+/** Rascunho de atividade do runtime; subtaskId null = sessao de Lider (o coordenador descarta). */
+export type MemberActivityDraft = Omit<ActivityEventDraft, 'subtaskId'> & {
+  subtaskId: SubtaskId | null
+}
+
 export interface MemberSessionStart {
   sessionId: SessionId
   taskId: TaskId
-  subtaskId: SubtaskId
+  /** null na sessao de Lider (nao pertence a subtarefa). */
+  subtaskId: SubtaskId | null
   provider: Provider
   model: string | null
   cwd: string
@@ -671,7 +689,7 @@ export interface MemberRuntime {
   close(sessionId: SessionId): Promise<void>
   isAlive(sessionId: SessionId): boolean
   liveCount(): number
-  onActivity(listener: (draft: ActivityEventDraft) => void): Unsubscribe
+  onActivity(listener: (draft: MemberActivityDraft) => void): Unsubscribe
   /** Processo do membro saiu (dentro ou fora de turno). */
   onSessionExit(listener: (sessionId: SessionId, exit: PtyExit) => void): Unsubscribe
   dispose(): Promise<void>

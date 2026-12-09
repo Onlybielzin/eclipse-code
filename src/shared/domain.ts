@@ -556,10 +556,16 @@ export interface Artifact {
 
 /**
  * 'leader-pty': Lider (ou avulso) num terminal interativo, retomavel com --resume.
+ * 'leader-acp': Lider rodando pelo ACP, com tela de chat (atividade em leader_activity).
  * 'member-acp': membro rodando pelo ACP, sem terminal.
  */
-export const SESSION_KINDS = ['leader-pty', 'member-acp'] as const
+export const SESSION_KINDS = ['leader-pty', 'leader-acp', 'member-acp'] as const
 export type SessionKind = (typeof SESSION_KINDS)[number]
+
+/** Sessao de Lider (terminal ou ACP): no maximo uma viva por tarefa. */
+export function isLeaderKind(kind: SessionKind): boolean {
+  return kind === 'leader-pty' || kind === 'leader-acp'
+}
 
 export const SESSION_STATUSES = ['starting', 'running', 'exited'] as const
 export type SessionStatus = (typeof SESSION_STATUSES)[number]
@@ -735,6 +741,20 @@ export interface ActivityEvent {
 /** O que o runtime emite; o TaskService atribui seq e grava. */
 export type ActivityEventDraft = Omit<ActivityEvent, 'seq'>
 
+/** Atividade do Lider ACP (tela de chat). Mesmo payload do membro; chave por tarefa. */
+export interface LeaderActivityEvent {
+  /** Id crescente global (AUTOINCREMENT). Chave de paginacao. */
+  id: number
+  taskId: TaskId
+  sessionId: SessionId
+  turnId: TurnId
+  at: EpochMs
+  payload: ActivityPayload
+}
+
+/** O que o coordenador emite; o TaskService atribui id e grava. */
+export type LeaderActivityEventDraft = Omit<LeaderActivityEvent, 'id'>
+
 // ---------------------------------------------------------------------------
 // Pergunta repassada ao usuario ("Precisa de voce")
 // ---------------------------------------------------------------------------
@@ -799,6 +819,7 @@ export type DomainEvent =
   | { type: 'session.upserted'; session: Session }
   | { type: 'turn.upserted'; turn: Turn }
   | { type: 'activity.appended'; events: ActivityEvent[] }
+  | { type: 'leader_activity.appended'; events: LeaderActivityEvent[] }
   | { type: 'question.upserted'; question: UserQuestion }
   /** A lista de status (nome, cor, personalizados) mudou: a tela recarrega taskStatuses.list. */
   | { type: 'task_statuses.changed' }

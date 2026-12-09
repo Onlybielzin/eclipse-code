@@ -3,13 +3,13 @@ import type { SessionUpdate } from '@agentclientprotocol/sdk'
 import {
   MAX_ACTIVITY_DIFFS,
   MAX_ACTIVITY_TEXT_CHARS,
-  type ActivityEventDraft,
   type ActivityPayload,
 } from '@shared/domain'
+import type { MemberActivityDraft } from '@shared/ports'
 import { TurnActivity } from './turnActivity'
 
 function setup() {
-  const events: ActivityEventDraft[] = []
+  const events: MemberActivityDraft[] = []
   const activity = new TurnActivity(
     { sessionId: 's1', subtaskId: 'st1', turnId: 't1' },
     { now: () => 1 },

@@ -3,10 +3,14 @@
 import { mkdtempSync, readFileSync, rmSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AcpMemberRuntime } from '../../src/main/acp'
-import type { ActivityEventDraft, Artifact, TurnId } from '../../src/shared/domain'
-import type { MemberSessionStart, MemberTurnTimeouts } from '../../src/shared/ports'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AcpMemberRuntime, type AcpMemberRuntimeOptions, LEADER_ACP_TURN_TIMEOUTS } from '../../src/main/acp'
+import type { Artifact, TurnId } from '../../src/shared/domain'
+import type {
+  MemberActivityDraft,
+  MemberSessionStart,
+  MemberTurnTimeouts,
+} from '../../src/shared/ports'
 
 const FAKE_AGENT = resolve(__dirname, '../fixtures/fake-acp-agent.mjs')
 
@@ -30,16 +34,16 @@ afterEach(async () => {
 
 interface Harness {
   runtime: AcpMemberRuntime
-  activity: ActivityEventDraft[]
+  activity: MemberActivityDraft[]
   deliveries: Map<TurnId, Artifact[]>
   exits: { sessionId: string; exitCode: number | null; signal: string | null }[]
 }
 
 function makeRuntime(
   timeouts: Partial<MemberTurnTimeouts> = {},
-  options: { cancelGraceMs?: number } = {},
+  options: { cancelGraceMs?: number; onCommands?: AcpMemberRuntimeOptions['onCommands'] } = {},
 ): Harness {
-  const activity: ActivityEventDraft[] = []
+  const activity: MemberActivityDraft[] = []
   const deliveries = new Map<TurnId, Artifact[]>()
   const exits: Harness['exits'] = []
   const rt = new AcpMemberRuntime(
@@ -60,6 +64,7 @@ function makeRuntime(
       killGraceMs: 500,
       textFlushMs: 50,
       accountStamp: () => account,
+      ...(options.onCommands ? { onCommands: options.onCommands } : {}),
     },
   )
   rt.onActivity((draft) => {
@@ -71,7 +76,7 @@ function makeRuntime(
       list.push({
         id: `art-${draft.turnId}`,
         taskId: 'task-1',
-        subtaskId: draft.subtaskId,
+        subtaskId: draft.subtaskId ?? '',
         sessionId: draft.sessionId,
         turnId: draft.turnId,
         format: 'structured',
@@ -329,6 +334,81 @@ describe('AcpMemberRuntime com agente falso', () => {
     // Mesma conta: nao reabre de novo.
     await h.runtime.prompt(request.sessionId, { turnId: 't3', text: 'mais' })
     expect(recorded().filter((c) => c.method === 'session/load')).toHaveLength(1)
+  })
+
+  it('sessão de Líder (subtaskId null) roda um turno e emite rascunhos com subtaskId null', async () => {
+    const h = makeRuntime()
+    const request = startRequest('normal', { subtaskId: null })
+    await h.runtime.startSession(request)
+    const result = await h.runtime.prompt(request.sessionId, { turnId: 't1', text: 'oi' })
+    expect(result.outcome).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    expect(h.activity.length).toBeGreaterThan(2)
+    expect(h.activity.every((e) => e.subtaskId === null)).toBe(true)
+  })
+
+  it('a lista de comandos chega sem turno aberto, chama o callback e fica no getter', async () => {
+    const seen: { sessionId: string; names: string[] }[] = []
+    const h = makeRuntime(
+      {},
+      {
+        onCommands: (sessionId, commands) =>
+          seen.push({ sessionId, names: commands.map((c) => c.name) }),
+      },
+    )
+    const request = startRequest('normal', { subtaskId: null })
+    await h.runtime.startSession(request)
+    await vi.waitFor(() => expect(seen).toHaveLength(1))
+    expect(seen[0]).toEqual({ sessionId: request.sessionId, names: ['compact', 'review'] })
+    expect(h.runtime.getCommands(request.sessionId).map((c) => c.name)).toEqual([
+      'compact',
+      'review',
+    ])
+    expect(h.activity).toEqual([])
+  })
+
+  it('prazo por instância: o Líder não aborta o turno que estoura o prazo de membro', async () => {
+    const member = makeRuntime({ turnTimeoutMs: 300, silenceTimeoutMs: 5_000 })
+    const memberRequest = startRequest('gotejando')
+    await member.runtime.startSession(memberRequest)
+    const aborted = await member.runtime.prompt(memberRequest.sessionId, {
+      turnId: 'm1',
+      text: 'longo',
+    })
+    expect(aborted.outcome).toMatchObject({ kind: 'error', error: { code: 'turn_timeout' } })
+    await member.runtime.dispose()
+
+    expect(LEADER_ACP_TURN_TIMEOUTS.turnTimeoutMs).toBe(4 * 60 * 60_000)
+    expect(LEADER_ACP_TURN_TIMEOUTS.silenceTimeoutMs).toBe(35 * 60_000)
+    const leader = makeRuntime({ turnTimeoutMs: 20_000, silenceTimeoutMs: 5_000 })
+    const leaderRequest = startRequest('gotejando', { subtaskId: null })
+    await leader.runtime.startSession(leaderRequest)
+    let settled = false
+    const turn = leader.runtime
+      .prompt(leaderRequest.sessionId, { turnId: 'l1', text: 'longo' })
+      .finally(() => {
+        settled = true
+      })
+    await new Promise((r) => setTimeout(r, 700))
+    expect(settled).toBe(false)
+    await leader.runtime.cancel(leaderRequest.sessionId)
+    expect((await turn).outcome).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
+  })
+
+  it('rodízio reabre a sessão de Líder (subtaskId null) com session/load', async () => {
+    account = 'conta-a'
+    const h = makeRuntime()
+    const request = startRequest('normal', { subtaskId: null })
+    const handle = await h.runtime.startSession(request)
+    await h.runtime.prompt(request.sessionId, { turnId: 't1', text: 'oi' })
+    account = 'conta-b'
+    const result = await h.runtime.prompt(request.sessionId, { turnId: 't2', text: 'de novo' })
+    expect(result.outcome).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    expect(
+      recorded()
+        .filter((c) => c.method === 'session/load')
+        .map((c) => c.params.sessionId),
+    ).toEqual([handle.providerSessionId])
+    expect(h.exits).toEqual([])
   })
 
   it('falha na partida vira DomainError unavailable e não deixa sessão viva', async () => {

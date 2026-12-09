@@ -30,6 +30,7 @@ import {
   ClientSideConnection,
   PROTOCOL_VERSION,
   ndJsonStream,
+  type AvailableCommand,
   type Client,
   type RequestPermissionRequest,
   type RequestPermissionResponse,
@@ -39,7 +40,6 @@ import { ENV } from '@shared/app'
 import {
   DomainError,
   STOP_REASONS,
-  type ActivityEventDraft,
   type SessionId,
   type StopReason,
   type TurnError,
@@ -50,6 +50,7 @@ import {
 } from '@shared/domain'
 import type {
   MemberRuntime,
+  MemberActivityDraft,
   MemberRuntimeDeps,
   MemberSessionHandle,
   MemberSessionStart,
@@ -89,6 +90,8 @@ export interface AcpMemberRuntimeOptions {
    * membro Claude reabre com session/load antes do proximo turno e pega a conta nova.
    */
   accountStamp?: () => string | null
+  /** Lista de comandos (/compact, /review...) anunciada pelo agente; chega com ou sem turno aberto. */
+  onCommands?: (sessionId: SessionId, commands: readonly AvailableCommand[]) => void
   logger?: AcpRuntimeLogger
 }
 
@@ -181,7 +184,7 @@ const ERROR_TEXT: Record<TurnErrorCode, string> = {
 
 export class AcpMemberRuntime implements MemberRuntime {
   private readonly sessions = new Map<SessionId, MemberSession>()
-  private readonly activityListeners = new Set<(draft: ActivityEventDraft) => void>()
+  private readonly activityListeners = new Set<(draft: MemberActivityDraft) => void>()
   private readonly exitListeners = new Set<(sessionId: SessionId, exit: PtyExit) => void>()
   private readonly resolveCommand: (request: MemberSessionStart) => AgentCommand
   private readonly startTimeoutMs: number
@@ -190,6 +193,8 @@ export class AcpMemberRuntime implements MemberRuntime {
   private readonly textFlushMs: number
   private readonly extraAllowedRoots: readonly string[]
   private readonly accountStamp: () => string | null
+  private readonly onCommands: AcpMemberRuntimeOptions['onCommands']
+  private readonly commands = new Map<SessionId, readonly AvailableCommand[]>()
   private readonly rotating = new Set<SessionId>()
   /** close() chegou no meio da troca de conta: fecha o membro novo assim que ele abrir. */
   private readonly closeAfterRotation = new Set<SessionId>()
@@ -206,6 +211,7 @@ export class AcpMemberRuntime implements MemberRuntime {
     this.textFlushMs = options.textFlushMs ?? 400
     this.extraAllowedRoots = options.extraAllowedRoots ?? []
     this.accountStamp = options.accountStamp ?? rodizioAccountStamp
+    this.onCommands = options.onCommands
     this.logger = options.logger ?? noopLogger
   }
 
@@ -366,6 +372,7 @@ export class AcpMemberRuntime implements MemberRuntime {
     } catch (error) {
       await this.terminate(session)
       this.sessions.delete(session.id)
+      this.commands.delete(session.id)
       if (error instanceof DomainError) throw error
       throw new DomainError(
         'unavailable',
@@ -653,6 +660,15 @@ export class AcpMemberRuntime implements MemberRuntime {
   // -------------------------------------------------------------------------
 
   private onSessionUpdate(session: MemberSession, params: SessionNotification): void {
+    if (params.update.sessionUpdate === 'available_commands_update') {
+      if (session.providerSessionId && params.sessionId !== session.providerSessionId) return
+      this.commands.set(session.id, params.update.availableCommands)
+      try {
+        this.onCommands?.(session.id, params.update.availableCommands)
+      } catch (error) {
+        this.logger.warn('acp: ouvinte de comandos falhou', { error: errorMessage(error) })
+      }
+    }
     const turn = session.active
     // Fora de turno (ex.: historico repetido pelo session/load) nao vira atividade.
     if (!turn || turn.settled) return
@@ -687,7 +703,7 @@ export class AcpMemberRuntime implements MemberRuntime {
     return decision.response
   }
 
-  private emitActivity(draft: ActivityEventDraft): void {
+  private emitActivity(draft: MemberActivityDraft): void {
     for (const listener of this.activityListeners) {
       try {
         listener(draft)
@@ -720,6 +736,7 @@ export class AcpMemberRuntime implements MemberRuntime {
     session.active?.finish({ kind: 'error', error: this.turnError(session, 'session_closed') })
     await this.terminate(session)
     this.sessions.delete(sessionId)
+    this.commands.delete(sessionId)
   }
 
   private async terminate(session: MemberSession): Promise<void> {
@@ -773,7 +790,12 @@ export class AcpMemberRuntime implements MemberRuntime {
     return count
   }
 
-  onActivity(listener: (draft: ActivityEventDraft) => void): Unsubscribe {
+  /** Ultima lista de comandos anunciada pela sessao ([] se nenhuma). */
+  getCommands(sessionId: SessionId): readonly AvailableCommand[] {
+    return this.commands.get(sessionId) ?? []
+  }
+
+  onActivity(listener: (draft: MemberActivityDraft) => void): Unsubscribe {
     this.activityListeners.add(listener)
     return () => this.activityListeners.delete(listener)
   }

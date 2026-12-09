@@ -12,6 +12,11 @@
 //   mcp            chama de verdade a ferramenta `entregar` no servidor MCP recebido em
 //                  session/new (mcpServers), como o claude-agent-acp faria, e termina com end_turn
 //
+// FAKE_ACP_TOOL=<ferramenta> (modo Lider): o turno chama essa ferramenta MCP com os argumentos
+// JSON de FAKE_ACP_TOOL_ARGS, em qualquer modo, e termina com end_turn.
+//
+// Depois de session/new e session/load o agente anuncia available_commands_update (/compact, /review).
+//
 // FAKE_ACP_GRANDCHILD=<arquivo>: abre um neto no mesmo grupo de processos que ignora
 // SIGTERM (como um `pnpm test` aberto pelo Bash do membro) e grava o pid dele no arquivo.
 //
@@ -84,6 +89,7 @@ class FakeAgent {
     this.sessionCounter += 1
     const sessionId = `fake-${process.pid}-${this.sessionCounter}`
     this.mcpServers.set(sessionId, params.mcpServers ?? [])
+    this.announceCommands(sessionId)
     return { sessionId }
   }
 
@@ -91,7 +97,27 @@ class FakeAgent {
     record('session/load', params)
     // Historico repetido: o runtime nao deve transformar isto em atividade.
     await this.say(params.sessionId, 'historico antigo')
+    this.mcpServers.set(params.sessionId, params.mcpServers ?? [])
+    this.announceCommands(params.sessionId)
     return {}
+  }
+
+  /** Depois da resposta (setTimeout 0), como o adaptador real: a lista chega sem turno aberto. */
+  announceCommands(sessionId) {
+    setTimeout(() => {
+      this.connection
+        .sessionUpdate({
+          sessionId,
+          update: {
+            sessionUpdate: 'available_commands_update',
+            availableCommands: [
+              { name: 'compact', description: 'Compacta a conversa' },
+              { name: 'review', description: 'Revisa as mudanças' },
+            ],
+          },
+        })
+        .catch(() => {})
+    }, 0)
   }
 
   async authenticate() {
@@ -120,6 +146,15 @@ class FakeAgent {
     const n = this.turn
     this.cancelled.delete(sessionId)
     const promptText = params.prompt.map((b) => (b.type === 'text' ? b.text : '')).join('')
+
+    if (process.env.FAKE_ACP_TOOL) {
+      const args = JSON.parse(process.env.FAKE_ACP_TOOL_ARGS ?? '{}')
+      const result = await this.callAppTool(sessionId, process.env.FAKE_ACP_TOOL, args)
+      const text = (result.content ?? []).map((c) => c.text ?? '').join(' ')
+      record('tool', { name: process.env.FAKE_ACP_TOOL, isError: result.isError ?? false, text })
+      await this.say(sessionId, `Ferramenta ${process.env.FAKE_ACP_TOOL} chamada.`)
+      return { stopReason: 'end_turn' }
+    }
 
     switch (mode) {
       case 'normal': {

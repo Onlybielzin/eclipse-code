@@ -370,4 +370,59 @@ describe('recuperação no boot', () => {
     expect(h2.service.getLiveLeaderSession(fx.task.id)?.id).toBe(resumed.id)
     h2.store.close()
   })
+
+  it('Líder ACP perdido no meio do turno ganha turn_end app_restarted e volta para retomar', () => {
+    const h1 = createHarness(dbPath, 'a')
+    const fx = seedTeam(h1.service)
+    const open = (taskId: string) =>
+      h1.service.openSession({
+        taskId,
+        subtaskId: null,
+        roleId: fx.lead.id,
+        kind: 'leader-acp',
+        provider: 'claude',
+        model: null,
+        cwd: '/wt/corrigir-login',
+        providerSessionId: null,
+      })
+    const leader = open(fx.task.id)
+    h1.service.updateSession(leader.id, { status: 'running', providerSessionId: 'claude-acp' })
+    const at = 1
+    h1.service.appendLeaderActivity([
+      { taskId: fx.task.id, sessionId: leader.id, turnId: 'turn-1', at, payload: { kind: 'prompt', text: 'oi' } },
+      { taskId: fx.task.id, sessionId: leader.id, turnId: 'turn-1', at, payload: { kind: 'text', text: 'vou' } },
+    ])
+    // Outra tarefa cujo último evento já é turn_end: nada a fechar.
+    const done = h1.service.createTask({
+      projectId: fx.project.id,
+      title: 'Terminou',
+      kind: 'team',
+      worktreePath: null,
+      branch: null,
+      baseBranch: null,
+      leadRoleId: fx.lead.id,
+      soloProvider: null,
+    })
+    const doneLeader = open(done.id)
+    h1.service.updateSession(doneLeader.id, { status: 'running', providerSessionId: 'claude-ok' })
+    h1.service.appendLeaderActivity([
+      { taskId: done.id, sessionId: doneLeader.id, turnId: 't', at, payload: { kind: 'turn_end', stopReason: 'end_turn', error: null } },
+    ])
+
+    const h2 = reboot(h1, 'b')
+    const report = h2.service.recoverAfterRestart()
+    expect(report.leadersToResume.map((s) => [s.taskId, s.providerSessionId, s.kind])).toEqual([
+      [fx.task.id, 'claude-acp', 'leader-acp'],
+      [done.id, 'claude-ok', 'leader-acp'],
+    ])
+    const events = h2.service.listLeaderActivity(fx.task.id, null, 10).events
+    expect(events.map((e) => e.payload.kind)).toEqual(['prompt', 'text', 'turn_end'])
+    expect(events.at(-1)).toMatchObject({
+      turnId: 'turn-1',
+      payload: { kind: 'turn_end', stopReason: null, error: { code: 'app_restarted' } },
+    })
+    expect(h2.service.listLeaderActivity(done.id, null, 10).events).toHaveLength(1)
+    expect(h2.service.getLiveLeaderSession(fx.task.id)).toBeNull()
+    h2.store.close()
+  })
 })

@@ -10,7 +10,7 @@
  *
  * Invariantes:
  *   I1. Subtarefa final (completed | failed | canceled) nao muda: 'final_state'.
- *   I2. No maximo um leader-pty nao encerrado por tarefa: 'conflict'.
+ *   I2. No maximo um Lider (leader-pty ou leader-acp) nao encerrado por tarefa: 'conflict'.
  *   I3. Evento so depois do commit, com revisao global crescente.
  *   I4. Tarefa arquivada nao aceita subtarefa nova, sessao nova nem pergunta nova.
  *   I5. Uma subtarefa tem no maximo uma sessao de membro (seq de atividade e por sessao).
@@ -38,6 +38,9 @@ import {
   type CustomStatusBehavior,
   type ActivityEvent,
   type ActivityEventDraft,
+  type LeaderActivityEvent,
+  type LeaderActivityEventDraft,
+  isLeaderKind,
   type ActivityDiff,
   type ActivityPayload,
   type Artifact,
@@ -72,7 +75,7 @@ import {
 } from '@shared/domain'
 import { agentLimitSettingsSchema } from '@shared/ipc'
 import { isAbsolutePath } from '@shared/paths'
-import type { ActivityPage, ProjectSummary, SubtaskDetail } from '@shared/ipc'
+import type { ActivityPage, LeaderActivityPage, ProjectSummary, SubtaskDetail } from '@shared/ipc'
 import type {
   AgentLimitSettings,
   AgentLimits,
@@ -1136,7 +1139,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     return (
       this.store
         .listSessions(taskId)
-        .find((s) => s.kind === 'leader-pty' && s.status !== 'exited') ?? null
+        .find((s) => isLeaderKind(s.kind) && s.status !== 'exited') ?? null
     )
   }
 
@@ -1145,7 +1148,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     return (
       this.store
         .listSessions(taskId)
-        .filter((s) => s.kind === 'leader-pty')
+        .filter((s) => isLeaderKind(s.kind))
         .at(-1) ?? null
     )
   }
@@ -1154,7 +1157,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     return this.write(() => {
       const task = this.getOpenTask(record.taskId)
       if (record.roleId) this.getActiveRole(record.roleId, task.projectId)
-      if (record.kind === 'leader-pty') {
+      if (isLeaderKind(record.kind)) {
         if (record.subtaskId !== null) {
           throw new DomainError('invalid_input', 'sessão do Líder não tem subtarefa')
         }
@@ -1479,6 +1482,29 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     return this.store.listActivity(subtaskId, afterSeq, Math.max(1, Math.min(limit, 1_000)))
   }
 
+  appendLeaderActivity(drafts: LeaderActivityEventDraft[]): LeaderActivityEvent[] {
+    if (drafts.length === 0) return []
+    return this.write(() => this.appendLeaderActivityInWrite(drafts))
+  }
+
+  private appendLeaderActivityInWrite(drafts: LeaderActivityEventDraft[]): LeaderActivityEvent[] {
+    for (const draft of drafts) {
+      const session = this.getSession(draft.sessionId)
+      if (session.kind !== 'leader-acp' || session.taskId !== draft.taskId) {
+        throw new DomainError('invalid_input', 'atividade do Líder com sessão que não é dele')
+      }
+    }
+    const events = this.store.appendLeaderActivity(
+      drafts.map((d) => ({ ...d, payload: clipPayload(d.payload) })),
+    )
+    this.emit({ type: 'leader_activity.appended', events })
+    return events
+  }
+
+  listLeaderActivity(taskId: TaskId, afterId: number | null, limit: number): LeaderActivityPage {
+    return this.store.listLeaderActivity(taskId, afterId, Math.max(1, Math.min(limit, 1_000)))
+  }
+
   // -------------------------------------------------------------------------
   // Perguntas ao usuario
   // -------------------------------------------------------------------------
@@ -1713,6 +1739,25 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
             report.deliveredSubtasks.push(outcome.subtask)
           }
         }
+        // Lider ACP caiu no meio do turno: fecha o turno na tela, senao ela fica "trabalhando".
+        if (session.kind === 'leader-acp') {
+          const last = this.store.lastLeaderActivity(session.id)
+          if (last && last.payload.kind !== 'turn_end') {
+            this.appendLeaderActivityInWrite([
+              {
+                taskId: session.taskId,
+                sessionId: session.id,
+                turnId: last.turnId,
+                at: now,
+                payload: {
+                  kind: 'turn_end',
+                  stopReason: null,
+                  error: { code: 'app_restarted', message: 'o app reiniciou no meio do turno' },
+                },
+              },
+            ])
+          }
+        }
         const ended = this.endSession(session.id, { reason: 'lost_on_restart', exitCode: null })
         report.lostSessions.push(ended)
       }
@@ -1729,7 +1774,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       }
 
       const lostLeaderTasks = new Set(
-        report.lostSessions.filter((s) => s.kind === 'leader-pty').map((s) => s.taskId),
+        report.lostSessions.filter((s) => isLeaderKind(s.kind)).map((s) => s.taskId),
       )
       for (const taskId of lostLeaderTasks) {
         const task = this.store.getTask(taskId)

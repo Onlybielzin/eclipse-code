@@ -237,7 +237,11 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         if (this.shuttingDown) return
         // O TaskService ja grava o 'prompt' no startTurn, na mesma transacao do turno.
         if (draft.payload.kind === 'prompt') return
-        this.safely('gravar atividade do membro', () => this.tasks.appendActivity([draft]))
+        const subtaskId = draft.subtaskId
+        if (subtaskId === null) return // sessao de Lider: sem atividade de subtarefa
+        this.safely('gravar atividade do membro', () =>
+          this.tasks.appendActivity([{ ...draft, subtaskId }]),
+        )
       }),
       this.members.onSessionExit((sessionId, exit) => this.onMemberExit(sessionId, exit.exitCode)),
     )

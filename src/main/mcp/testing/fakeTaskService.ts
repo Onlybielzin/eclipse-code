@@ -4,6 +4,7 @@
  */
 import {
   DomainError,
+  isLeaderKind,
   type Artifact,
   type Delivery,
   type DomainEvent,
@@ -163,7 +164,7 @@ export function createFakeTaskService(): FakeTaskService {
     },
     getLiveLeaderSession: (taskId) =>
       [...sessions.values()].find(
-        (s) => s.taskId === taskId && s.kind === 'leader-pty' && s.status !== 'exited',
+        (s) => s.taskId === taskId && isLeaderKind(s.kind) && s.status !== 'exited',
       ) ?? null,
     recordDelivery(sessionId, delivery) {
       deliveries.push({ sessionId, delivery })

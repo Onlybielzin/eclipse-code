@@ -13,7 +13,6 @@ import {
   MAX_ACTIVITY_TEXT_CHARS,
   TOOL_CALL_STATUSES,
   type ActivityDiff,
-  type ActivityEventDraft,
   type ActivityPayload,
   type JsonValue,
   type SessionId,
@@ -22,11 +21,11 @@ import {
   type TurnId,
 } from '@shared/domain'
 import { assembleFinalText } from '@shared/subtaskRules'
-import type { Clock } from '@shared/ports'
+import type { Clock, MemberActivityDraft } from '@shared/ports'
 
 export interface TurnActivityContext {
   sessionId: SessionId
-  subtaskId: SubtaskId
+  subtaskId: SubtaskId | null
   turnId: TurnId
 }
 
@@ -109,7 +108,7 @@ export class TurnActivity {
   constructor(
     private readonly context: TurnActivityContext,
     private readonly clock: Clock,
-    private readonly emit: (draft: ActivityEventDraft) => void,
+    private readonly emit: (draft: MemberActivityDraft) => void,
     private readonly textFlushMs: number,
   ) {}
 

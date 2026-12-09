@@ -378,6 +378,36 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    version: 17,
+    name: 'lider pelo ACP e atividade do lider',
+    // Mesmo metodo das migracoes 10 e 13: o CHECK de kind recusa 'leader-acp', entao troca so a
+    // coluna (NUNCA recria sessions: FKs com CASCADE). O indice unico usa kind, entao sai antes
+    // e volta valendo para os dois tipos de Lider.
+    sql: `
+      DROP INDEX sessions_one_live_leader;
+      ALTER TABLE sessions ADD COLUMN kind_v17 TEXT NOT NULL DEFAULT 'member-acp'
+        CHECK (kind_v17 IN ('leader-pty', 'leader-acp', 'member-acp'));
+      UPDATE sessions SET kind_v17 = kind;
+      ALTER TABLE sessions DROP COLUMN kind;
+      ALTER TABLE sessions RENAME COLUMN kind_v17 TO kind;
+      CREATE UNIQUE INDEX sessions_one_live_leader
+        ON sessions(task_id) WHERE kind IN ('leader-pty', 'leader-acp') AND status <> 'exited';
+
+      CREATE TABLE leader_activity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        turn_id TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        payload_json TEXT NOT NULL
+      );
+      CREATE INDEX leader_activity_by_task ON leader_activity(task_id, id);
+      CREATE TRIGGER leader_activity_append_only
+        BEFORE UPDATE ON leader_activity
+        BEGIN SELECT RAISE(ABORT, 'atividade do lider gravada nao muda'); END;
+    `,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { ROLE_ACCESS } from './domain'
 import type {
   ActivityEvent,
+  LeaderActivityEvent,
   Artifact,
   DomainErrorPayload,
   DomainEventEnvelope,
@@ -191,6 +192,13 @@ export interface TaskProcessState {
   exited: boolean
   /** Pasta base da tarefa (worktree ou raiz do projeto). */
   cwd: string
+}
+
+export interface LeaderActivityPage {
+  events: LeaderActivityEvent[]
+  /** id do ultimo evento devolvido; use em afterId na proxima pagina. null se vazio. */
+  lastId: number | null
+  hasMore: boolean
 }
 
 export interface ActivityPage {

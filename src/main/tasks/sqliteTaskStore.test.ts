@@ -1,5 +1,10 @@
 import Database from 'better-sqlite3'
 import { describe, expect, it } from 'vitest'
+import {
+  MAX_ACTIVITY_TEXT_CHARS,
+  type DomainEvent,
+  type LeaderActivityEventDraft,
+} from '@shared/domain'
 import { LATEST_SCHEMA_VERSION, MIGRATIONS } from './migrations'
 import { EVENT_RETENTION, migrate, roleNameKey } from './sqliteTaskStore'
 import { createHarness, sampleDelivery, seedTeam, seedWorkingSubtask } from './testing'
@@ -57,6 +62,120 @@ describe('SqliteTaskStore', () => {
       { id: 'b' },
       { id: 'c' },
     ])
+  })
+
+  it('migração 17: sessões do Líder antigo seguem iguais e o índice do Líder vivo vale para os dois tipos', () => {
+    const db = new Database(':memory:')
+    db.pragma('foreign_keys = ON')
+    for (const m of MIGRATIONS.filter((x) => x.version <= 16)) db.exec(m.sql)
+    db.pragma('user_version = 16')
+    db.exec(`INSERT INTO projects (id, name, root_path, created_at, updated_at, position)
+      VALUES ('p', 'p', '/p', 1, 1, 0);
+      INSERT INTO tasks (id, project_id, context_id, title, kind, status, created_at, updated_at)
+      VALUES ('t1', 'p', 'c1', 't1', 'solo', 'open', 1, 1), ('t2', 'p', 'c2', 't2', 'solo', 'open', 1, 1);
+      INSERT INTO sessions (id, task_id, kind, provider, cwd, status, started_at)
+      VALUES ('s-old', 't1', 'leader-pty', 'claude', '/c', 'exited', 1),
+             ('s-live', 't1', 'leader-pty', 'claude', '/c', 'running', 2),
+             ('s-other', 't2', 'leader-pty', 'codex', '/c', 'running', 3);`)
+    const before = db.prepare('SELECT * FROM sessions ORDER BY id').all()
+    expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION)
+    expect(db.prepare('SELECT * FROM sessions ORDER BY id').all()).toEqual(
+      before,
+    )
+    const insert = (id: string, kind: string, status: string) =>
+      db
+        .prepare(
+          `INSERT INTO sessions (id, task_id, kind, provider, cwd, status, started_at)
+           VALUES (?, 't1', ?, 'claude', '/c', ?, 9)`,
+        )
+        .run(id, kind, status)
+    expect(() => insert('x1', 'leader-acp', 'running')).toThrow(/UNIQUE/)
+    expect(() => insert('x2', 'leader-pty', 'starting')).toThrow(/UNIQUE/)
+    expect(() => insert('x3', 'outro', 'exited')).toThrow(/CHECK/)
+    insert('x4', 'leader-acp', 'exited')
+    db.prepare("UPDATE sessions SET status = 'exited' WHERE id = 's-live'").run()
+    insert('x5', 'leader-acp', 'running')
+    // Filhos continuam ligados: apagar a tarefa leva a sessao e a atividade do Líder.
+    db.prepare(
+      `INSERT INTO leader_activity (task_id, session_id, turn_id, at, payload_json)
+       VALUES ('t1', 'x5', 'turn', 1, '{}')`,
+    ).run()
+    db.prepare("DELETE FROM tasks WHERE id = 't1'").run()
+    expect(db.prepare('SELECT COUNT(*) AS n FROM leader_activity').get()).toEqual({ n: 0 })
+  })
+
+  it('segundo Líder vivo na mesma tarefa é recusado, misturando leader-pty e leader-acp', () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    const open = (kind: 'leader-pty' | 'leader-acp') =>
+      service.openSession({
+        taskId: fx.task.id,
+        subtaskId: null,
+        roleId: fx.lead.id,
+        kind,
+        provider: 'claude',
+        model: null,
+        cwd: '/wt',
+        providerSessionId: null,
+      })
+    const first = open('leader-acp')
+    expect(() => open('leader-pty')).toThrow(expect.objectContaining({ code: 'conflict' }))
+    expect(() => open('leader-acp')).toThrow(expect.objectContaining({ code: 'conflict' }))
+    expect(service.getLiveLeaderSession(fx.task.id)?.id).toBe(first.id)
+    service.endSession(first.id, { reason: 'closed', exitCode: 0 })
+    const next = open('leader-pty')
+    expect(service.getLatestLeaderSession(fx.task.id)?.id).toBe(next.id)
+  })
+
+  it('leader_activity: grava com id crescente, corta texto longo, pagina e emite o evento', () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    const session = service.openSession({
+      taskId: fx.task.id,
+      subtaskId: null,
+      roleId: fx.lead.id,
+      kind: 'leader-acp',
+      provider: 'claude',
+      model: null,
+      cwd: '/wt',
+      providerSessionId: null,
+    })
+    const events: DomainEvent[] = []
+    service.subscribe((e) => events.push(e.event))
+    const draft = (text: string): LeaderActivityEventDraft => ({
+      taskId: fx.task.id,
+      sessionId: session.id,
+      turnId: 'turn-1',
+      at: 5,
+      payload: { kind: 'text', text },
+    })
+    expect(service.appendLeaderActivity([])).toEqual([])
+    const saved = service.appendLeaderActivity([
+      draft('a'),
+      draft('b'),
+      draft('x'.repeat(MAX_ACTIVITY_TEXT_CHARS + 50)),
+    ])
+    expect(saved.map((e) => e.id)).toEqual([1, 2, 3])
+    expect(events).toEqual([{ type: 'leader_activity.appended', events: saved }])
+    const clipped = saved[2]!.payload
+    expect(clipped.kind === 'text' && clipped.text.length).toBe(MAX_ACTIVITY_TEXT_CHARS)
+
+    const page1 = service.listLeaderActivity(fx.task.id, null, 2)
+    expect(page1.events.map((e) => e.id)).toEqual([1, 2])
+    expect(page1).toMatchObject({ lastId: 2, hasMore: true })
+    const page2 = service.listLeaderActivity(fx.task.id, page1.lastId, 2)
+    expect(page2.events.map((e) => e.id)).toEqual([3])
+    expect(page2).toMatchObject({ lastId: 3, hasMore: false })
+    expect(service.listLeaderActivity('outra', null, 10)).toEqual({
+      events: [],
+      lastId: null,
+      hasMore: false,
+    })
+    // Sessão que não é de Líder ACP não grava atividade de Líder.
+    const member = seedWorkingSubtask(service, fx).session
+    expect(() => service.appendLeaderActivity([{ ...draft('z'), sessionId: member.id }])).toThrow(
+      expect.objectContaining({ code: 'invalid_input' }),
+    )
   })
 
   it('projeto novo entra no fim e reorderProjects muda listProjects', () => {

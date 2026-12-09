@@ -27,3 +27,9 @@ export const DEFAULT_MEMBER_TURN_TIMEOUTS = {
   /** 10 min sem nenhum session/update (um teste longo nao manda eventos). */
   silenceTimeoutMs: 10 * 60_000,
 } as const
+
+/** Instancia do Lider: turno longo (subtarefas_esperar segura ate 1800 s) e silencio de 35 min. */
+export const LEADER_ACP_TURN_TIMEOUTS = {
+  turnTimeoutMs: 4 * 60 * 60_000,
+  silenceTimeoutMs: 35 * 60_000,
+} as const
