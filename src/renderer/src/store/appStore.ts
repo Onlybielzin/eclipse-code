@@ -80,7 +80,7 @@ function readBrainLook(): BrainLook {
 /** Coluna visivel no layout de celular. */
 export type MobileCol = 'tasks' | 'middle' | 'subtasks'
 
-export type MidTab = 'leader' | 'delivery' | 'activity' | 'start' | 'terminal' | 'review'
+export type MidTab = 'overview' | 'leader' | 'delivery' | 'activity' | 'start' | 'terminal' | 'review'
 
 export interface AppState {
   status: 'loading' | 'ready'

@@ -7,17 +7,21 @@ import { WallView } from '../wall/WallView'
 import { ActivityView } from './ActivityView'
 import { DeliveryView, QuestionBox } from './DeliveryView'
 import { LeaderTerminal } from './LeaderTerminal'
+import { OverviewView } from './OverviewView'
 import { ReviewTab } from './ReviewTab'
 import { ShellTab, StartTab } from './TaskProcessTab'
 import { TaskStatusMenu } from './TaskStatusMenu'
 import { TaskWaiting } from './TaskWaiting'
 
 const LEADER_TABS: { id: MidTab; label: string }[] = [
+  { id: 'overview', label: 'Visão' },
   { id: 'leader', label: 'Líder' },
   { id: 'start', label: 'Iniciar' },
   { id: 'terminal', label: 'Terminal' },
   { id: 'review', label: 'Revisão' },
 ]
+// Visão só existe para tarefa com time (a capa do fluxo do Líder).
+const SOLO_TABS = LEADER_TABS.filter((t) => t.id !== 'overview')
 const TERMINAL_TABS: { id: MidTab; label: string }[] = [
   { id: 'terminal', label: 'Terminal' },
   { id: 'start', label: 'Iniciar' },
@@ -89,12 +93,25 @@ export function MiddlePane() {
 
   // Terminal não tem Líder: qualquer aba que não seja Iniciar mostra o shell.
   const terminalOnly = !subtask && isTerminalTask(task)
-  const tab = terminalOnly && storeTab !== 'start' ? 'terminal' : storeTab
+  // Visão não existe em avulsa: a aba guardada de outra tarefa cai no Líder.
+  const tab =
+    terminalOnly && storeTab !== 'start'
+      ? 'terminal'
+      : storeTab === 'overview' && task.kind !== 'team'
+        ? 'leader'
+        : storeTab
+  const overviewTab = tab === 'overview'
   const procTab = tab === 'start' || tab === 'terminal'
   const reviewTab = tab === 'review' && !terminalOnly
-  const showLeader = subtask ? tab === 'leader' : !procTab && !reviewTab
-  const tabs = subtask ? SUBTASK_TABS : terminalOnly ? TERMINAL_TABS : LEADER_TABS
-  const midTitle = reviewTab ? 'Revisão' : procTab ? (tab === 'start' ? 'Iniciar' : 'Terminal') : null
+  const showLeader = subtask ? tab === 'leader' : !procTab && !reviewTab && !overviewTab
+  const tabs = subtask
+    ? SUBTASK_TABS
+    : terminalOnly
+      ? TERMINAL_TABS
+      : task.kind === 'team'
+        ? LEADER_TABS
+        : SOLO_TABS
+  const midTitle = overviewTab ? 'Visão' : reviewTab ? 'Revisão' : procTab ? (tab === 'start' ? 'Iniciar' : 'Terminal') : null
   const leaderTitle = task.kind === 'team' ? 'Líder · terminal' : 'Terminal'
 
   return (
@@ -183,6 +200,11 @@ export function MiddlePane() {
             ) : (
               <ShellTab key={task.id} task={task} />
             )}
+          </div>
+        )}
+        {!full && overviewTab && (
+          <div className="mid-layer">
+            <OverviewView key={task.id} task={task} />
           </div>
         )}
         {!full && reviewTab && (

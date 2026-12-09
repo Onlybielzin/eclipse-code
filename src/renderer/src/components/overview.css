@@ -1,0 +1,329 @@
+/* Aba Visão: linha do tempo da tarefa. */
+.ov-wrap {
+  flex: 1;
+  overflow: auto;
+  max-width: 760px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px 32px 80px;
+  font-size: 13.5px;
+}
+.ov-head h1 {
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 600;
+  margin: 0 0 6px;
+  letter-spacing: -0.01em;
+}
+.ov-head p {
+  color: var(--muted);
+  margin: 0;
+  max-width: 62ch;
+}
+.ov-chip {
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 9px;
+  margin-left: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--muted);
+  vertical-align: 3px;
+}
+.ov-empty {
+  margin: 20px 0 28px;
+  padding: 18px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-lg);
+  color: var(--muted);
+}
+.ov-empty b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.ov-plan {
+  margin: 20px 0 28px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+.ov-step {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.ov-step .n {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ov-step .n b {
+  font-weight: 500;
+  color: var(--fg);
+}
+.ov-step .s {
+  margin-top: 4px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.ov-step .bar {
+  margin-top: 10px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+.ov-step .bar i {
+  display: block;
+  height: 100%;
+}
+.ov-step .bar.done i {
+  width: 100%;
+  background: var(--st-green);
+}
+.ov-step .bar.blocked i {
+  width: 100%;
+  background: var(--st-red);
+}
+.ov-step .bar.canceled i {
+  width: 100%;
+  background: var(--st-gray);
+}
+.ov-step .bar.working i,
+.ov-step .bar.question i {
+  width: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--role) 0 6px,
+    rgb(233 237 243 / 12%) 6px 12px
+  );
+  background-size: 17px 17px;
+  animation: ov-stripes 1s linear infinite;
+}
+.ov-step .bar.question i {
+  --role: var(--st-pink);
+  animation: none;
+}
+@keyframes ov-stripes {
+  to {
+    background-position: 17px 0;
+  }
+}
+.ov-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ov-ev {
+  display: grid;
+  grid-template-columns: 52px 24px 1fr;
+  gap: 0 10px;
+  padding-bottom: 18px;
+}
+.ov-ev time {
+  color: var(--faint);
+  font-size: 12px;
+  text-align: right;
+  padding-top: 2px;
+}
+.ov-ev .node {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+.ov-ev .node::after {
+  content: '';
+  position: absolute;
+  top: 18px;
+  bottom: -18px;
+  width: 2px;
+  background: var(--seg, var(--line-2));
+  opacity: 0.55;
+}
+.ov-ev:last-child .node::after {
+  display: none;
+}
+.ov-ev .node span {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: var(--term);
+  border: 2px solid var(--seg, var(--muted));
+  z-index: 1;
+}
+.ov-ev.live .node span {
+  background: var(--seg);
+  animation: ov-pulse 2s var(--ease) infinite;
+}
+@keyframes ov-pulse {
+  50% {
+    box-shadow: 0 0 0 5px rgb(233 237 243 / 12%);
+  }
+}
+.ov-ev .what {
+  min-width: 0;
+  line-height: 1.5;
+}
+.ov-ev .who {
+  font-weight: 600;
+  margin-right: 4px;
+}
+.ov-ev .sub {
+  color: var(--muted);
+}
+.ov-ev.dim .what {
+  color: var(--muted);
+}
+.ov-fold {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 7px 12px;
+  background: var(--panel);
+  color: var(--muted);
+  width: fit-content;
+}
+.ov-fold:hover {
+  color: var(--fg);
+}
+.ov-next {
+  margin-top: 6px;
+  color: var(--faint);
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-md);
+  padding: 10px 12px;
+}
+.ov-card {
+  margin-top: 10px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.ov-card.bad {
+  border-color: rgb(248 113 113 / 35%);
+}
+.ov-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.ov-card .body {
+  padding: 12px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ov-tag {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--st-green);
+}
+.ov-tag.bad {
+  color: var(--st-red);
+}
+.ov-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.ov-files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 14px;
+  font-size: 12px;
+}
+.ov-files li + li {
+  border-top: 1px solid var(--line);
+}
+.ov-files code {
+  font-family: var(--f-mono);
+  overflow-wrap: anywhere;
+}
+.ov-files span {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ov-done {
+  margin-top: 10px;
+  border-radius: var(--r-lg);
+  border: 1px solid rgb(167 139 250 / 35%);
+  background: linear-gradient(180deg, rgb(167 139 250 / 9%), transparent 70%), var(--surface);
+  overflow: hidden;
+}
+.ov-done header {
+  padding: 14px 16px 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ov-checks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--line);
+}
+.ov-checks span {
+  padding: 10px 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ov-checks span + span {
+  border-left: 1px solid var(--line);
+}
+.ov-checks b {
+  display: block;
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 13px;
+}
+.ov-done footer {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-step .bar.working i,
+  .ov-ev.live .node span {
+    animation: none;
+  }
+}
+@media (max-width: 720px) {
+  .ov-wrap {
+    padding: 18px 14px 60px;
+  }
+  .ov-head h1 {
+    font-size: 19px;
+  }
+  .ov-chip {
+    display: flex;
+    width: fit-content;
+    margin: 6px 0 0;
+  }
+  .ov-plan {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .ov-ev {
+    grid-template-columns: 38px 18px 1fr;
+    gap: 0 8px;
+  }
+  .ov-ev time {
+    font-size: 11px;
+  }
+  .ov-checks {
+    grid-template-columns: 1fr;
+  }
+  .ov-checks span + span {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
