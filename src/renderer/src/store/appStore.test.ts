@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppStore } from './appStore'
+import { isLeaderWorking } from './leaderChat'
+import type { LeaderActivityEvent } from '@shared/domain'
 import { formatElapsed, groupOpenTasks, sortTasks, splitTasks, subtaskRowLabel } from './format'
 import {
   FakeApi,
@@ -263,5 +265,64 @@ describe('subtaskRowLabel', () => {
         makeSubtask('s1', 't1', { state: 'failed', statusMessage: 'bloqueado: erro' }),
       ),
     ).toBe('bloqueado')
+  })
+})
+
+const leaderEv = (id: number, payload: LeaderActivityEvent['payload']): LeaderActivityEvent => ({
+  id,
+  taskId: 't1',
+  sessionId: 'ls',
+  turnId: 'lt',
+  at: id * 1000,
+  payload,
+})
+const prompt = (id: number) => leaderEv(id, { kind: 'prompt', text: 'oi' })
+const end = (id: number) => leaderEv(id, { kind: 'turn_end', stopReason: 'end_turn', error: null })
+
+describe('Líder ACP na store', () => {
+  it('carrega a atividade por páginas e junta o evento ao vivo sem repetir', async () => {
+    const api = new FakeApi({
+      ...mockupData(),
+      leaderActivity: [prompt(1), leaderEv(2, { kind: 'text', text: 'a' }), end(3)],
+    })
+    const store = new AppStore(api)
+    await store.start()
+    await store.loadLeaderActivity('t1')
+    expect(store.getState().leaderActivity.t1?.map((e) => e.id)).toEqual([1, 2, 3])
+    api.emitDomain({ type: 'leader_activity.appended', events: [end(3), prompt(4)] })
+    expect(store.getState().leaderActivity.t1?.map((e) => e.id)).toEqual([1, 2, 3, 4])
+    expect(isLeaderWorking(store.getState().leaderActivity.t1 ?? [])).toBe(true)
+  })
+
+  it('envia com anexo em base64, cancela e carrega os comandos', async () => {
+    const { api, store } = await started()
+    const ok = await store.sendToLeader('t1', 'veja', [
+      new File(['abc'], 'nota.txt', { type: 'text/plain' }),
+    ])
+    expect(ok).toBe(true)
+    expect(api.callsTo('leader.send')).toEqual([
+      {
+        taskId: 't1',
+        text: 'veja',
+        attachments: [{ name: 'nota.txt', mimeType: 'text/plain', dataBase64: 'YWJj' }],
+      },
+    ])
+    await store.cancelLeader('t1')
+    expect(api.callsTo('leader.cancel')).toEqual([{ taskId: 't1' }])
+    await store.loadLeaderCommands('t1')
+    expect(store.getState().leaderCommands.t1).toEqual([
+      { name: 'compact', description: 'Resume a conversa' },
+    ])
+  })
+})
+
+describe('isLeaderWorking', () => {
+  it('é verdadeiro só quando o último prompt não tem turn_end depois', () => {
+    expect(isLeaderWorking([])).toBe(false)
+    expect(isLeaderWorking([prompt(1)])).toBe(true)
+    expect(isLeaderWorking([prompt(1), leaderEv(2, { kind: 'text', text: 'x' })])).toBe(true)
+    expect(isLeaderWorking([prompt(1), end(2)])).toBe(false)
+    expect(isLeaderWorking([prompt(1), end(2), prompt(3)])).toBe(true)
+    expect(isLeaderWorking([end(1)])).toBe(false)
   })
 })

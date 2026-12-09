@@ -14,6 +14,7 @@ import type {
   ActivityEvent,
   DomainEvent,
   DomainEventEnvelope,
+  LeaderActivityEvent,
   Project,
   Role,
   Subtask,
@@ -34,6 +35,7 @@ import type {
   IpcCommandChannel,
   IpcCommandOutput,
   IpcCommandRequest,
+  LeaderCommandInfo,
   PickedFolder,
   ProjectsSummary,
   SubtaskDetail,
@@ -43,6 +45,7 @@ import type {
   WhatsNew,
 } from '@shared/ipc'
 import { upsertById } from './format'
+import { fileToBase64, mergeLeaderEvents } from './leaderChat'
 import { DEFAULT_STATUS_DEFS } from './statusDefs'
 import { isMotion, isStyle, type Motion, type Style } from '../brain/looks'
 import { readPref, savePref } from '../brain/prefs'
@@ -113,6 +116,10 @@ export interface AppState {
   expanded: Record<string, boolean>
   details: Record<string, SubtaskDetail>
   activity: Record<string, ActivityEvent[]>
+  /** Atividade do Lider ACP por tarefa, ordenada por id. */
+  leaderActivity: Record<string, LeaderActivityEvent[]>
+  /** Comandos com / que o Lider anunciou, por tarefa. */
+  leaderCommands: Record<string, LeaderCommandInfo[]>
   lastRevision: number
 }
 
@@ -140,6 +147,8 @@ export const initialState: AppState = {
   expanded: {},
   details: {},
   activity: {},
+  leaderActivity: {},
+  leaderCommands: {},
   lastRevision: 0,
 }
 
@@ -593,6 +602,50 @@ export class AppStore {
     })
   }
 
+  /** Carrega a atividade do Lider em paginas; eventos ao vivo se juntam sem repetir. */
+  async loadLeaderActivity(taskId: string): Promise<void> {
+    await this.guard(async () => {
+      let afterId: number | undefined
+      for (;;) {
+        const page = await this.call('leader.activity', {
+          taskId,
+          limit: ACTIVITY_PAGE,
+          ...(afterId === undefined ? {} : { afterId }),
+        })
+        this.mergeLeaderActivity(page.events)
+        if (!page.hasMore || page.lastId === null) break
+        afterId = page.lastId
+      }
+    })
+  }
+
+  async loadLeaderCommands(taskId: string): Promise<void> {
+    await this.guard(async () => {
+      const commands = await this.call('leader.commands', { taskId })
+      this.set((s) => ({ leaderCommands: { ...s.leaderCommands, [taskId]: commands } }))
+    })
+  }
+
+  /** Manda a mensagem ao Lider; true se o main aceitou. */
+  async sendToLeader(taskId: string, text: string, files: readonly File[] = []): Promise<boolean> {
+    const ok = await this.guard(async () => {
+      const attachments = await Promise.all(
+        files.map(async (f) => ({
+          name: f.name,
+          mimeType: f.type || 'application/octet-stream',
+          dataBase64: await fileToBase64(f),
+        })),
+      )
+      await this.call('leader.send', { taskId, text, attachments })
+      return true
+    })
+    return ok === true
+  }
+
+  async cancelLeader(taskId: string): Promise<void> {
+    await this.guard(() => this.call('leader.cancel', { taskId }))
+  }
+
   // -- comandos ---------------------------------------------------------------
 
   async createTask(input: CreateTaskInput): Promise<Task | undefined> {
@@ -722,6 +775,20 @@ export class AppStore {
     })
   }
 
+  private mergeLeaderActivity(events: readonly LeaderActivityEvent[]): void {
+    if (events.length === 0) return
+    this.set((s) => {
+      const next = { ...s.leaderActivity }
+      for (const taskId of new Set(events.map((e) => e.taskId))) {
+        next[taskId] = mergeLeaderEvents(
+          next[taskId] ?? [],
+          events.filter((e) => e.taskId === taskId),
+        )
+      }
+      return { leaderActivity: next }
+    })
+  }
+
   private patchDetail(subtaskId: string, fn: (d: SubtaskDetail) => SubtaskDetail): void {
     const current = this.state.details[subtaskId]
     if (!current) return
@@ -792,6 +859,9 @@ export class AppStore {
       }
       case 'activity.appended':
         this.mergeActivity(event.events)
+        return
+      case 'leader_activity.appended':
+        this.mergeLeaderActivity(event.events)
         return
       case 'task_statuses.changed':
         void this.reloadStatusDefs()

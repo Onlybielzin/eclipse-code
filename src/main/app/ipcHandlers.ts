@@ -3,9 +3,13 @@
  * (schemas de @shared/ipc). Leitura vai ao TaskService; o que abre ou fecha agente vai
  * ao TeamCoordinator.
  */
-import { homedir } from 'node:os'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { DomainError } from '@shared/domain'
-import type { IpcCommandHandlers } from '@shared/ipc'
+import { LEADER_MAX_ATTACHMENT_BYTES, type IpcCommandHandlers } from '@shared/ipc'
 import { readChanges, readDiff, readFile, readTree, type ReviewContext } from '../review/reviewService'
 import { buildWallSnapshot, coalesced } from '../wall'
 import type { AppServices } from './services'
@@ -13,6 +17,8 @@ import type { AppServices } from './services'
 export interface IpcHandlerOptions {
   /** Home do usuario devolvida em projects.summary. Padrao: os.homedir(). */
   homeDir?: string
+  /** Pasta dos anexos do chat com o Lider: <dir>/<taskId>/<uuid>-<nome>. Fora da worktree. */
+  attachmentsDir?: string
 }
 
 export function createIpcHandlers(
@@ -34,6 +40,7 @@ export function createIpcHandlers(
 > {
   const { tasks, coordinator, brain, taskProcesses, worktrees } = services
   const homeDir = options.homeDir ?? homedir()
+  const attachmentsDir = options.attachmentsDir ?? join(tmpdir(), 'eclipse-code-attachments')
   // Pasta da revisao: a worktree da tarefa, ou a raiz do projeto (mistura o trabalho de outras tarefas).
   const reviewContext = (taskId: string): ReviewContext => {
     const task = tasks.getTask(taskId)
@@ -56,7 +63,14 @@ export function createIpcHandlers(
     },
     'projects.update': async (input) => tasks.renameProject(input.projectId, input.name),
     'projects.reorder': async (input) => tasks.reorderProjects(input.projectIds),
-    'projects.remove': async (input) => tasks.removeProject(input.projectId),
+    'projects.remove': async (input) => {
+      const taskIds = tasks.listTasks(input.projectId, { includeArchived: true }).map((t) => t.id)
+      tasks.removeProject(input.projectId)
+      // Tarefas so saem do banco junto com o projeto: os anexos do chat vao com elas.
+      await Promise.all(
+        taskIds.map((id) => rm(join(attachmentsDir, id), { recursive: true, force: true })),
+      )
+    },
     'projects.summary': async () => ({ homeDir, projects: tasks.summarizeProjects() }),
 
     'settings.get': async () => tasks.getAgentLimitSettings(),
@@ -110,6 +124,31 @@ export function createIpcHandlers(
     'sessions.list': async (input) => tasks.listSessions(input.taskId),
 
     'leader.ensure': (input) => coordinator.ensureLeader(input.taskId),
+    'leader.send': async (input) => {
+      const buffers = input.attachments.map((a) => ({ ...a, bytes: Buffer.from(a.dataBase64, 'base64') }))
+      for (const a of buffers) {
+        if (a.bytes.length > LEADER_MAX_ATTACHMENT_BYTES) {
+          throw new DomainError('invalid_input', `o anexo "${a.name}" passa de 10 MB`)
+        }
+      }
+      tasks.getTask(input.taskId)
+      const folder = join(attachmentsDir, input.taskId)
+      if (buffers.length > 0) mkdirSync(folder, { recursive: true })
+      const saved = buffers.map((a) => {
+        const path = join(folder, `${randomUUID()}-${a.name}`)
+        writeFileSync(path, a.bytes)
+        return { path, name: a.name, mimeType: a.mimeType }
+      })
+      coordinator.sendToLeader(input.taskId, input.text, saved)
+    },
+    'leader.cancel': (input) => coordinator.cancelLeader(input.taskId),
+    'leader.activity': async (input) =>
+      tasks.listLeaderActivity(input.taskId, input.afterId ?? null, input.limit),
+    'leader.commands': async (input) =>
+      coordinator.getLeaderCommands(input.taskId).map((c) => ({
+        name: c.name,
+        description: c.description,
+      })),
     'terminal.attach': async (input) => coordinator.attachTerminal(input.sessionId),
     // Processos das abas Iniciar e Terminal usam o ptyId como sessionId.
     'terminal.write': async (input) =>

@@ -7,6 +7,7 @@ import type {
   ActivityEvent,
   Artifact,
   DomainEvent,
+  LeaderActivityEvent,
   Project,
   Role,
   Session,
@@ -143,6 +144,8 @@ export interface FakeData {
   subtasks: Subtask[]
   artifacts: Artifact[]
   activity: ActivityEvent[]
+  /** Atividade do Lider ACP, ordenada por id. Opcional: o padrao e vazia. */
+  leaderActivity?: LeaderActivityEvent[]
   questions: UserQuestion[]
   scrollback: Record<string, string>
 }
@@ -353,6 +356,17 @@ export class FakeApi implements EclipseApi {
         const events = d.activity.filter((e) => e.subtaskId === input.subtaskId && e.seq > after)
         return { events, lastSeq: events.at(-1)?.seq ?? null, hasMore: false }
       }
+      case 'leader.activity': {
+        const after = (input.afterId as number | undefined) ?? 0
+        const all = (d.leaderActivity ?? []).filter((e) => e.taskId === input.taskId && e.id > after)
+        const events = all.slice(0, input.limit as number)
+        return { events, lastId: events.at(-1)?.id ?? null, hasMore: all.length > events.length }
+      }
+      case 'leader.commands':
+        return [{ name: 'compact', description: 'Resume a conversa' }]
+      case 'leader.send':
+      case 'leader.cancel':
+        return undefined
       case 'leader.ensure': {
         const session: Session = {
           id: `lead-${String(input.taskId)}`,

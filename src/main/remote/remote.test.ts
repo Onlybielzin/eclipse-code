@@ -176,6 +176,16 @@ describe('servidor remoto', () => {
     expect(REMOTE_SENDER_ID).toBeLessThan(0)
   })
 
+  it('o celular chama os comandos do Líder; comando fora da lista segue recusado', async () => {
+    const { base } = await boot()
+    for (const channel of ['leader.send', 'leader.cancel', 'leader.activity', 'leader.commands']) {
+      expect(REMOTE_ALLOWED_COMMANDS).toContain(channel)
+      expect((await json(await post(base, { channel, input: {} }))).ok).toBe(true)
+    }
+    const proibido = await json(await post(base, { channel: 'roles.delete', input: {} }))
+    expect(proibido.error.code).toBe('forbidden')
+  })
+
   it('corpo grande demais não chega no route', async () => {
     const { base } = await boot()
     const res = await post(base, {

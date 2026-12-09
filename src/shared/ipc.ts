@@ -77,6 +77,28 @@ function command<TOutput>() {
 
 const emptyInput = z.object({}).strict()
 
+/** Limites da mensagem do usuario ao Lider (chat). O main confere o tamanho ja decodificado. */
+export const LEADER_MAX_ATTACHMENTS = 5
+export const LEADER_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+/** Tamanho maximo do base64 de um anexo (4/3 do limite em bytes, com folga do preenchimento). */
+const LEADER_MAX_ATTACHMENT_BASE64 = Math.ceil(LEADER_MAX_ATTACHMENT_BYTES / 3) * 4
+
+const leaderAttachmentSchema = z
+  .object({
+    name: z
+      .string()
+      .min(1)
+      .max(200)
+      .refine((n) => !/[/\\\0]/.test(n) && n !== '.' && !n.includes('..'), {
+        message: 'o nome do anexo não pode ter barra nem ".."',
+      }),
+    mimeType: z.string().min(1).max(200),
+    dataBase64: z.string().max(LEADER_MAX_ATTACHMENT_BASE64),
+  })
+  .strict()
+
+export type LeaderCommandInfo = { name: string; description: string }
+
 const reviewPathSchema = z.string().min(1).max(4096)
 
 /** Limite de agentes: inteiro de 1 a 100, ou null para sem limite. */
@@ -388,6 +410,33 @@ export const ipcCommands = {
 
   /** Garante o Lider vivo da tarefa: devolve o vivo, retoma com --resume ou abre novo. */
   'leader.ensure': command<Session>()(z.object({ taskId: idSchema }).strict()),
+
+  /** Mensagem do usuario ao Lider ACP. Os anexos viram arquivos na pasta do app antes da fila. */
+  'leader.send': command<void>()(
+    z
+      .object({
+        taskId: idSchema,
+        text: z.string().max(MAX_DESCRIPTION_CHARS),
+        attachments: z.array(leaderAttachmentSchema).max(LEADER_MAX_ATTACHMENTS),
+      })
+      .strict()
+      .refine((v) => v.text.trim().length > 0 || v.attachments.length > 0, {
+        message: 'escreva uma mensagem ou anexe um arquivo',
+      }),
+  ),
+  /** Para o turno em curso do Lider (session/cancel). */
+  'leader.cancel': command<void>()(z.object({ taskId: idSchema }).strict()),
+  'leader.activity': command<LeaderActivityPage>()(
+    z
+      .object({
+        taskId: idSchema,
+        afterId: z.number().int().nonnegative().optional(),
+        limit: z.number().int().min(1).max(1_000),
+      })
+      .strict(),
+  ),
+  /** Comandos com / que o Lider ACP anunciou. [] se ainda nao anunciou. */
+  'leader.commands': command<LeaderCommandInfo[]>()(z.object({ taskId: idSchema }).strict()),
 
   'terminal.attach': command<TerminalAttachResult>()(z.object({ sessionId: idSchema }).strict()),
   'terminal.write': command<void>()(

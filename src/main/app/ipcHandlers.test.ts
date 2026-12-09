@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { QuestionItem } from '@shared/domain'
 import { createHarness, seedTeam } from '../tasks/testing'
@@ -113,5 +116,97 @@ describe('projects.summary', () => {
     })
     const bad = await route({ channel: 'projects.summary', input: { projectId: 'p1' } })
     expect(bad.ok === false && bad.error.code).toBe('invalid_input')
+  })
+})
+
+describe('leader.send', () => {
+  function leaderSetup() {
+    const { service } = createHarness()
+    const fx = seedTeam(service, '/repo/a')
+    const dir = mkdtempSync(join(tmpdir(), 'anexos-'))
+    const sent: { taskId: string; text: string; attachments: unknown[] }[] = []
+    const cancelled: string[] = []
+    const handlers = createIpcHandlers(
+      {
+        tasks: service,
+        coordinator: {
+          sendToLeader: (taskId: string, text: string, attachments: unknown[]) =>
+            void sent.push({ taskId, text, attachments }),
+          cancelLeader: async (taskId: string) => void cancelled.push(taskId),
+          getLeaderCommands: () => [{ name: 'compact', description: 'Resume a conversa' }],
+        } as unknown as AppServices['coordinator'],
+        brain: {} as AppServices['brain'],
+        worktrees: {} as AppServices['worktrees'],
+        taskProcesses: { owns: () => false } as unknown as AppServices['taskProcesses'],
+      },
+      { homeDir: '/home/vings', attachmentsDir: dir },
+    )
+    return { route: createIpcRouter(handlers), fx, dir, sent, cancelled, service }
+  }
+  const file = (name: string, bytes = 'oi') => ({
+    name,
+    mimeType: 'text/plain',
+    dataBase64: Buffer.from(bytes).toString('base64'),
+  })
+  const code = (r: Awaited<ReturnType<ReturnType<typeof createIpcRouter>>>) =>
+    r.ok ? null : r.error
+
+  it('salva o anexo fora da worktree e entrega o caminho ao Líder', async () => {
+    const { route, fx, dir, sent } = leaderSetup()
+    const r = await route({
+      channel: 'leader.send',
+      input: { taskId: fx.task.id, text: 'veja', attachments: [file('nota.txt', 'conteudo')] },
+    })
+    expect(r.ok).toBe(true)
+    expect(sent).toHaveLength(1)
+    const att = sent[0]?.attachments[0] as { path: string; name: string; mimeType: string }
+    expect(att).toMatchObject({ name: 'nota.txt', mimeType: 'text/plain' })
+    expect(att.path.startsWith(join(dir, fx.task.id))).toBe(true)
+    expect(att.path.startsWith('/repo/a')).toBe(false)
+    expect(readFileSync(att.path, 'utf8')).toBe('conteudo')
+  })
+
+  it('recusa texto vazio sem anexo, 6 anexos, nome com .. ou barra e anexo acima de 10 MB', async () => {
+    const { route, fx, sent, dir } = leaderSetup()
+    const send = (text: string, attachments: unknown[]) =>
+      route({ channel: 'leader.send', input: { taskId: fx.task.id, text, attachments } })
+    expect(code(await send('  ', []))).toMatchObject({ code: 'invalid_input' })
+    expect(code(await send('x', Array.from({ length: 6 }, (_, i) => file(`a${i}.txt`))))).toMatchObject({
+      code: 'invalid_input',
+    })
+    expect(code(await send('x', [file('..')]))).toMatchObject({ code: 'invalid_input' })
+    expect(code(await send('x', [file('a/b.txt')]))).toMatchObject({ code: 'invalid_input' })
+    expect(code(await send('x', [file('a\\b.txt')]))).toMatchObject({ code: 'invalid_input' })
+    const big = await send('x', [file('grande.bin', 'a'.repeat(10 * 1024 * 1024 + 1))])
+    expect(code(big)).toMatchObject({ code: 'invalid_input' })
+    expect(code(big)?.message).toContain('10 MB')
+    expect(sent).toHaveLength(0)
+    expect(existsSync(join(dir, fx.task.id))).toBe(false)
+  })
+
+  it('aceita só anexo, sem texto', async () => {
+    const { route, fx, sent } = leaderSetup()
+    const r = await route({
+      channel: 'leader.send',
+      input: { taskId: fx.task.id, text: '', attachments: [file('a.txt')] },
+    })
+    expect(r.ok).toBe(true)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('cancel, commands e activity chegam ao coordenador e ao TaskService', async () => {
+    const { route, fx, cancelled } = leaderSetup()
+    expect(await route({ channel: 'leader.cancel', input: { taskId: fx.task.id } })).toEqual({
+      ok: true,
+      value: undefined,
+    })
+    expect(cancelled).toEqual([fx.task.id])
+    expect(await route({ channel: 'leader.commands', input: { taskId: fx.task.id } })).toEqual({
+      ok: true,
+      value: [{ name: 'compact', description: 'Resume a conversa' }],
+    })
+    expect(
+      await route({ channel: 'leader.activity', input: { taskId: fx.task.id, limit: 10 } }),
+    ).toEqual({ ok: true, value: { events: [], lastId: null, hasMore: false } })
   })
 })

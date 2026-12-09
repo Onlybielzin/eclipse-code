@@ -207,7 +207,7 @@ async function boot(): Promise<AppServices> {
   })
   let remote: RemoteController | null = null
   const route = createIpcRouter({
-    ...createIpcHandlers(services),
+    ...createIpcHandlers(services, { attachmentsDir: join(paths.userData, 'attachments') }),
     'projects.pickFolder': async (): Promise<PickedFolder | null> => {
       const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
       const options: OpenDialogOptions = {

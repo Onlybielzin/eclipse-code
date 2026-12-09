@@ -64,11 +64,13 @@ const rolloutEvent = (type) => {
   if (rollout)
     appendFileSync(rollout, JSON.stringify({ type: 'event_msg', payload: { type } }) + '\n')
 }
+// Modo cru antes de avisar o Lider (gancho SessionStart): com o tty ainda em modo cozido,
+// o teste escreve 'sair\r' logo que o Lider fica ocioso e o ICRNL troca \r por \n.
+if (process.stdin.isTTY) process.stdin.setRawMode(true)
 process.stdout.write('agente falso pronto\r\n')
 if (mode !== 'no-paste') process.stdout.write('\x1b[?2004h')
 runHook('SessionStart', { source: valueAfter('--resume') ? 'resume' : 'startup' })
 
-if (process.stdin.isTTY) process.stdin.setRawMode(true)
 let buffer = ''
 let pasted = null
 process.stdin.setEncoding('utf8')
