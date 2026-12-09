@@ -90,3 +90,23 @@ describe('Tarefa esperando outra no meio', () => {
     expect(options).not.toContain('Esperando outra')
   })
 })
+
+describe('Tela do Líder conforme a sessão', () => {
+  async function openLeader(kind: 'leader-acp' | 'leader-pty') {
+    const api = new FakeApi({ ...mockupData(), leaderKind: kind })
+    render(<App store={new AppStore(api)} />)
+    fireEvent.click(await screen.findByTestId('task-t1'))
+  }
+
+  it('leader-acp abre o chat e não o terminal', async () => {
+    await openLeader('leader-acp')
+    expect(await screen.findByTestId('leader-chat')).toBeTruthy()
+    expect(screen.queryByTestId('leader-terminal')).toBeNull()
+  })
+
+  it('leader-pty continua com o terminal', async () => {
+    await openLeader('leader-pty')
+    expect(await screen.findByTestId('leader-terminal')).toBeTruthy()
+    expect(screen.queryByTestId('leader-chat')).toBeNull()
+  })
+})

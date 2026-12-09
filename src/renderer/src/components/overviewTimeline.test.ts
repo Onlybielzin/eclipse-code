@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Artifact, UserQuestion } from '@shared/domain'
 import type { SubtaskDetail } from '@shared/ipc'
 import { makeArtifact, makeRole, makeSubtask, makeTask } from '../test/fakeApi'
-import { FILES_SHOWN, buildOverview, capFiles, collapseEvents } from './overviewTimeline'
+import { FILES_SHOWN, buildOverview, capFiles, collapseEvents, partNumbers } from './overviewTimeline'
 
 const T0 = 1_700_000_000_000
 const MIN = 60_000
@@ -223,5 +223,19 @@ describe('capFiles', () => {
     const r = capFiles(files(200))
     expect(r.shown).toHaveLength(8)
     expect(r.more).toBe(192)
+  })
+})
+
+describe('partNumbers', () => {
+  it('numera pela ordem de criação, igual à Visão', () => {
+    const subs = [
+      makeSubtask('b', 't1', { createdAt: 20 }),
+      makeSubtask('a', 't1', { createdAt: 10 }),
+    ]
+    const map = partNumbers(subs)
+    expect(map.get('a')).toBe(1)
+    expect(map.get('b')).toBe(2)
+    const ov = buildOverview(makeTask('t1', 'Busca'), subs, [], {}, {})
+    expect(ov.parts.map((p) => [p.id, p.n])).toEqual([...map.entries()].sort((x, y) => x[1] - y[1]))
   })
 })

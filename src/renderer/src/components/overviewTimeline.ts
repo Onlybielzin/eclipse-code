@@ -130,6 +130,12 @@ function liveText(events: readonly ActivityEvent[] | undefined, n: number): stri
   return `trabalhando na parte ${n}.`
 }
 
+/** Número da parte: posição na ordem de criação. Visão e chat do Líder usam esta regra. */
+export function partNumbers(subtasks: readonly Subtask[]): Map<string, number> {
+  const ordered = [...subtasks].sort((a, b) => a.createdAt - b.createdAt)
+  return new Map(ordered.map((s, i) => [s.id, i + 1]))
+}
+
 export function buildOverview(
   task: Task,
   subtasks: readonly Subtask[],
@@ -139,7 +145,7 @@ export function buildOverview(
   activity: Record<string, ActivityEvent[] | undefined> = {},
 ): Overview {
   const ordered = [...subtasks].sort((a, b) => a.createdAt - b.createdAt)
-  const num = new Map(ordered.map((s, i) => [s.id, i + 1]))
+  const num = partNumbers(subtasks)
   const roleName = (s: Subtask) => roles[s.roleId]?.name ?? 'Membro'
   const mine = questions.filter((q) => q.taskId === task.id)
 

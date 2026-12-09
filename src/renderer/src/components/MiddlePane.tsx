@@ -1,11 +1,12 @@
-import { useState } from 'react'
-import { isTerminalTask, taskStatusKey } from '@shared/domain'
+import { useEffect, useState } from 'react'
+import { isTerminalTask, taskStatusKey, type Session, type Task, type UserQuestion } from '@shared/domain'
 import type { MidTab } from '../store/appStore'
 import { useAppState, useStore } from '../store/context'
 import { BrainView } from '../brain/BrainView'
 import { WallView } from '../wall/WallView'
 import { ActivityView } from './ActivityView'
 import { DeliveryView, QuestionBox } from './DeliveryView'
+import { LeaderChat } from './LeaderChat'
 import { LeaderTerminal } from './LeaderTerminal'
 import { OverviewView } from './OverviewView'
 import { ReviewTab } from './ReviewTab'
@@ -31,6 +32,52 @@ const SUBTASK_TABS: { id: MidTab; label: string }[] = [
   { id: 'activity', label: 'Atividade' },
   ...LEADER_TABS,
 ]
+
+/** Escolhe a tela do Lider pelo tipo da sessao: 'leader-acp' vira chat, o resto segue no terminal. */
+function LeaderPane({ task, question }: { task: Task; question: UserQuestion | null }) {
+  const store = useStore()
+  const [session, setSession] = useState<Session | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let live = true
+    setFailed(false)
+    store
+      .call('leader.ensure', { taskId: task.id })
+      .then((s) => live && setSession(s))
+      .catch(() => live && setFailed(true))
+    return () => {
+      live = false
+    }
+  }, [store, task.id, attempt])
+  if (!session) {
+    return (
+      <div className="empty" role="status">
+        {failed ? (
+          <>
+            Não deu para abrir o Líder.{' '}
+            <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+              Tentar de novo
+            </button>
+          </>
+        ) : (
+          'Abrindo o Líder...'
+        )}
+      </div>
+    )
+  }
+  if (session.kind === 'leader-acp') return <LeaderChat task={task} />
+  return (
+    <>
+      {question && (
+        <div className="leader-question" data-testid="leader-question">
+          <QuestionBox key={question.id} question={question} />
+        </div>
+      )}
+      <LeaderTerminal task={task} session={session} />
+    </>
+  )
+}
 
 /** Meio: terminal do Lider, ou a subtarefa aberta com abas Entrega, Atividade e Lider. */
 export function MiddlePane() {
@@ -180,14 +227,7 @@ export function MiddlePane() {
                 </button>
               </div>
             ) : (
-              <>
-                {leaderQuestion && (
-                  <div className="leader-question" data-testid="leader-question">
-                    <QuestionBox key={leaderQuestion.id} question={leaderQuestion} />
-                  </div>
-                )}
-                <LeaderTerminal key={task.id} task={task} />
-              </>
+              <LeaderPane key={task.id} task={task} question={leaderQuestion} />
             )}
           </div>
         )}

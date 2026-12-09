@@ -1,0 +1,338 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { ActivityPayload, LeaderActivityEvent } from '@shared/domain'
+import { AppStore } from '../store/appStore'
+import { StoreProvider } from '../store/context'
+import { FakeApi, makeSubtask, mockupData, type FakeData } from '../test/fakeApi'
+import { LeaderChat } from './LeaderChat'
+
+afterEach(cleanup)
+
+// O jsdom nao implementa File.arrayBuffer; o Chromium do app implementa.
+File.prototype.arrayBuffer ??= function (this: File) {
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as ArrayBuffer)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsArrayBuffer(this)
+  })
+}
+
+const ev = (id: number, payload: ActivityPayload): LeaderActivityEvent => ({
+  id,
+  taskId: 't1',
+  sessionId: 'ls',
+  turnId: 'lt',
+  at: Date.UTC(2026, 11, 9, 12, 0, id),
+  payload,
+})
+const prompt = (id: number, text: string) => ev(id, { kind: 'prompt', text })
+const text = (id: number, t: string) => ev(id, { kind: 'text', text: t })
+const end = (id: number) => ev(id, { kind: 'turn_end', stopReason: 'end_turn', error: null })
+
+async function open(events: LeaderActivityEvent[], extra: Partial<FakeData> = {}) {
+  const api = new FakeApi({ ...mockupData(), leaderActivity: events, ...extra })
+  const store = new AppStore(api)
+  await store.start()
+  await store.openProject('p1')
+  const task = store.getState().tasks.find((t) => t.id === 't1')!
+  render(
+    <StoreProvider store={store}>
+      <LeaderChat task={task} />
+    </StoreProvider>,
+  )
+  return { api, store }
+}
+
+const box = () => screen.getByRole('textbox', { name: 'Escreva para o Líder' })
+
+describe('LeaderChat: conversa', () => {
+  it('mostra o prompt do usuário, o aviso [eclipse] e o texto do Líder', async () => {
+    await open([
+      prompt(1, 'Quero filtrar por categoria.'),
+      prompt(2, '[eclipse] Dev entregou a parte 1.'),
+      text(3, 'Vou ler o **código** antes.\n\n- item um\n- item `dois`'),
+      end(4),
+    ])
+    expect(await screen.findByText('Quero filtrar por categoria.')).toBeTruthy()
+    const notice = screen.getByText('Dev entregou a parte 1.')
+    expect(notice.closest('[data-kind="notice"]')).toBeTruthy()
+    expect(screen.queryByText(/\[eclipse\]/)).toBeNull()
+    expect(screen.getByText('código').tagName).toBe('STRONG')
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByText('dois').tagName).toBe('CODE')
+  })
+
+  it('recolhe a ferramenta comum e abre a saída com clique', async () => {
+    await open([
+      prompt(1, 'rode'),
+      ev(2, {
+        kind: 'tool_call',
+        toolCallId: 'c1',
+        title: 'pnpm test',
+        toolKind: 'execute',
+        status: 'completed',
+        input: { command: 'pnpm test' },
+      }),
+      ev(3, { kind: 'tool_result', toolCallId: 'c1', status: 'completed', output: '14 passaram' }),
+      end(4),
+    ])
+    const row = await screen.findByRole('button', { name: /pnpm test/ })
+    expect(row.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('14 passaram')).toBeNull()
+    fireEvent.click(row)
+    expect(screen.getByText('14 passaram')).toBeTruthy()
+  })
+
+  it('subtarefa_criar vira cartão com o estado atual da subtarefa', async () => {
+    const data = mockupData()
+    data.subtasks = [
+      ...data.subtasks,
+      makeSubtask('n1', 't1', { title: 'Filtro por categoria', state: 'completed' }),
+    ]
+    await open(
+      [
+        prompt(1, 'planeje'),
+        ev(2, {
+          kind: 'tool_call',
+          toolCallId: 'c1',
+          title: 'mcp__eclipse__subtarefa_criar',
+          toolKind: 'other',
+          status: 'completed',
+          input: { papel: 'Dev', titulo: 'Filtro por categoria', instrucoes: 'faça' },
+        }),
+        end(3),
+      ],
+      { subtasks: data.subtasks },
+    )
+    const card = await screen.findByTestId('mcp-subtask')
+    const n = data.subtasks.filter((s) => s.taskId === 't1').length
+    expect(card.textContent).toContain(`Abriu a parte ${n} para Dev: Filtro por categoria`)
+    expect(card.textContent).toContain('pronto')
+  })
+
+  const call = (id: number, callId: string, titulo: string, status: 'completed' | 'failed' = 'completed') =>
+    ev(id, {
+      kind: 'tool_call',
+      toolCallId: callId,
+      title: 'mcp__eclipse__subtarefa_criar',
+      toolKind: 'other',
+      status,
+      input: { papel: 'Dev', titulo, instrucoes: 'x' },
+    })
+  const result = (id: number, callId: string, output: string, status: 'completed' | 'failed' = 'completed') =>
+    ev(id, { kind: 'tool_result', toolCallId: callId, status, output })
+
+  it('acha a subtarefa pelo id do resultado, só na tarefa atual', async () => {
+    const data = mockupData()
+    const mk = (id: string, taskId: string, state: 'completed' | 'failed', at: number) =>
+      makeSubtask(id, taskId, { title: 'Mesmo título', state, createdAt: at })
+    await open(
+      [
+        call(1, 'c1', 'Mesmo título'),
+        result(2, 'c1', JSON.stringify({ id: 'mine-2', titulo: 'Mesmo título', papel: 'Dev' })),
+        end(3),
+      ],
+      {
+        subtasks: [
+          ...data.subtasks,
+          mk('other-1', 't2', 'failed', 1),
+          mk('mine-2', 't1', 'completed', Date.UTC(2030, 0, 1)),
+        ],
+      },
+    )
+    const card = await screen.findByTestId('mcp-subtask')
+    expect(card.textContent).toContain('pronto')
+    expect(card.textContent).not.toContain('falhou')
+    const n = data.subtasks.filter((s) => s.taskId === 't1').length + 1
+    expect(card.textContent).toContain(`Abriu a parte ${n} para`)
+  })
+
+  it('chamada que falhou mostra "não abriu" e não consome número', async () => {
+    const data = mockupData()
+    const mine = data.subtasks.filter((s) => s.taskId === 't1').length
+    await open(
+      [
+        call(1, 'c1', 'Quebrou', 'failed'),
+        result(2, 'c1', 'not_found: papel inexistente', 'failed'),
+        call(3, 'c2', 'Deu certo'),
+        result(4, 'c2', 'Subtarefa ok-1 criada para Dev'),
+        end(5),
+      ],
+      { subtasks: [...data.subtasks, makeSubtask('ok-1', 't1', { title: 'Deu certo', createdAt: Date.UTC(2030, 0, 1) })] },
+    )
+    const cards = await screen.findAllByTestId('mcp-subtask')
+    expect(cards[0]!.textContent).toContain('não abriu')
+    expect(cards[1]!.textContent).toContain(`Abriu a parte ${mine + 1} para`)
+  })
+
+  it('turn_end com erro e com app_restarted viram linhas legíveis', async () => {
+    await open([
+      prompt(1, 'a'),
+      ev(2, {
+        kind: 'turn_end',
+        stopReason: null,
+        error: { code: 'app_restarted', message: 'x' },
+      }),
+      prompt(3, 'b'),
+      ev(4, {
+        kind: 'turn_end',
+        stopReason: null,
+        error: { code: 'process_exited', message: 'o processo caiu' },
+      }),
+    ])
+    expect(await screen.findByText('O app reiniciou durante este turno.')).toBeTruthy()
+    expect(screen.getByText(/o processo caiu/)).toBeTruthy()
+  })
+
+  it('mostra carregando, conversa vazia e erro com Tentar de novo', async () => {
+    const { api } = await open([])
+    expect(await screen.findByText('O Líder ainda não começou.')).toBeTruthy()
+    cleanup()
+
+    const bad = new FakeApi(mockupData())
+    bad.overrides.set('leader.activity', () => ({
+      ok: false,
+      error: { code: 'internal', message: 'falhou' },
+    }))
+    const store = new AppStore(bad)
+    await store.start()
+    await store.openProject('p1')
+    render(
+      <StoreProvider store={store}>
+        <LeaderChat task={store.getState().tasks[0]!} />
+      </StoreProvider>,
+    )
+    expect(screen.getByText('Carregando a conversa...')).toBeTruthy()
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+    bad.overrides.delete('leader.activity')
+    fireEvent.click(retry)
+    expect(await screen.findByText('O Líder ainda não começou.')).toBeTruthy()
+    expect(api.callsTo('leader.activity').length).toBeGreaterThan(0)
+  })
+})
+
+describe('LeaderChat: caixa de escrever', () => {
+  it('Enter envia; Shift+Enter não envia', async () => {
+    const { api } = await open([])
+    await screen.findByText('O Líder ainda não começou.')
+    fireEvent.change(box(), { target: { value: 'olá' } })
+    fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })
+    expect(api.callsTo('leader.send')).toHaveLength(0)
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await waitFor(() =>
+      expect(api.callsTo('leader.send')).toEqual([{ taskId: 't1', text: 'olá', attachments: [] }]),
+    )
+    await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe(''))
+  })
+
+  it('anexo aparece, pode ser removido e vai no envio', async () => {
+    const { api } = await open([])
+    await screen.findByText('O Líder ainda não começou.')
+    const input = screen.getByLabelText('Escolher arquivos', { selector: 'input' })
+    const file = new File(['abc'], 'nota.txt', { type: 'text/plain' })
+    fireEvent.change(input, { target: { files: [file] } })
+    expect(screen.getByText('nota.txt')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Remover nota.txt' }))
+    expect(screen.queryByText('nota.txt')).toBeNull()
+    fireEvent.change(input, { target: { files: [file] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await waitFor(() => expect(api.callsTo('leader.send')).toHaveLength(1))
+    expect(
+      (api.callsTo('leader.send')[0] as { attachments: { name: string }[] }).attachments[0]?.name,
+    ).toBe('nota.txt')
+  })
+
+  it('erro do envio aparece embaixo da caixa, sem alert', async () => {
+    const { api } = await open([])
+    await screen.findByText('O Líder ainda não começou.')
+    api.overrides.set('leader.send', () => ({
+      ok: false,
+      error: { code: 'invalid_input', message: 'o anexo "g.bin" passa de 10 MB' },
+    }))
+    fireEvent.change(box(), { target: { value: 'x' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('passa de 10 MB')
+    expect((box() as HTMLTextAreaElement).value).toBe('x')
+  })
+
+  it('Parar só aparece trabalhando e chama leader.cancel', async () => {
+    const { api } = await open([prompt(1, 'faça'), end(2)])
+    await screen.findByText('faça')
+    expect(screen.queryByRole('button', { name: 'Parar' })).toBeNull()
+    act(() => api.emitDomain({ type: 'leader_activity.appended', events: [prompt(3, 'de novo')] }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Parar' }))
+    await waitFor(() => expect(api.callsTo('leader.cancel')).toEqual([{ taskId: 't1' }]))
+    expect(screen.getByText(/Trabalhando há/)).toBeTruthy()
+  })
+
+  it('mensagem enviada com o Líder trabalhando aparece "na fila"', async () => {
+    const { api } = await open([prompt(1, 'faça')])
+    await screen.findByText('faça')
+    fireEvent.change(box(), { target: { value: 'e também isto' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await waitFor(() =>
+      expect(document.querySelector('[data-kind="queued"]')?.textContent).toContain('na fila'),
+    )
+    act(() =>
+      api.emitDomain({ type: 'leader_activity.appended', events: [prompt(2, 'e também isto')] }),
+    )
+    await waitFor(() => expect(document.querySelector('[data-kind="queued"]')).toBeNull())
+    expect(screen.getByText('e também isto')).toBeTruthy()
+  })
+})
+
+describe('LeaderChat: menu /', () => {
+  it('lista os comandos, filtra, escolhe com seta e Enter, fecha com Esc', async () => {
+    const { api } = await open([])
+    api.overrides.set('leader.commands', () => ({
+      ok: true,
+      value: [
+        { name: 'compact', description: 'Resume a conversa' },
+        { name: 'model', description: 'Troca o modelo' },
+      ],
+    }))
+    cleanup()
+    const store = new AppStore(api)
+    await store.start()
+    await store.openProject('p1')
+    render(
+      <StoreProvider store={store}>
+        <LeaderChat task={store.getState().tasks[0]!} />
+      </StoreProvider>,
+    )
+    await screen.findByText('O Líder ainda não começou.')
+    await waitFor(() => expect(api.callsTo('leader.commands').length).toBeGreaterThan(0))
+    fireEvent.change(box(), { target: { value: '/' } })
+    expect(await screen.findAllByRole('option')).toHaveLength(2)
+    fireEvent.change(box(), { target: { value: '/mo' } })
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    fireEvent.change(box(), { target: { value: '/' } })
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect((box() as HTMLTextAreaElement).value).toBe('/model ')
+    expect(api.callsTo('leader.send')).toHaveLength(0)
+    fireEvent.change(box(), { target: { value: '/' } })
+    fireEvent.keyDown(box(), { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('sem comandos o menu não abre', async () => {
+    const { api } = await open([])
+    api.overrides.set('leader.commands', () => ({ ok: true, value: [] }))
+    cleanup()
+    const store = new AppStore(api)
+    await store.start()
+    await store.openProject('p1')
+    render(
+      <StoreProvider store={store}>
+        <LeaderChat task={store.getState().tasks[0]!} />
+      </StoreProvider>,
+    )
+    await screen.findByText('O Líder ainda não começou.')
+    fireEvent.change(box(), { target: { value: '/' } })
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+

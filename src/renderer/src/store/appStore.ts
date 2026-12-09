@@ -603,8 +603,8 @@ export class AppStore {
   }
 
   /** Carrega a atividade do Lider em paginas; eventos ao vivo se juntam sem repetir. */
-  async loadLeaderActivity(taskId: string): Promise<void> {
-    await this.guard(async () => {
+  async loadLeaderActivity(taskId: string): Promise<boolean> {
+    const ok = await this.guard(async () => {
       let afterId: number | undefined
       for (;;) {
         const page = await this.call('leader.activity', {
@@ -616,7 +616,9 @@ export class AppStore {
         if (!page.hasMore || page.lastId === null) break
         afterId = page.lastId
       }
+      return true
     })
+    return ok === true
   }
 
   async loadLeaderCommands(taskId: string): Promise<void> {

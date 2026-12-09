@@ -1,0 +1,348 @@
+/* Tela de chat do Líder ACP. Prefixo lc- para não colidir com .box e .ac-*. */
+.lc {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  font-size: 13.5px;
+}
+.lc-thread {
+  overflow: auto;
+  padding: 24px 0 16px;
+}
+.lc-col {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lc-muted {
+  color: var(--muted);
+  margin: 0;
+}
+.lc-error {
+  margin: 0;
+  color: var(--bad);
+  background: var(--bad-soft);
+  border-radius: var(--r-md);
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+.lc button {
+  font: inherit;
+}
+.lc button:focus-visible,
+.lc textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Mensagem do usuário: bloco à direita. */
+.lc-you {
+  align-self: flex-end;
+  max-width: 80%;
+  background: var(--raised);
+  border: 1px solid var(--line-2);
+  border-radius: 14px 14px 4px 14px;
+  padding: 10px 14px;
+}
+.lc-you-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-you-files,
+.lc-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.lc-you-meta {
+  display: block;
+  color: var(--faint);
+  font-size: 11px;
+  margin-top: 4px;
+  text-align: right;
+}
+.lc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  padding: 2px 8px;
+  color: var(--muted);
+}
+.lc-chip button {
+  color: inherit;
+  padding: 0 2px;
+  border-radius: 4px;
+}
+/* Fala do Líder: texto corrido, sem balão. */
+.lc-lead {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 12px;
+}
+.lc-av {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--bg);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 12px;
+}
+.lc-text {
+  line-height: 1.6;
+  max-width: 66ch;
+  overflow-wrap: anywhere;
+}
+.lc-text p {
+  margin: 0 0 8px;
+}
+.lc-text ol,
+.lc-text ul {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.lc-text code {
+  background: var(--raised);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.lc-text pre {
+  background: var(--term);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+  overflow: auto;
+}
+.lc-text pre code {
+  background: none;
+  padding: 0;
+}
+/* Ferramentas: uma linha recolhida. */
+.lc-tool {
+  margin-left: 38px;
+  border-left: 2px solid var(--line-2);
+  padding-left: 12px;
+}
+.lc-tool-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  color: var(--muted);
+  font-size: 12.5px;
+  padding: 3px 0;
+  text-align: left;
+}
+.lc-tool-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--f-mono, monospace);
+}
+.lc-tool-state {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 12px;
+}
+.lc-tool-state.bad {
+  color: var(--bad);
+}
+.lc-thought {
+  margin: 4px 0 6px;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.lc > .lc-thread .ac-row {
+  margin-left: 38px;
+}
+.lc-card {
+  margin-left: 38px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.lc-card-state {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lc-card-state.st-completed {
+  color: var(--st-green);
+}
+.lc-card-state.st-failed,
+.lc-card-state.st-canceled {
+  color: var(--bad);
+}
+.lc-card-state.st-input_required {
+  color: var(--st-pink);
+}
+.lc-notice {
+  margin-left: 38px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  border: 1px dashed var(--line-2);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+/* Caixa de escrever. */
+.lc-composer {
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  padding: 10px 28px 14px;
+}
+.lc-state {
+  max-width: 760px;
+  margin: 0 auto 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  animation: lc-blink 1.2s infinite;
+}
+@keyframes lc-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.lc-stop {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid rgb(248 113 113 / 40%);
+  color: var(--bad);
+}
+.lc-box {
+  position: relative;
+  max-width: 760px;
+  margin: 0 auto;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  padding: 10px 12px;
+}
+.lc-box textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  background: transparent;
+  border: 0;
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.5;
+  max-height: 200px;
+}
+.lc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.lc-hint {
+  color: var(--faint);
+  font-size: 12px;
+}
+.lc-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.lc-send {
+  margin-left: auto;
+  padding: 7px 14px;
+  border-radius: var(--r-md);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.lc-send:disabled {
+  opacity: 0.6;
+}
+.lc-composer > .lc-error {
+  max-width: 760px;
+  margin: 8px auto 0;
+}
+/* Menu de comandos ao digitar /. */
+.lc-cmds {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  background: var(--raised);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  padding: 6px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 45%);
+}
+.lc-cmd {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.lc-cmd b {
+  font-family: var(--f-mono, monospace);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.lc-cmd span {
+  color: var(--muted);
+}
+.lc-cmd[aria-selected='true'] {
+  background: var(--accent-soft);
+}
+@media (max-width: 720px) {
+  .lc-col {
+    padding: 0 12px;
+  }
+  .lc-lead {
+    grid-template-columns: 1fr;
+  }
+  .lc-av,
+  .lc-hint {
+    display: none;
+  }
+  .lc-tool,
+  .lc-card,
+  .lc-notice,
+  .lc > .lc-thread .ac-row {
+    margin-left: 0;
+  }
+  .lc-you {
+    max-width: 90%;
+  }
+  .lc-composer {
+    padding: 8px 10px 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-dot {
+    animation: none;
+  }
+}

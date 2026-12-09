@@ -11,6 +11,7 @@ import type {
   Project,
   Role,
   Session,
+  SessionKind,
   Subtask,
   Task,
   TaskStatusDefinition,
@@ -146,6 +147,8 @@ export interface FakeData {
   activity: ActivityEvent[]
   /** Atividade do Lider ACP, ordenada por id. Opcional: o padrao e vazia. */
   leaderActivity?: LeaderActivityEvent[]
+  /** Tipo da sessao que leader.ensure devolve. Opcional: o padrao e 'leader-pty'. */
+  leaderKind?: SessionKind
   questions: UserQuestion[]
   scrollback: Record<string, string>
 }
@@ -373,7 +376,7 @@ export class FakeApi implements EclipseApi {
           taskId: String(input.taskId),
           subtaskId: null,
           roleId: 'lead',
-          kind: 'leader-pty',
+          kind: d.leaderKind ?? 'leader-pty',
           provider: 'claude',
           model: 'opus',
           cwd: '/repo',

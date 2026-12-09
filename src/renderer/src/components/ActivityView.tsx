@@ -3,6 +3,7 @@ import {
   SUBTASK_STATE_LABELS,
   type ActivityDiff,
   type ActivityEvent,
+  type ActivityPayload,
   type JsonValue,
   type Role,
   type Subtask,
@@ -11,6 +12,15 @@ import { STATE_BADGE_CLASS } from '../store/format'
 import { diffText, type FileDiff } from './activityDiff'
 
 const EMPTY: ActivityEvent[] = []
+
+/** Evento de atividade de membro (seq) ou do Lider (id): so isto a linha do tempo usa. */
+export interface TimelineEvent {
+  sessionId: string
+  at: number
+  payload: ActivityPayload
+  seq?: number
+  id?: number
+}
 
 // Cada ActivityDiff e imutavel: o diff dele se calcula uma vez so, nao a cada render.
 const diffCache = new WeakMap<ActivityDiff, FileDiff>()
@@ -121,7 +131,7 @@ function splitPath(rel: string): { dir: string; name: string } {
   return i < 0 ? { dir: '', name: rel } : { dir: rel.slice(0, i + 1), name: rel.slice(i + 1) }
 }
 
-interface ToolBlock {
+export interface ToolBlock {
   type: 'tool'
   key: string
   at: number
@@ -137,18 +147,18 @@ interface ToolBlock {
   diffs: ActivityDiff[]
 }
 
-interface ReadGroup {
+export interface ReadGroup {
   type: 'reads'
   key: string
   at: number
   tools: ToolBlock[]
 }
 
-type Block = ToolBlock | { type: 'event'; key: string; at: number; ev: ActivityEvent }
-type Item = Block | ReadGroup
+export type Block = ToolBlock | { type: 'event'; key: string; at: number; ev: TimelineEvent }
+export type Item = Block | ReadGroup
 
 /** Junta as atualizacoes de cada ferramenta (titulo, estado, entrada, saida, diffs) num bloco so. */
-export function buildBlocks(events: readonly ActivityEvent[]): Block[] {
+export function buildBlocks(events: readonly TimelineEvent[]): Block[] {
   const blocks: Block[] = []
   const tools = new Map<string, ToolBlock>()
   for (const ev of events) {
@@ -172,7 +182,7 @@ export function buildBlocks(events: readonly ActivityEvent[]): Block[] {
       }
       const block: ToolBlock = {
         type: 'tool',
-        key: `${ev.sessionId}:${ev.seq}`,
+        key: `${ev.sessionId}:${ev.seq ?? ev.id}`,
         at: ev.at,
         title: p.title,
         kind: p.toolKind,
@@ -200,7 +210,7 @@ export function buildBlocks(events: readonly ActivityEvent[]): Block[] {
         continue
       }
     }
-    blocks.push({ type: 'event', key: `${ev.sessionId}:${ev.seq}`, at: ev.at, ev })
+    blocks.push({ type: 'event', key: `${ev.sessionId}:${ev.seq ?? ev.id}`, at: ev.at, ev })
   }
   return blocks
 }
@@ -210,7 +220,7 @@ const isRead = (b: ToolBlock): boolean =>
   b.diffs.length === 0 && (b.kind === 'read' || b.kind === 'search')
 
 /** Leituras e buscas seguidas viram um grupo so. */
-function groupItems(blocks: readonly Block[]): Item[] {
+export function groupItems(blocks: readonly Block[]): Item[] {
   const items: Item[] = []
   for (const b of blocks) {
     if (b.type === 'tool' && isRead(b)) {
@@ -352,7 +362,7 @@ function FileRow({
   )
 }
 
-function ToolRow({
+export function ToolRow({
   block,
   worktree,
   onSelect,
@@ -428,7 +438,7 @@ function ToolRow({
   )
 }
 
-function ReadsRow({ group }: { group: ReadGroup }) {
+export function ReadsRow({ group }: { group: ReadGroup }) {
   const [open, setOpen] = useState(false)
   const reads = group.tools.filter((t) => t.kind === 'read').length
   const searches = group.tools.length - reads
@@ -463,7 +473,7 @@ function ReadsRow({ group }: { group: ReadGroup }) {
   )
 }
 
-function EventRow({ ev }: { ev: ActivityEvent }) {
+export function EventRow({ ev }: { ev: TimelineEvent }) {
   const p = ev.payload
   switch (p.kind) {
     case 'prompt':
