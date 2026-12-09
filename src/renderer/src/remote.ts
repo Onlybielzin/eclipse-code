@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 
 /** Modo remoto: o main injeta window.eclipseRemote = true na página servida por HTTP. */
-export const isRemote = (): boolean => window.eclipseRemote === true
+export const isRemote = (): boolean =>
+  typeof window !== 'undefined' && window.eclipseRemote === true
 
 const PHONE_QUERY = '(max-width: 720px)'
 

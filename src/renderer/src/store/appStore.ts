@@ -45,7 +45,8 @@ import type {
   WhatsNew,
 } from '@shared/ipc'
 import { upsertById } from './format'
-import { fileToBase64, mergeLeaderEvents } from './leaderChat'
+import { mergeLeaderEvents, prepareLeaderAttachments, reduceImageWithCanvas } from './leaderChat'
+import { isRemote } from '../remote'
 import { DEFAULT_STATUS_DEFS } from './statusDefs'
 import { isMotion, isStyle, type Motion, type Style } from '../brain/looks'
 import { readPref, savePref } from '../brain/prefs'
@@ -631,13 +632,10 @@ export class AppStore {
   /** Manda a mensagem ao Lider; true se o main aceitou. */
   async sendToLeader(taskId: string, text: string, files: readonly File[] = []): Promise<boolean> {
     const ok = await this.guard(async () => {
-      const attachments = await Promise.all(
-        files.map(async (f) => ({
-          name: f.name,
-          mimeType: f.type || 'application/octet-stream',
-          dataBase64: await fileToBase64(f),
-        })),
-      )
+      const attachments = await prepareLeaderAttachments(text, files, {
+        remote: isRemote(),
+        reduce: reduceImageWithCanvas,
+      })
       await this.call('leader.send', { taskId, text, attachments })
       return true
     })
