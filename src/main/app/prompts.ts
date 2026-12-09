@@ -36,7 +36,7 @@ const LEADER_TOOLS_HINT = [
   '- avisar (texto): mostra um aviso rápido ao usuário, use quando terminar algo que ele precisa ver.',
   '- tarefa_renomear (nome): dê à tarefa um nome curto (até 80 letras) logo no começo; troque se o foco mudar.',
   '- tarefa_iniciar (projeto, pedido, worktree?, depois_de?): cria uma tarefa com Líder em outro projeto (id ou nome); o Líder dela começa sozinho. Com depois_de (id de outra tarefa), ela espera essa subir e só então começa.',
-  'O app avisa quando o turno de um membro acaba: linha [eclipse] no terminal ou contexto do gancho.',
+  'O app avisa quando o turno de um membro acaba: o aviso [eclipse] chega como mensagem do app.',
 ].join('\n')
 
 /**
@@ -68,7 +68,7 @@ export function leaderAppContext(withWorktree: boolean): string {
     'janela de agente, aba + nem as ferramentas pergunta_criar, perguntas_historico,',
     'agente_criar, agente_mensagem, agentes_esperar, agente_ler, agente_encerrar e',
     'feature_criar_space. Se o texto acima citar algo disso, use o equivalente:',
-    '- Perguntar ao usuário: pergunta_repassar. O cartão aparece em cima do seu terminal',
+    '- Perguntar ao usuário: pergunta_repassar. O cartão aparece na tela da tarefa',
     '  e no botão "precisa de você" do topo. Depois de repassar, termine o turno.',
     '- Abrir um membro do time: subtarefa_criar (papel, titulo, instrucoes).',
     '- Esperar membros e ler as entregas: subtarefas_esperar; ver a lista: subtarefas_ver.',
@@ -78,7 +78,7 @@ export function leaderAppContext(withWorktree: boolean): string {
       : `- ${LEADER_NO_WORKTREE_LINE}`,
     '- Subtarefa pronta, bloqueada ou cancelada é final. Não precisa cancelar nem esconder:',
     '  o app guarda as bloqueadas e canceladas num grupo recolhido. Para refazer, crie outra.',
-    '- Quando um membro termina o turno, o aviso [eclipse] chega como contexto do gancho (Claude) ou como linha no terminal (Codex).',
+    '- Quando um membro termina o turno, o aviso [eclipse] chega como mensagem do app.',
     '- Se o app reiniciar, subtarefas em andamento param e você recebe aviso: responda com',
     '  subtarefa_responder para retomar ou cancele com subtarefa_cancelar.',
     '- tarefa_renomear (nome): dê à tarefa um nome curto (até 80 letras) logo no começo; troque se o foco mudar.',

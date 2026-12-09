@@ -410,7 +410,14 @@ export interface TaskService {
 // tasks/: avisos ao Lider (fila duravel)
 // ---------------------------------------------------------------------------
 
-/** Linha [eclipse] que espera ser colada no terminal do Lider da tarefa. */
+/** Arquivo anexado a uma mensagem do usuario ao Lider; ja esta salvo em disco (pasta do app). */
+export interface LeaderNoticeAttachment {
+  path: string
+  name: string
+  mimeType: string
+}
+
+/** Aviso que espera entrega ao Lider da tarefa (linha [eclipse] ou mensagem do usuario). */
 export interface LeaderNotice {
   id: number
   taskId: TaskId
@@ -418,6 +425,8 @@ export interface LeaderNotice {
   createdAt: EpochMs
   /** Subtarefa a que o aviso se refere; null para aviso sem subtarefa (resposta do usuario). */
   subtaskId: SubtaskId | null
+  /** Anexos da mensagem do usuario; [] nos demais avisos. */
+  attachments: LeaderNoticeAttachment[]
 }
 
 /**
@@ -425,7 +434,12 @@ export interface LeaderNotice {
  * confirma a entrega; sobrevive a Lider ocupado, Lider morto e reinicio do app.
  */
 export interface LeaderNoticeStore {
-  enqueueLeaderNotice(taskId: TaskId, text: string, subtaskId?: SubtaskId): LeaderNotice
+  enqueueLeaderNotice(
+    taskId: TaskId,
+    text: string,
+    subtaskId?: SubtaskId,
+    attachments?: readonly LeaderNoticeAttachment[],
+  ): LeaderNotice
   /**
    * O Lider ja viu estas subtarefas (subtarefas_esperar / subtarefas_ver): descarta os avisos
    * pendentes delas. Marca delivered_at = -2 (-1 e o descarte pelo teto); nunca sao coladas.
@@ -638,6 +652,12 @@ export type MemberActivityDraft = Omit<ActivityEventDraft, 'subtaskId'> & {
   subtaskId: SubtaskId | null
 }
 
+/** Bloco de conteudo ACP de um prompt: texto, imagem (base64) ou arquivo por caminho. */
+export type PromptBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mimeType: string }
+  | { type: 'resource_link'; uri: string; name: string; mimeType?: string }
+
 export interface MemberSessionStart {
   sessionId: SessionId
   taskId: TaskId
@@ -682,7 +702,14 @@ export interface MemberTurnTimeouts {
  */
 export interface MemberRuntime {
   startSession(request: MemberSessionStart): Promise<MemberSessionHandle>
-  prompt(sessionId: SessionId, input: { turnId: TurnId; text: string }): Promise<TurnResult>
+  /**
+   * `text` e o que vira atividade 'prompt'. Sem `blocks`, o prompt e so esse texto; com `blocks`
+   * (Lider com anexos), eles vao ao agente no lugar dele.
+   */
+  prompt(
+    sessionId: SessionId,
+    input: { turnId: TurnId; text: string; blocks?: readonly PromptBlock[] },
+  ): Promise<TurnResult>
   /** session/cancel. O turno em curso resolve com stopReason 'cancelled'. */
   cancel(sessionId: SessionId): Promise<void>
   /** Fecha a sessao e mata o processo. Turno em curso resolve com erro 'session_closed'. */

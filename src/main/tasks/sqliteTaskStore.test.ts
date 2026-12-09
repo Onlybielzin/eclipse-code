@@ -104,6 +104,53 @@ describe('SqliteTaskStore', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM leader_activity').get()).toEqual({ n: 0 })
   })
 
+  it('migração 18: avisos do banco 17 seguem iguais e ganham attachments_json "[]"', () => {
+    const db = new Database(':memory:')
+    db.pragma('foreign_keys = ON')
+    for (const m of MIGRATIONS.filter((x) => x.version <= 17)) db.exec(m.sql)
+    db.pragma('user_version = 17')
+    db.exec(`INSERT INTO projects (id, name, root_path, created_at, updated_at, position)
+      VALUES ('p', 'p', '/p', 1, 1, 0);
+      INSERT INTO tasks (id, project_id, context_id, title, kind, status, created_at, updated_at)
+      VALUES ('t1', 'p', 'c1', 't1', 'team', 'open', 1, 1);
+      INSERT INTO leader_notices (task_id, text, created_at, subtask_id, delivered_at)
+      VALUES ('t1', 'um', 1, NULL, NULL), ('t1', 'dois', 2, 's1', 5);`)
+    const before = db
+      .prepare('SELECT id, task_id, text, created_at, subtask_id, delivered_at FROM leader_notices ORDER BY id')
+      .all()
+    expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION)
+    expect(
+      db
+        .prepare('SELECT id, task_id, text, created_at, subtask_id, delivered_at FROM leader_notices ORDER BY id')
+        .all(),
+    ).toEqual(before)
+    expect(db.prepare('SELECT DISTINCT attachments_json AS a FROM leader_notices').all()).toEqual([
+      { a: '[]' },
+    ])
+  })
+
+  it('aviso do usuário guarda os anexos e a leitura devolve a mesma lista', () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    const task = service.createTask({
+      projectId: fx.project.id,
+      title: 't',
+      kind: 'team',
+      worktreePath: null,
+      branch: null,
+      baseBranch: null,
+      leadRoleId: null,
+      soloProvider: null,
+    })
+    const attachments = [{ path: '/a/b.png', name: 'b.png', mimeType: 'image/png' }]
+    service.enqueueLeaderNotice(task.id, 'olhe', undefined, attachments)
+    service.enqueueLeaderNotice(task.id, 'sem anexo')
+    expect(service.listPendingLeaderNotices(task.id).map((n) => n.attachments)).toEqual([
+      attachments,
+      [],
+    ])
+  })
+
   it('segundo Líder vivo na mesma tarefa é recusado, misturando leader-pty e leader-acp', () => {
     const { service } = createHarness()
     const fx = seedTeam(service)

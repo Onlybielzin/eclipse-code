@@ -9,11 +9,13 @@
 //   calado         nunca responde ao session/prompt nem manda evento; ignora session/cancel
 //   gotejando      manda um pedaco a cada 30 ms ate receber session/cancel (responde cancelled)
 //   permissao      pede permissao para um arquivo dentro do cwd e outro fora; conta o resultado
+//   segura         responde ao prompt so quando o arquivo FAKE_ACP_RELEASE existir (ou ao cancelar)
 //   mcp            chama de verdade a ferramenta `entregar` no servidor MCP recebido em
 //                  session/new (mcpServers), como o claude-agent-acp faria, e termina com end_turn
 //
 // FAKE_ACP_TOOL=<ferramenta> (modo Lider): o turno chama essa ferramenta MCP com os argumentos
-// JSON de FAKE_ACP_TOOL_ARGS, em qualquer modo, e termina com end_turn.
+// JSON de FAKE_ACP_TOOL_ARGS, em qualquer modo, e termina com end_turn. Com FAKE_ACP_TOOL_ONCE=1
+// so o primeiro turno chama; os seguintes seguem o modo.
 //
 // Depois de session/new e session/load o agente anuncia available_commands_update (/compact, /review).
 //
@@ -22,10 +24,12 @@
 //
 // FAKE_ACP_NO_LOAD=1: anuncia loadSession false (agente que nao sabe retomar conversa).
 //
+// Todo session/prompt grava 'prompt-blocks' com a lista de blocos recebida (imagem sem o base64).
+//
 // FAKE_ACP_RECORD=<arquivo>: grava uma linha JSON por chamada de partida (initialize,
 // session/new, session/load) com cwd e algumas variaveis de ambiente.
 import { spawn } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { AgentSideConnection, PROTOCOL_VERSION, ndJsonStream } from '@agentclientprotocol/sdk'
@@ -146,8 +150,14 @@ class FakeAgent {
     const n = this.turn
     this.cancelled.delete(sessionId)
     const promptText = params.prompt.map((b) => (b.type === 'text' ? b.text : '')).join('')
+    record('prompt-blocks', {
+      sessionId,
+      blocks: params.prompt.map((b) =>
+        b.type === 'image' ? { type: b.type, mimeType: b.mimeType, bytes: b.data.length } : b,
+      ),
+    })
 
-    if (process.env.FAKE_ACP_TOOL) {
+    if (process.env.FAKE_ACP_TOOL && !(process.env.FAKE_ACP_TOOL_ONCE === '1' && n > 1)) {
       const args = JSON.parse(process.env.FAKE_ACP_TOOL_ARGS ?? '{}')
       const result = await this.callAppTool(sessionId, process.env.FAKE_ACP_TOOL, args)
       const text = (result.content ?? []).map((c) => c.text ?? '').join(' ')
@@ -210,6 +220,14 @@ class FakeAgent {
       }
       case 'calado':
         return new Promise(() => {})
+      case 'segura': {
+        while (!existsSync(process.env.FAKE_ACP_RELEASE ?? '')) {
+          if (this.cancelled.has(sessionId)) return { stopReason: 'cancelled' }
+          await sleep(20)
+        }
+        await this.say(sessionId, 'liberado')
+        return { stopReason: 'end_turn' }
+      }
       case 'gotejando': {
         for (let i = 0; ; i++) {
           if (this.cancelled.has(sessionId)) return { stopReason: 'cancelled' }

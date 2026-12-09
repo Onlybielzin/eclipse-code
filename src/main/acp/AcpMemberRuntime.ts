@@ -54,6 +54,7 @@ import type {
   MemberRuntimeDeps,
   MemberSessionHandle,
   MemberSessionStart,
+  PromptBlock,
   PtyExit,
   Unsubscribe,
 } from '@shared/ports'
@@ -417,7 +418,10 @@ export class AcpMemberRuntime implements MemberRuntime {
   // Turno
   // -------------------------------------------------------------------------
 
-  async prompt(sessionId: SessionId, input: { turnId: TurnId; text: string }): Promise<TurnResult> {
+  async prompt(
+    sessionId: SessionId,
+    input: { turnId: TurnId; text: string; blocks?: readonly PromptBlock[] },
+  ): Promise<TurnResult> {
     const current = this.sessions.get(sessionId)
     if (!current) throw new DomainError('not_found', `Sessão ${sessionId} não existe.`)
     if (current.active || this.rotating.has(sessionId)) {
@@ -483,11 +487,15 @@ export class AcpMemberRuntime implements MemberRuntime {
       }
       session.active = turn
       activity.record({ kind: 'prompt', text: input.text })
-      void this.runTurn(session, turn, input.text)
+      void this.runTurn(session, turn, input.blocks ?? [{ type: 'text', text: input.text }])
     })
   }
 
-  private async runTurn(session: MemberSession, turn: ActiveTurn, text: string): Promise<void> {
+  private async runTurn(
+    session: MemberSession,
+    turn: ActiveTurn,
+    blocks: readonly PromptBlock[],
+  ): Promise<void> {
     // Turno anterior cancelado pelo vigia ainda sem resposta: espera ele terminar
     // (ou o processo ser morto pela carencia do cancelamento).
     if (session.inflight) {
@@ -505,7 +513,7 @@ export class AcpMemberRuntime implements MemberRuntime {
 
     const request = session.connection.prompt({
       sessionId: session.providerSessionId,
-      prompt: [{ type: 'text', text }],
+      prompt: [...blocks],
     })
     session.inflight = request
     const clearInflight = (): void => {

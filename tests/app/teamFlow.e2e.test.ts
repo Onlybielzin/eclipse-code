@@ -100,6 +100,8 @@ describe('time de ponta a ponta (Lider falso + membros ACP falsos)', () => {
       // Leader + 2 membros. Se sessoes encerradas contassem, o reinicio estouraria o limite.
       limits: { maxLiveAgents: 3, maxLiveMembersPerTask: 2 },
       memberTimeouts: { turnTimeoutMs: 30_000, silenceTimeoutMs: 20_000 },
+      // Este teste cobre o Lider no pty (fake claude); o Lider ACP tem tests/app/leaderAcp.test.ts.
+      acpLeaders: false,
       acp: {
         resolveCommand: () => ({
           command: process.execPath,

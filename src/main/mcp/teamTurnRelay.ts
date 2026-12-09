@@ -1,4 +1,5 @@
 import {
+  isLeaderKind,
   SUBTASK_STATE_LABELS,
   type Artifact,
   type Session,
@@ -12,6 +13,7 @@ import {
 import { fitInbox } from '../leader/inbox'
 import type {
   LeaderNotice,
+  LeaderNoticeAttachment,
   LeaderNoticeStore,
   LeaderRelay,
   TaskService,
@@ -104,7 +106,12 @@ export interface TeamTurnRelay {
    * Aviso fora de fim de turno (resposta do usuario, membro que nao abriu ou parou).
    * Grava na fila duravel e tenta entregar; nunca descarta.
    */
-  notify(taskId: TaskId, text: string, subtaskId?: SubtaskId): void
+  notify(
+    taskId: TaskId,
+    text: string,
+    subtaskId?: SubtaskId,
+    attachments?: readonly LeaderNoticeAttachment[],
+  ): void
   /**
    * O Lider acabou de ver estas subtarefas (subtarefas_esperar / subtarefas_ver): descarta os
    * avisos pendentes delas e nao enfileira o de um turno que terminou antes desta hora.
@@ -119,13 +126,14 @@ export function createMemoryLeaderNoticeStore(): LeaderNoticeStore {
   let nextId = 1
   const pending: LeaderNotice[] = []
   return {
-    enqueueLeaderNotice(taskId, text, subtaskId) {
+    enqueueLeaderNotice(taskId, text, subtaskId, attachments) {
       const notice = {
         id: nextId++,
         taskId,
         text,
         createdAt: Date.now(),
         subtaskId: subtaskId ?? null,
+        attachments: [...(attachments ?? [])],
       }
       pending.push(notice)
       return notice
@@ -277,8 +285,13 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
     restartWaking.set(sessionId, job)
   }
 
-  const enqueue = (taskId: TaskId, text: string, subtaskId?: SubtaskId): void => {
-    notices.enqueueLeaderNotice(taskId, text, subtaskId)
+  const enqueue = (
+    taskId: TaskId,
+    text: string,
+    subtaskId?: SubtaskId,
+    attachments?: readonly LeaderNoticeAttachment[],
+  ): void => {
+    notices.enqueueLeaderNotice(taskId, text, subtaskId, attachments)
     void drain(taskId)
   }
 
@@ -335,7 +348,7 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
     }
     if (
       event.type === 'session.upserted' &&
-      event.session.kind === 'leader-pty' &&
+      isLeaderKind(event.session.kind) &&
       event.session.status === 'running'
     ) {
       void drain(event.session.taskId)
@@ -387,7 +400,7 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
     pending(taskId) {
       return notices.listPendingLeaderNotices(taskId).map((n) => n.text)
     },
-    notify(taskId, text, subtaskId) {
+    notify(taskId, text, subtaskId, attachments) {
       if (stopped) return
       // O Lider ja viu a subtarefa depois da ultima transicao: o aviso chegaria velho.
       if (subtaskId !== undefined) {
@@ -398,7 +411,7 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
           // subtarefa desconhecida: avisa mesmo assim
         }
       }
-      enqueue(taskId, text, subtaskId)
+      enqueue(taskId, text, subtaskId, attachments)
     },
     markSubtasksSeen(taskId, subtaskIds) {
       if (stopped || subtaskIds.length === 0) return

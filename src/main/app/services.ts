@@ -14,10 +14,17 @@
 import { mkdirSync } from 'node:fs'
 import type { AppPaths } from '@shared/app'
 import type { IpcEventMessage } from '@shared/ipc'
-import type { AgentLimits, Clock, MemberTurnTimeouts, Unsubscribe } from '@shared/ports'
+import type {
+  AgentLimits,
+  Clock,
+  LeaderRelay,
+  MemberTurnTimeouts,
+  Unsubscribe,
+} from '@shared/ports'
 import {
   AcpMemberRuntime,
   DEFAULT_MEMBER_TURN_TIMEOUTS,
+  LEADER_ACP_TURN_TIMEOUTS,
   type AcpMemberRuntimeOptions,
 } from '../acp'
 import { createBrainService, type BrainCipher, type BrainService } from '../brain'
@@ -54,6 +61,10 @@ export interface AppServicesOptions {
   nodeCommand?: string
   limits?: AgentLimits
   memberTimeouts?: MemberTurnTimeouts
+  /** Vigias do Lider ACP (padrao LEADER_ACP_TURN_TIMEOUTS). */
+  leaderTimeouts?: MemberTurnTimeouts
+  /** false = todo Lider abre no pty (testes do caminho pty). Padrao true. */
+  acpLeaders?: boolean
   acp?: AcpMemberRuntimeOptions
   leader?: Omit<LeaderModuleOptions, 'ptyHost' | 'hooksRoot'> & { hooksRoot?: string | null }
   ptyHost?: PtyHostOptions
@@ -82,6 +93,8 @@ export interface AppServices {
   worktrees: WorktreeService
   leader: LeaderModule
   members: AcpMemberRuntime
+  /** Runtime ACP do Lider Claude de tarefa com time. */
+  leaderAgents: AcpMemberRuntime
   turnRelay: TeamTurnRelay
   /** Ponte MCP: o modo --smoke emite um token de teste para provar o servidor empacotado. */
   bridge: McpBridgeServer
@@ -146,6 +159,54 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
       ...options.acp,
     },
   )
+  // Segunda instancia, so para Lideres: turno longo (subtarefas_esperar segura ate 30 min).
+  // coordinator nasce depois; os ouvintes abaixo so rodam depois da partida.
+  let coordinatorRef: AppTeamCoordinator | null = null
+  const acpLeaderListeners = new Set<(event: { type: string; sessionId: string; activity?: string }) => void>()
+  const leaderAgents = new AcpMemberRuntime(
+    {
+      clock,
+      timeouts: options.leaderTimeouts ?? LEADER_ACP_TURN_TIMEOUTS,
+      // Lider nao entrega com `entregar`: nao ha entrega por turno.
+      deliveries: { forTurn: () => [] },
+    },
+    {
+      logger: { info: log.info.bind(log), warn: log.warn.bind(log) },
+      ...options.acp,
+      onCommands: (sessionId, commands) => coordinatorRef?.recordLeaderCommands(sessionId, commands),
+    },
+  )
+  const isAcpLeader = (sessionId: string): boolean => {
+    try {
+      return tasks.getSession(sessionId).kind === 'leader-acp'
+    } catch {
+      return false
+    }
+  }
+  // Avisos e eventos vao para o Lider pty ou para o ACP conforme o tipo da sessao.
+  const leaderRelay: LeaderRelay = {
+    deliver: (sessionId, text) =>
+      isAcpLeader(sessionId)
+        ? Promise.resolve({ delivered: false, attempts: 0 })
+        : leader.relay.deliver(sessionId, text),
+    offer: (sessionId, notices) =>
+      isAcpLeader(sessionId)
+        ? (coordinatorRef?.offerLeaderNotices(sessionId, notices) ?? Promise.resolve([]))
+        : (leader.relay.offer?.(sessionId, notices) ?? Promise.resolve([...notices])),
+    // Lider ACP nao tem terminal para acordar: a fila abre o turno sozinha. true = nada a fazer.
+    wake: (sessionId) =>
+      isAcpLeader(sessionId) ? Promise.resolve(true) : (leader.relay.wake?.(sessionId) ?? Promise.resolve(false)),
+  }
+  const leaderEvents = {
+    onEvent(listener: (event: { type: string; sessionId: string; activity?: string; ids?: number[] }) => void): Unsubscribe {
+      const offPty = leader.sessions.onEvent(listener)
+      acpLeaderListeners.add(listener)
+      return () => {
+        offPty()
+        acpLeaderListeners.delete(listener)
+      }
+    },
+  }
   const bridge = createMcpBridgeServer({
     runtimeDir: options.paths.runtime,
     serverScriptPath: options.mcpServerScript,
@@ -155,10 +216,10 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
   // parou. Lider ocioso e a tentativa periodica destravam aviso que esgotou o relay.
   const turnRelay = startTeamTurnRelay({
     tasks,
-    relay: leader.relay,
+    relay: leaderRelay,
     notices: tasks,
     now: () => clock.now(),
-    leaderEvents: leader.sessions,
+    leaderEvents,
     ...(options.noticeRetryIntervalMs !== undefined
       ? { retryIntervalMs: options.noticeRetryIntervalMs }
       : {}),
@@ -194,6 +255,10 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     taskProcesses,
     leader,
     members,
+    ...(options.acpLeaders === false ? {} : { leaderAgents }),
+    emitLeaderEvent: (event) => {
+      for (const listener of acpLeaderListeners) listener(event)
+    },
     worktrees,
     bridge,
     worktreesRoot: options.paths.worktrees,
@@ -206,6 +271,8 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     ...(options.memberEnv ? { memberEnv: options.memberEnv } : {}),
     log,
   })
+
+  coordinatorRef = coordinator
 
   let socketPath: string
   try {
@@ -294,6 +361,7 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     worktrees,
     leader,
     members,
+    leaderAgents,
     turnRelay,
     bridge,
     recovery,
@@ -321,6 +389,7 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
         await leader.dispose()
         await ptyHost.dispose()
         await members.dispose()
+        await leaderAgents.dispose()
         store.close()
       })()
       return disposed

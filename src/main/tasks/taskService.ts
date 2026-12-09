@@ -85,6 +85,7 @@ import type {
   FinishTurnOutcome,
   IdFactory,
   LeaderNotice,
+  LeaderNoticeAttachment,
   LeaderNoticeStore,
   OpenSessionRecord,
   SaveRoleInput,
@@ -1642,8 +1643,13 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
   // Avisos ao Lider (fila duravel; sem evento de dominio: a tela nao mostra)
   // -------------------------------------------------------------------------
 
-  enqueueLeaderNotice(taskId: TaskId, text: string, subtaskId?: SubtaskId): LeaderNotice {
-    return this.write(() => this.insertLeaderNotice(taskId, text, subtaskId))
+  enqueueLeaderNotice(
+    taskId: TaskId,
+    text: string,
+    subtaskId?: SubtaskId,
+    attachments?: readonly LeaderNoticeAttachment[],
+  ): LeaderNotice {
+    return this.write(() => this.insertLeaderNotice(taskId, text, subtaskId, attachments))
   }
 
   discardPendingLeaderNoticesForSubtasks(taskId: TaskId, subtaskIds: readonly SubtaskId[]): void {
@@ -1651,9 +1657,20 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     this.write(() => this.store.discardPendingLeaderNoticesForSubtasks(taskId, subtaskIds, -2))
   }
 
-  private insertLeaderNotice(taskId: TaskId, text: string, subtaskId?: SubtaskId): LeaderNotice {
+  private insertLeaderNotice(
+    taskId: TaskId,
+    text: string,
+    subtaskId?: SubtaskId,
+    attachments?: readonly LeaderNoticeAttachment[],
+  ): LeaderNotice {
     if (!this.store.getTask(taskId)) throw notFound('tarefa', taskId)
-    const notice = this.store.insertLeaderNotice(taskId, text, this.clock.now(), subtaskId ?? null)
+    const notice = this.store.insertLeaderNotice(
+      taskId,
+      text,
+      this.clock.now(),
+      subtaskId ?? null,
+      attachments,
+    )
     const excess = this.store.countPendingLeaderNotices(taskId) - MAX_PENDING_LEADER_NOTICES
     if (excess > 0) {
       // delivered_at = -1: descartado pelo teto, nunca colado no terminal.

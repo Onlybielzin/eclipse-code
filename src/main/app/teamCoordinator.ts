@@ -28,10 +28,14 @@
  *   C7. Lancar ou cancelar pela tela usa o mesmo fluxo do arquivar (fecha agentes, nao remove
  *       worktree). Tirar de lancado/cancelado so reabre se a worktree da tarefa ainda existe.
  */
-import { existsSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import type { AvailableCommand } from '@agentclientprotocol/sdk'
 import {
   DomainError,
+  isLeaderKind,
   isArchivedWorkflowStatus,
   taskStatusName,
   isFinalSubtaskState,
@@ -56,8 +60,11 @@ import type { TaskWaitInfo, TerminalAttachResult } from '@shared/ipc'
 import type { McpCaller, McpCliTaskInput, McpToolName, McpToolResult } from '@shared/mcp'
 import type {
   AgentLimits,
+  LeaderNotice,
+  LeaderNoticeAttachment,
   McpBridgeServer,
   MemberRuntime,
+  PromptBlock,
   PtyHost,
   TeamCoordinator,
   Unsubscribe,
@@ -65,6 +72,8 @@ import type {
 } from '@shared/ports'
 import { describeTaskWait, releasesWaitingTasks } from '@shared/taskWorkflow'
 import { claudeSessionIdFor, type LeaderModule } from '../leader'
+import { LEADER_CLAUDE_ENV, MCP_TOOL_TIMEOUT_SECONDS } from '../leader/commands'
+import { fitInbox } from '../leader/inbox'
 import { createMcpToolHandler, type DisposableMcpToolHandler, type McpTeamActions } from '../mcp'
 import {
   resolveAgentLimits,
@@ -102,6 +111,13 @@ export interface TeamCoordinatorDeps {
   taskProcesses?: { stopTask(taskId: TaskId): void }
   leader: LeaderModule
   members: MemberRuntime
+  /**
+   * Runtime ACP dos Lideres (segunda instancia, vigias longos). Sem ele todo Lider abre no pty.
+   * So Lider Claude de tarefa 'team' vai para ele (openLeader).
+   */
+  leaderAgents?: MemberRuntime
+  /** Fim de turno do Lider ACP: o relay de avisos escuta como o 'idle' do Lider pty. */
+  emitLeaderEvent?: (event: { type: 'activity'; sessionId: SessionId; activity: 'idle' }) => void
   worktrees: WorktreeService
   bridge: McpBridgeServer
   /** AppPaths.worktrees: as worktrees de cada projeto ficam em <raiz>/<projectId>. */
@@ -118,7 +134,12 @@ export interface TeamCoordinatorDeps {
    * nao abriu ou que parou: tudo entra aqui e sai so com entrega confirmada.
    */
   leaderNotices: {
-    notify(taskId: TaskId, text: string, subtaskId?: SubtaskId): void
+    notify(
+      taskId: TaskId,
+      text: string,
+      subtaskId?: SubtaskId,
+      attachments?: readonly LeaderNoticeAttachment[],
+    ): void
     markSubtasksSeen(taskId: TaskId, subtaskIds: readonly SubtaskId[]): void
   }
   /** Aviso rapido ao usuario (ferramenta avisar e tarefa_concluir). */
@@ -133,6 +154,14 @@ export interface TeamCoordinatorDeps {
 }
 
 const DEFAULT_RESUME_FAILURE_WINDOW_MS = 60_000
+
+/** Tipos que o Claude le como imagem; o resto vai como arquivo por caminho. */
+const IMAGE_MIME_TYPES: ReadonlySet<string> = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+])
 
 export interface CreateTaskInput {
   projectId: string
@@ -183,6 +212,12 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     (event: { sessionId: SessionId; exitCode: number | null; signal: string | null }) => void
   >()
   private readonly releasing = new Set<TaskId>()
+  /** Lideres ACP com turno em curso (marcado de forma sincrona: a fila nao abre dois turnos). */
+  private readonly leaderBusy = new Set<SessionId>()
+  /** Lideres ACP abrindo: a saida do processo da tentativa de retomada nao encerra a sessao. */
+  private readonly openingLeaders = new Set<SessionId>()
+  /** Comandos (/compact...) anunciados pelo Lider ACP, por tarefa (a tela le na etapa 4). */
+  private readonly leaderCommands = new Map<TaskId, readonly AvailableCommand[]>()
   private shuttingDown = false
 
   constructor(private readonly deps: TeamCoordinatorDeps) {
@@ -245,6 +280,28 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       }),
       this.members.onSessionExit((sessionId, exit) => this.onMemberExit(sessionId, exit.exitCode)),
     )
+    const leaderAgents = deps.leaderAgents
+    if (leaderAgents) {
+      this.unsubscribers.push(
+        leaderAgents.onActivity((draft) => {
+          if (this.shuttingDown || draft.subtaskId !== null) return
+          this.safely('gravar atividade do Líder', () =>
+            this.tasks.appendLeaderActivity([
+              {
+                taskId: this.tasks.getSession(draft.sessionId).taskId,
+                sessionId: draft.sessionId,
+                turnId: draft.turnId,
+                at: draft.at,
+                payload: draft.payload,
+              },
+            ]),
+          )
+        }),
+        leaderAgents.onSessionExit((sessionId, exit) =>
+          this.onAcpLeaderExit(sessionId, exit.exitCode),
+        ),
+      )
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -535,7 +592,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         } else if (
           task.workflowStatus === 'a_fazer' &&
           !isTerminalTask(task) &&
-          this.tasks.listSessions(task.id).every((session) => session.kind !== 'leader-pty')
+          this.tasks.listSessions(task.id).every((session) => !isLeaderKind(session.kind))
         ) {
           // Liberada, mas o app fechou antes de abrir o Lider: abre agora.
           this.track(this.openLeaderAfterRelease(task.id))
@@ -661,8 +718,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const epoch = this.closeEpoch.get(taskId) ?? 0
     const live = this.tasks.getLiveLeaderSession(taskId)
     if (live) {
-      const ptyId = this.leaderPtys.get(live.id)
-      if (ptyId && this.ptyHost.isAlive(ptyId)) return live
+      if (this.isSessionAlive(live)) return live
       // Aberta no banco mas sem processo: nao ocupa vaga nem trava a tarefa.
       this.bridge.revokeSession(live.id)
       this.tasks.endSession(live.id, { reason: 'process_died', exitCode: null })
@@ -682,8 +738,15 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const provider: Provider = role?.provider ?? task.soloProvider ?? 'claude'
     const latest = this.tasks.getLatestLeaderSession(taskId)
     let resumeId = latest?.provider === provider ? latest.providerSessionId : null
+    // So Lider Claude de tarefa com time vai para o ACP; sessao pty antiga segue no pty.
+    const useAcp =
+      !!this.deps.leaderAgents &&
+      task.kind === 'team' &&
+      provider === 'claude' &&
+      (latest === null || latest.kind === 'leader-acp')
     if (
       resumeId &&
+      !useAcp &&
       !(await this.leader.canResume({ provider, providerSessionId: resumeId, cwd }))
     ) {
       // Conversa sumiu (nunca gravada ou limpa pelo provedor): --resume so falharia.
@@ -701,6 +764,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         'invalid_input',
         'a tarefa foi fechada ou posta em espera durante a abertura',
       )
+
+    if (useAcp) return this.openAcpLeader({ task, role, cwd, resumeId })
 
     const session = this.tasks.openSession({
       taskId,
@@ -786,9 +851,217 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   private stopLeader(sessionId: SessionId): void {
     this.closingLeaders.add(sessionId)
     this.bridge.revokeSession(sessionId)
-    const ptyId = this.leaderPtys.get(sessionId)
-    if (ptyId && this.ptyHost.isAlive(ptyId)) this.ptyHost.kill(ptyId, 'SIGTERM')
+    if (this.tasks.getSession(sessionId).kind === 'leader-acp') {
+      const agents = this.deps.leaderAgents
+      if (agents) this.track(agents.close(sessionId))
+    } else {
+      const ptyId = this.leaderPtys.get(sessionId)
+      if (ptyId && this.ptyHost.isAlive(ptyId)) this.ptyHost.kill(ptyId, 'SIGTERM')
+    }
     this.tasks.endSession(sessionId, { reason: 'closed', exitCode: null })
+  }
+
+  /** Lider pelo ACP: sessao, MCP, retomada (session/load) e primeiro turno de uma conversa nova. */
+  private async openAcpLeader(input: {
+    task: Task
+    role: Role | null
+    cwd: string
+    resumeId: string | null
+  }): Promise<Session> {
+    const { task, role, cwd, resumeId } = input
+    const agents = this.deps.leaderAgents!
+    const session = this.tasks.openSession({
+      taskId: task.id,
+      subtaskId: null,
+      roleId: role?.id ?? null,
+      kind: 'leader-acp',
+      provider: 'claude',
+      model: role?.model ?? null,
+      cwd,
+      providerSessionId: resumeId,
+    })
+    // Abrindo: a fila nao pode abrir turno antes da sessao do provedor existir.
+    this.leaderBusy.add(session.id)
+    this.openingLeaders.add(session.id)
+    const token = this.bridge.issueToken({
+      role: 'leader',
+      sessionId: session.id,
+      taskId: task.id,
+      subtaskId: null,
+    })
+    const request = {
+      sessionId: session.id,
+      taskId: task.id,
+      subtaskId: null,
+      provider: 'claude' as const,
+      model: role?.model ?? null,
+      cwd,
+      access: role?.access ?? 'full',
+      systemPrompt: composeLeaderPrompt({ task, cwd, template: role?.promptTemplate ?? null }),
+      mcpServer: this.bridge.launchSpec(token),
+      // Mesmo ambiente do Lider no pty (leader/commands.ts): lista de tarefas e prazo do MCP.
+      env: {
+        ...LEADER_CLAUDE_ENV,
+        MCP_TOOL_TIMEOUT: String(MCP_TOOL_TIMEOUT_SECONDS * 1000),
+        ...this.deps.leaderEnv,
+      },
+    }
+    let handle: Awaited<ReturnType<MemberRuntime['startSession']>> | null = null
+    try {
+      if (resumeId) {
+        try {
+          handle = await agents.startSession({ ...request, resumeProviderSessionId: resumeId })
+        } catch (error) {
+          if (this.shuttingDown) throw error
+          this.log.warn('Líder não retomou a conversa; abrindo conversa nova', {
+            taskId: task.id,
+            providerSessionId: resumeId,
+            error: errorMessage(error),
+          })
+        }
+      }
+      const resumed = handle !== null
+      handle ??= await agents.startSession({ ...request, resumeProviderSessionId: null })
+      this.openingLeaders.delete(session.id)
+      const current = this.tasks.getSession(session.id)
+      if (current.status === 'exited' || this.shuttingDown) {
+        // Encerrada durante a abertura (C4): o processo novo nao tem dono e fecha aqui.
+        this.closingLeaders.add(session.id)
+        this.bridge.revokeSession(session.id)
+        if (!this.shuttingDown) await agents.close(session.id)
+        return this.tasks.getSession(session.id)
+      }
+      // Conversa nova: o turno de abertura mantem o Lider ocupado; retomado fica livre.
+      if (resumed) this.leaderBusy.delete(session.id)
+      const updated = this.tasks.updateSession(session.id, {
+        pid: handle.pid,
+        status: 'running',
+        providerSessionId: handle.providerSessionId,
+      })
+      this.log.info('Líder aberto', { taskId: task.id, sessionId: session.id, resumed, acp: true })
+      if (!resumed) this.track(this.runLeaderTurn(session.id, composeLeaderKickoff(task), []))
+      return updated
+    } catch (error) {
+      this.openingLeaders.delete(session.id)
+      this.leaderBusy.delete(session.id)
+      this.bridge.revokeSession(session.id)
+      this.safely('encerrar Líder que não abriu', () =>
+        this.tasks.endSession(session.id, { reason: 'spawn_failed', exitCode: null }),
+      )
+      throw error
+    }
+  }
+
+  /**
+   * Um turno do Lider ACP: prompt, "Em andamento" ao comecar, idle ao fechar. `afterTurn` roda
+   * antes do idle (o idle faz a fila andar; o aviso entregue ja precisa ter saido dela).
+   */
+  private async runLeaderTurn(
+    sessionId: SessionId,
+    text: string,
+    attachments: readonly PromptBlock[],
+    afterTurn?: (result: TurnResult) => void,
+  ): Promise<void> {
+    this.leaderBusy.add(sessionId)
+    const agents = this.deps.leaderAgents!
+    const taskId = this.tasks.getSession(sessionId).taskId
+    this.lastActivity.set(sessionId, 'working')
+    this.safely('marcar tarefa em andamento', () => this.tasks.markTaskWorkStarted(taskId))
+    try {
+      const result = await agents.prompt(sessionId, {
+        turnId: randomUUID(),
+        text,
+        blocks: [{ type: 'text', text }, ...attachments],
+      })
+      if (!this.shuttingDown && afterTurn) this.safely('fechar turno do Líder', () => afterTurn(result))
+    } catch (error) {
+      this.log.warn('turno do Líder não rodou', { sessionId, error: errorMessage(error) })
+    } finally {
+      this.leaderBusy.delete(sessionId)
+      if (!this.shuttingDown) {
+        this.lastActivity.set(sessionId, 'idle')
+        this.safely('marcar atividade da tarefa', () => this.tasks.touchTask(taskId))
+        this.deps.emitLeaderEvent?.({ type: 'activity', sessionId, activity: 'idle' })
+      }
+    }
+  }
+
+  /**
+   * Fila de avisos do Lider ACP (relay.offer). Ocupado ou morto: devolve [] e o aviso fica
+   * pendente. Ocioso: junta o que cabe num prompt so e abre o turno em segundo plano; os avisos
+   * saem da fila quando o turno fecha sem a sessao cair (repetir e melhor que perder).
+   */
+  async offerLeaderNotices(
+    sessionId: SessionId,
+    offered: readonly { id: number; text: string }[],
+  ): Promise<{ id: number; text: string }[]> {
+    const agents = this.deps.leaderAgents
+    if (!agents || this.shuttingDown || this.leaderBusy.has(sessionId) || !agents.isAlive(sessionId))
+      return []
+    const taskId = this.tasks.getSession(sessionId).taskId
+    const ids = new Set(offered.map((n) => n.id))
+    const pending = this.tasks.listPendingLeaderNotices(taskId).filter((n) => ids.has(n.id))
+    const fits = new Set(fitInbox(pending).map((n) => n.id))
+    const batch = pending.filter((n) => fits.has(n.id))
+    if (batch.length === 0) return []
+    this.leaderBusy.add(sessionId)
+    const { text, blocks } = composeLeaderPromptBlocks(batch)
+    this.track(
+      this.runLeaderTurn(sessionId, text, blocks, (result) => {
+        const code = result.outcome.kind === 'error' ? result.outcome.error.code : null
+        if (code === 'process_exited' || code === 'session_closed') return
+        for (const notice of batch) this.tasks.markLeaderNoticeDelivered(notice.id)
+      }),
+    )
+    return []
+  }
+
+  /** Mensagem do usuario ao Lider (chat): entra na fila como aviso, sem prefixo [eclipse]. */
+  sendToLeader(
+    taskId: TaskId,
+    text: string,
+    attachments: readonly LeaderNoticeAttachment[] = [],
+  ): void {
+    this.assertRunning()
+    const body = text.trim()
+    if (!body && attachments.length === 0) {
+      throw new DomainError('invalid_input', 'a mensagem está vazia')
+    }
+    this.tasks.getTask(taskId)
+    this.deps.leaderNotices.notify(taskId, body, undefined, attachments)
+    // Responder ao Lider conversando fecha as perguntas abertas, como o Enter no terminal.
+    this.safely('fechar as perguntas respondidas no chat', () =>
+      this.tasks.closeQuestionsAnsweredInTerminal(taskId),
+    )
+  }
+
+  /** Para o turno em curso do Lider ACP (session/cancel); solta subtarefas_esperar. */
+  async cancelLeader(taskId: TaskId): Promise<void> {
+    const live = this.tasks.getLiveLeaderSession(taskId)
+    if (live?.kind === 'leader-acp') await this.deps.leaderAgents?.cancel(live.id)
+  }
+
+  recordLeaderCommands(sessionId: SessionId, commands: readonly AvailableCommand[]): void {
+    this.safely('guardar comandos do Líder', () =>
+      this.leaderCommands.set(this.tasks.getSession(sessionId).taskId, commands),
+    )
+  }
+
+  getLeaderCommands(taskId: TaskId): readonly AvailableCommand[] {
+    return this.leaderCommands.get(taskId) ?? []
+  }
+
+  private onAcpLeaderExit(sessionId: SessionId, exitCode: number | null): void {
+    if (this.openingLeaders.has(sessionId)) return
+    this.leaderBusy.delete(sessionId)
+    this.lastActivity.delete(sessionId)
+    if (this.shuttingDown) return
+    this.bridge.revokeSession(sessionId)
+    const closing = this.closingLeaders.delete(sessionId)
+    const reason = closing ? 'closed' : exitCode === 0 ? 'exited' : 'process_died'
+    this.safely('encerrar sessão do Líder', () =>
+      this.tasks.endSession(sessionId, { reason, exitCode }),
+    )
   }
 
   private onLeaderExit(sessionId: SessionId, exitCode: number | null, signal: string | null) {
@@ -1345,7 +1618,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const pausedTaskIds = new Set(report.pausedSubtasks.map((s) => s.taskId))
     for (const leader of report.leadersToResume) {
       // Tarefa com subtarefa parada ja tem um aviso por subtarefa; as demais ganham o de reinicio.
-      if (!pausedTaskIds.has(leader.taskId)) {
+      // Líder ACP volta com session/load sem turno: o aviso de reinício seria um turno pago por tarefa.
+      if (!pausedTaskIds.has(leader.taskId) && leader.kind !== 'leader-acp') {
         this.notifyLeader(leader.taskId, composeLeaderResumedNotice())
       }
       this.track(
@@ -1371,7 +1645,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     for (const ptyId of this.leaderPtys.values()) {
       if (this.ptyHost.isAlive(ptyId)) this.ptyHost.kill(ptyId, 'SIGTERM')
     }
-    await this.members.dispose()
+    // Sem encerrar a sessao no banco: a recuperacao retoma o Lider ACP com session/load.
+    await Promise.all([this.members.dispose(), this.deps.leaderAgents?.dispose()])
     await this.idle()
     for (const off of this.unsubscribers.splice(0)) off()
   }
@@ -1388,6 +1663,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   // -------------------------------------------------------------------------
 
   private isSessionAlive(session: Session): boolean {
+    if (session.kind === 'leader-acp') return !!this.deps.leaderAgents?.isAlive(session.id)
     if (session.kind === 'leader-pty') {
       const ptyId = this.leaderPtys.get(session.id)
       return !!ptyId && this.ptyHost.isAlive(ptyId)
@@ -1424,4 +1700,41 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       return null
     }
   }
+}
+
+/**
+ * Texto e blocos do prompt de um lote de avisos. O texto tambem vira a atividade 'prompt' do chat
+ * (com os nomes dos anexos). Anexo que sumiu vira uma linha de texto e nao trava a fila.
+ */
+function composeLeaderPromptBlocks(notices: readonly LeaderNotice[]): {
+  text: string
+  blocks: PromptBlock[]
+} {
+  const lines = notices.map((n) => n.text).filter((t) => t.length > 0)
+  const names: string[] = []
+  const blocks: PromptBlock[] = []
+  for (const attachment of notices.flatMap((n) => n.attachments)) {
+    names.push(attachment.name)
+    try {
+      if (!existsSync(attachment.path)) throw new Error('sumiu')
+      blocks.push(
+        IMAGE_MIME_TYPES.has(attachment.mimeType)
+          ? {
+              type: 'image',
+              data: readFileSync(attachment.path).toString('base64'),
+              mimeType: attachment.mimeType,
+            }
+          : {
+              type: 'resource_link',
+              uri: pathToFileURL(attachment.path).href,
+              name: attachment.name,
+              ...(attachment.mimeType ? { mimeType: attachment.mimeType } : {}),
+            },
+      )
+    } catch {
+      lines.push(`(anexo não encontrado: ${attachment.name})`)
+    }
+  }
+  if (names.length > 0) lines.push(`Anexos: ${names.join(', ')}`)
+  return { text: lines.join('\n\n'), blocks }
 }

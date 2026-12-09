@@ -408,6 +408,12 @@ export const MIGRATIONS: readonly Migration[] = [
         BEGIN SELECT RAISE(ABORT, 'atividade do lider gravada nao muda'); END;
     `,
   },
+  {
+    version: 18,
+    name: 'anexos no aviso ao lider',
+    // Lista de {path, name, mime_type}: arquivos da mensagem do usuario (a pasta do app guarda o arquivo).
+    sql: `ALTER TABLE leader_notices ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]';`,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

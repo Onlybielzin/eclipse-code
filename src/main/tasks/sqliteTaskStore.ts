@@ -52,7 +52,7 @@ import type {
   UserQuestionStatus,
 } from '@shared/domain'
 import type { ActivityPage, LeaderActivityPage } from '@shared/ipc'
-import type { LeaderNotice, TaskStore } from '@shared/ports'
+import type { LeaderNotice, LeaderNoticeAttachment, TaskStore } from '@shared/ports'
 import { MIGRATIONS } from './migrations'
 
 type Db = Database.Database
@@ -787,13 +787,30 @@ export class SqliteTaskStore implements TaskStore {
     text: string,
     createdAt: EpochMs,
     subtaskId: SubtaskId | null = null,
+    attachments: readonly LeaderNoticeAttachment[] = [],
   ): LeaderNotice {
     const info = this.db
       .prepare(
-        'INSERT INTO leader_notices (task_id, text, created_at, subtask_id) VALUES (?, ?, ?, ?)',
+        `INSERT INTO leader_notices (task_id, text, created_at, subtask_id, attachments_json)
+         VALUES (?, ?, ?, ?, ?)`,
       )
-      .run(taskId, text, createdAt, subtaskId)
-    return { id: Number(info.lastInsertRowid), taskId, text, createdAt, subtaskId }
+      .run(
+        taskId,
+        text,
+        createdAt,
+        subtaskId,
+        JSON.stringify(
+          attachments.map((a) => ({ path: a.path, name: a.name, mime_type: a.mimeType })),
+        ),
+      )
+    return {
+      id: Number(info.lastInsertRowid),
+      taskId,
+      text,
+      createdAt,
+      subtaskId,
+      attachments: [...attachments],
+    }
   }
   discardPendingLeaderNoticesForSubtasks(
     taskId: TaskId,
@@ -854,5 +871,20 @@ function toLeaderNotice(row: Row): LeaderNotice {
     text: String(row['text']),
     createdAt: Number(row['created_at']),
     subtaskId: row['subtask_id'] === null ? null : String(row['subtask_id']),
+    attachments: parseAttachments(row['attachments_json']),
+  }
+}
+
+function parseAttachments(raw: unknown): LeaderNoticeAttachment[] {
+  try {
+    const list: unknown = JSON.parse(String(raw ?? '[]'))
+    if (!Array.isArray(list)) return []
+    return list.flatMap((a): LeaderNoticeAttachment[] =>
+      a && typeof a.path === 'string' && typeof a.name === 'string'
+        ? [{ path: a.path, name: a.name, mimeType: String(a.mime_type ?? '') }]
+        : [],
+    )
+  } catch {
+    return []
   }
 }
