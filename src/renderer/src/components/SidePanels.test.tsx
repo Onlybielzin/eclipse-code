@@ -20,10 +20,10 @@ afterEach(() => {
 })
 
 describe('SidePanel: teto da alca', () => {
-  it('no rodape, mede a coluna e nao o proprio .side-panels', () => {
+  it('numa coluna, mede a coluna e nao o wrapper com a altura dos blocos', () => {
     const { container } = render(
-      <div className="col-left">
-        <div className="side-panels">
+      <div className="col col-left">
+        <div className="wrap">
           <SidePanel
             id="running"
             title="Seguindo"
@@ -38,7 +38,7 @@ describe('SidePanel: teto da alca', () => {
       </div>,
     )
     heightOf(container.querySelector('.col-left')!, 1000)
-    heightOf(container.querySelector('.side-panels')!, 150)
+    heightOf(container.querySelector('.wrap')!, 150)
     heightOf(container.querySelector('.side-body')!, 220)
 
     const handle = screen.getByRole('separator', { name: 'Altura do bloco Seguindo' })
@@ -49,7 +49,7 @@ describe('SidePanel: teto da alca', () => {
     expect(container.querySelector<HTMLElement>('.side-body')!.style.height).toBe('420px')
   })
 
-  it('fora do rodape, continua usando o pai direto', () => {
+  it('fora de uma coluna, continua usando o pai direto', () => {
     const { container } = render(
       <div className="review-side">
         <SidePanel

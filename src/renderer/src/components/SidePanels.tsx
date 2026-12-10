@@ -110,11 +110,10 @@ export function SidePanel({
   const rootRef = useRef<HTMLElement>(null)
   const drag = useRef<{ y: number; h: number } | null>(null)
   const [height, setHeight] = useState<number | null>(() => readHeights()[id] ?? null)
-  // Maximo: 60% da coluna onde o bloco mora. No rodape o pai e o .side-panels (altura = soma
-  // dos blocos), entao mede a coluna acima dele; senao o teto cai a cada movimento.
+  // Maximo: 60% da coluna onde o bloco mora (o pai direto pode ser um wrapper com a altura dos blocos).
   const maxH = () => {
     const root = rootRef.current
-    const col = root?.closest('.side-panels')?.parentElement ?? root?.parentElement
+    const col = root?.closest('.col') ?? root?.parentElement
     return Math.max(MIN_H, Math.round((col?.clientHeight || window.innerHeight) * 0.6))
   }
   const change = (next: number | null) => {
