@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.34 - 2026-12-10
+
+- O Líder volta para a mesma conversa quando o app reinicia, também nas tarefas cuja pasta passa por um atalho (symlink). Antes, ele abria uma conversa nova. Vale para o Líder Claude e o Líder Codex.
+
 ## 0.1.33 - 2026-12-10
 
 - Aba "Visão" na tarefa: a linha do tempo do trabalho. Mostra o plano do Líder em partes, cada entrega com os arquivos e os testes, os bloqueios e as perguntas. Você responde a pergunta na própria aba.
