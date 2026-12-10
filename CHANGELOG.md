@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.39 - 2026-12-10
+
+- Foco do teclado: ao abrir a aba do Líder ou do Terminal, o teclado já vai para o chat ou para o terminal. Se você clicar fora e começar a digitar, a letra cai no chat ou no terminal que está na tela. Com janela, menu ou Configurações abertos, nada muda.
+
 ## 0.1.38 - 2026-12-10
 
 - Reinício do app: o Líder que estava trabalhando quando o app reiniciou agora recebe um aviso e volta ao trabalho sozinho. O Líder que estava parado continua parado, sem gastar cota. Se você parou o Líder de propósito, ele também continua parado.
