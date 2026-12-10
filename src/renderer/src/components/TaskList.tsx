@@ -6,7 +6,8 @@ import { clearTaskFilters, filterTasks, isDoneSubtask, orderSubtasks } from '../
 import { useAppState, useStore } from '../store/context'
 import { FollowStar } from './FollowStar'
 import { NewTaskModal } from './NewTaskModal'
-import { SidePanels } from './SidePanels'
+import { plural } from './plural'
+import { SidePanel, useSidePanelCollapsed } from './SidePanels'
 import { SoloAgentButton } from './SoloAgentButton'
 import { TaskStatusMenu } from './TaskStatusMenu'
 import {
@@ -19,8 +20,8 @@ import {
 
 /**
  * Coluna esquerda: lista unica de tarefas abertas (mais recentes primeiro) e, no fim, o
- * bloco recolhido "Encerradas" (Concluída e Cancelada). A lista rola sozinha; os paineis
- * Time fica no rodape (SidePanels).
+ * bloco recolhido "Encerradas" (Concluída e Cancelada). A lista rola sozinha. E um bloco
+ * como os outros: cabecalho que recolhe, menu Mover e altura que cresce com a coluna.
  */
 export function TaskList() {
   const store = useStore()
@@ -32,9 +33,9 @@ export function TaskList() {
   const selectedSubtaskId = useAppState((s) => s.selectedSubtaskId)
   const projectId = useAppState((s) => s.projectId)
   const statusDefs = useAppState((s) => s.statusDefs)
+  const [panelCollapsed, togglePanel] = useSidePanelCollapsed('tasks')
   const [creating, setCreating] = useState(false)
   const addButton = useRef<HTMLButtonElement>(null)
-  const scrollRef = useRef<HTMLDivElement>(null)
   const [archivedCollapsed, setArchivedCollapsed] = useState(true)
   const [filters, setFilters] = useTaskFilters(projectId)
   const [query, setQuery] = useState('')
@@ -208,31 +209,31 @@ export function TaskList() {
   }
 
   return (
-    <div className="col col-left">
-      <section className="col-tasks" aria-label="Tarefas">
-        <div className="colhead">
-          Tarefas
-          <span className="colhead-n">{tasks.length}</span>
-          <SoloAgentButton />
-          <button
-            type="button"
-            ref={addButton}
-            className="primary add-task"
-            disabled={projectId === null}
-            onClick={() => setCreating(true)}
-            aria-haspopup="dialog"
-          >
-            + tarefa
-          </button>
-        </div>
-        {creating && (
-          <NewTaskModal
-            onClose={() => {
-              setCreating(false)
-              addButton.current?.focus()
-            }}
-          />
-        )}
+    <>
+      <SidePanel
+        id="tasks"
+        title="Tarefas"
+        count={tasks.length}
+        countLabel={plural(tasks.length, 'tarefa', 'tarefas')}
+        collapsed={panelCollapsed}
+        onToggle={togglePanel}
+        grow
+        action={
+          <span className="tasks-actions">
+            <SoloAgentButton />
+            <button
+              type="button"
+              ref={addButton}
+              className="primary add-task"
+              disabled={projectId === null}
+              onClick={() => setCreating(true)}
+              aria-haspopup="dialog"
+            >
+              + tarefa
+            </button>
+          </span>
+        }
+      >
         {projectId !== null && (
           <TaskSearch value={query} onChange={setQuery}>
             <TaskFilterButton filters={filters} onChange={setFilters} />
@@ -240,7 +241,7 @@ export function TaskList() {
         )}
         {projectId !== null && <TaskQuickFilters filters={filters} onChange={setFilters} />}
         <TaskFilterChips filters={filters} onChange={setFilters} />
-        <div ref={scrollRef} className="scroll" role="tree" aria-label="Lista de tarefas">
+        <div className="scroll" role="tree" aria-label="Lista de tarefas">
           {tasks.length === 0 && !creating && (
             <p className="empty">Nenhuma tarefa aberta. Use "+ tarefa" para criar a primeira.</p>
           )}
@@ -298,9 +299,16 @@ export function TaskList() {
             </div>
           )}
         </div>
-      </section>
-      <SidePanels />
-    </div>
+      </SidePanel>
+      {creating && (
+        <NewTaskModal
+          onClose={() => {
+            setCreating(false)
+            addButton.current?.focus()
+          }}
+        />
+      )}
+    </>
   )
 }
 

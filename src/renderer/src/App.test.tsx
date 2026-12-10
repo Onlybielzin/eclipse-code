@@ -364,7 +364,7 @@ describe('tela de 3 colunas', () => {
     expect(screen.getByTestId('need-you').textContent).toMatch(/^1 precisa de você/)
 
     const right = screen.getByRole('region', { name: 'Subtarefas' })
-    expect(within(right).getByTestId('subtask-count').textContent).toBe('1/3 prontas')
+    expect(within(right).getByTestId('panel-subtasks-count').textContent).toBe('1/3 prontas')
     const testes = within(right).getByTestId('subtask-t')
     expect(testes.textContent).toContain('Testes')
     expect(testes.textContent).toContain('trabalhando · Codex')
@@ -1127,7 +1127,7 @@ describe('painéis do rodape da coluna esquerda', () => {
     try {
       await renderApp()
       const head = within(screen.getByRole('region', { name: 'Seguindo' })).getByRole('button', {
-        name: /Seguindo/,
+        name: /^Seguindo/,
       })
       fireEvent.click(head)
       expect(head.getAttribute('aria-expanded')).toBe('false')

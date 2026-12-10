@@ -6,11 +6,14 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
+import { isLastInColumn, isPanelId, resizeSign } from '../store/panelLayout'
 import { ChevronDownIcon, ChevronRightIcon } from './icons'
+import { PanelMoveMenu, usePanelLayout } from './PanelMoveMenu'
 import { RunningPanel } from './RunningPanel'
 
 /** Secoes do rodape da coluna esquerda. Estado recolhido salvo por secao. */
-export type SidePanelId = 'running'
+export type SidePanelId = 'running' | 'tasks' | 'subtasks'
+const COLLAPSIBLE: SidePanelId[] = ['running', 'tasks', 'subtasks']
 
 const PANELS_KEY = 'eclipse.sidePanels.collapsed'
 
@@ -20,7 +23,7 @@ function readCollapsed(): Partial<Record<SidePanelId, boolean>> {
     const parsed: unknown = raw ? JSON.parse(raw) : null
     if (typeof parsed !== 'object' || parsed === null) return {}
     const out: Partial<Record<SidePanelId, boolean>> = {}
-    for (const id of ['running'] as const) {
+    for (const id of COLLAPSIBLE) {
       const v = (parsed as Record<string, unknown>)[id]
       if (typeof v === 'boolean') out[id] = v
     }
@@ -79,19 +82,31 @@ export function SidePanel({
   collapsed,
   onToggle,
   action,
+  grow = false,
+  fixedHeight = false,
+  className,
   children,
 }: {
   id: string
   title: string
-  count: number | string
-  countLabel: string
+  count?: number | string
+  countLabel?: string
   collapsed: boolean
   onToggle: () => void
   /** Botao ao lado do cabecalho (fora do botao que recolhe). */
   action?: ReactNode
+  /** Bloco principal da coluna: aberto, ocupa o resto da altura (sem alça de altura). */
+  grow?: boolean
+  /** Altura do conteúdo, sem alça nem limite (ex.: Cérebro). */
+  fixedHeight?: boolean
+  className?: string
   children: ReactNode
 }) {
   const bodyId = useId()
+  const layout = usePanelLayout()
+  // Último da coluna: alça no topo (puxar para cima cresce). Os outros: alça na base (para baixo cresce).
+  const handleOnTop = !layout || !isPanelId(id) || isLastInColumn(layout, id)
+  const resizable = !grow && !fixedHeight
   const rootRef = useRef<HTMLElement>(null)
   const drag = useRef<{ y: number; h: number } | null>(null)
   const [height, setHeight] = useState<number | null>(() => readHeights()[id] ?? null)
@@ -106,7 +121,6 @@ export function SidePanel({
     setHeight(value)
     saveHeight(id, value)
   }
-  // Alca no topo do corpo: o bloco fica embaixo da coluna, entao puxar para cima cresce.
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Home') {
       e.preventDefault()
@@ -115,20 +129,46 @@ export function SidePanel({
     }
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
     e.preventDefault()
-    change((height ?? DEFAULT_H) + (e.key === 'ArrowUp' ? STEP_H : -STEP_H))
+    change((height ?? DEFAULT_H) + STEP_H * resizeSign(e.key, handleOnTop))
   }
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     drag.current = {
       y: e.clientY,
-      h: height ?? e.currentTarget.nextElementSibling?.clientHeight ?? DEFAULT_H,
+      h: height ?? document.getElementById(bodyId)?.clientHeight ?? DEFAULT_H,
     }
     e.currentTarget.setPointerCapture?.(e.pointerId)
   }
   const onMove = (e: PointerEvent) => {
-    if (drag.current) change(drag.current.h + drag.current.y - e.clientY)
+    if (drag.current)
+      change(
+        drag.current.h + (handleOnTop ? drag.current.y - e.clientY : e.clientY - drag.current.y),
+      )
   }
+  const handle = resizable && (
+    <div
+      className={`side-resize${handleOnTop ? '' : ' bottom'}`}
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={`Altura do bloco ${title}`}
+      aria-valuenow={height ?? DEFAULT_H}
+      aria-valuemin={MIN_H}
+      aria-valuemax={maxH()}
+      tabIndex={0}
+      onKeyDown={onKey}
+      onDoubleClick={() => change(null)}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
+    />
+  )
   return (
-    <section ref={rootRef} className="side-panel" aria-label={title} data-testid={`panel-${id}`}>
+    <section
+      ref={rootRef}
+      className={`side-panel${grow && !collapsed ? ' grow' : ''}${className ? ` ${className}` : ''}`}
+      aria-label={title}
+      data-testid={`panel-${id}`}
+    >
       <div className="side-headrow">
         <button
           type="button"
@@ -141,38 +181,27 @@ export function SidePanel({
             {collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
           </span>
           <span className="side-title">{title}</span>
-          <span className="side-count" aria-hidden="true" data-testid={`panel-${id}-count`}>
-            {count}
-          </span>
-          <span className="sr-only">{countLabel}</span>
+          {count !== undefined && (
+            <span className="side-count" aria-hidden="true" data-testid={`panel-${id}-count`}>
+              {count}
+            </span>
+          )}
+          {countLabel && <span className="sr-only">{countLabel}</span>}
         </button>
         {action}
+        <PanelMoveMenu id={id} title={title} />
       </div>
       {!collapsed && (
         <>
-          <div
-            className="side-resize"
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label={`Altura do bloco ${title}`}
-            aria-valuenow={height ?? DEFAULT_H}
-            aria-valuemin={MIN_H}
-            aria-valuemax={maxH()}
-            tabIndex={0}
-            onKeyDown={onKey}
-            onDoubleClick={() => change(null)}
-            onPointerDown={onDown}
-            onPointerMove={onMove}
-            onPointerUp={() => (drag.current = null)}
-            onPointerCancel={() => (drag.current = null)}
-          />
+          {handleOnTop && handle}
           <div
             className="side-body"
             id={bodyId}
-            style={height === null ? undefined : { height, maxHeight: height }}
+            style={!resizable || height === null ? undefined : { height, maxHeight: height }}
           >
             {children}
           </div>
+          {!handleOnTop && handle}
         </>
       )}
     </section>
@@ -183,18 +212,18 @@ export function SidePanel({
  * Rodape da coluna esquerda: "Seguindo" (tarefas escolhidas, de todos os projetos).
  */
 export function SidePanels() {
-  const [collapsed, setCollapsed] = useState(readCollapsed)
+  const [collapsed, toggle] = useSidePanelCollapsed('running')
+  return <RunningPanel collapsed={collapsed} onToggle={toggle} />
+}
 
-  const toggle = (id: SidePanelId) =>
-    setCollapsed((c) => {
-      const next = { ...c, [id]: !c[id] }
+/** Recolhido ou aberto de um bloco, salvo em localStorage (um registro para todos os blocos). */
+export function useSidePanelCollapsed(id: SidePanelId): [boolean, () => void] {
+  const [all, setAll] = useState(readCollapsed)
+  const toggle = () =>
+    setAll((c) => {
+      const next = { ...readCollapsed(), [id]: !c[id] }
       saveCollapsed(next)
       return next
     })
-
-  return (
-    <div className="side-panels">
-      <RunningPanel collapsed={collapsed.running === true} onToggle={() => toggle('running')} />
-    </div>
-  )
+  return [all[id] === true, toggle]
 }

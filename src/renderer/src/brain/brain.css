@@ -2,6 +2,14 @@
  * Cérebro 3D. Tudo sob .brain-view para não vazar para o resto da tela.
  * O desenho mantém as cores do site; o contorno (seção, botões) usa os tokens do app.
  */
+/* Altura fixa do conteúdo: não encolhe sobre o bloco de baixo; a coluna rola. */
+.brain-panel {
+  flex: none;
+}
+.brain-panel > .side-body {
+  max-height: none;
+  overflow: visible;
+}
 .brain-body {
   max-height: none;
   padding: 0 0 8px;

@@ -1,5 +1,6 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useAppState, useStore } from '../store/context'
+import { SidePanel } from '../components/SidePanels'
 import { BrainView } from './BrainView'
 import type { EngineFactory } from './engineLoader'
 
@@ -20,7 +21,6 @@ function readCollapsed(): boolean {
  */
 export function BrainSection({ createEngine }: { createEngine?: EngineFactory }) {
   const store = useStore()
-  const bodyId = useId()
   const brainOpen = useAppState((s) => s.brainOpen)
   const [collapsed, setCollapsed] = useState(readCollapsed)
 
@@ -35,38 +35,31 @@ export function BrainSection({ createEngine }: { createEngine?: EngineFactory })
   }
 
   return (
-    <section className="side-panel brain-panel" aria-label="Cérebro" data-testid="panel-brain">
-      <button
-        type="button"
-        className="side-head"
-        aria-expanded={!collapsed}
-        aria-controls={bodyId}
-        onClick={toggle}
-      >
-        <span className="side-chev" aria-hidden="true">
-          {collapsed ? '›' : '⌄'}
-        </span>
-        <span className="side-title">Cérebro</span>
-      </button>
-      {!collapsed && (
-        <div className="side-body brain-body" id={bodyId}>
-          {brainOpen ? (
-            <p className="side-empty">Aberto no painel central.</p>
-          ) : (
-            <>
-              <BrainView createEngine={createEngine} />
-              <button
-                type="button"
-                className="ghost brain-open"
-                data-testid="brain-open"
-                onClick={() => store.setBrainOpen(true)}
-              >
-                Abrir no centro
-              </button>
-            </>
-          )}
-        </div>
-      )}
-    </section>
+    <SidePanel
+      id="brain"
+      title="Cérebro"
+      collapsed={collapsed}
+      onToggle={toggle}
+      className="brain-panel"
+      fixedHeight
+    >
+      <div className="brain-body">
+        {brainOpen ? (
+          <p className="side-empty">Aberto no painel central.</p>
+        ) : (
+          <>
+            <BrainView createEngine={createEngine} />
+            <button
+              type="button"
+              className="ghost brain-open"
+              data-testid="brain-open"
+              onClick={() => store.setBrainOpen(true)}
+            >
+              Abrir no centro
+            </button>
+          </>
+        )}
+      </div>
+    </SidePanel>
   )
 }

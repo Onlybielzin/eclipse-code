@@ -4,8 +4,13 @@ import { MiddlePane } from './components/MiddlePane'
 import { NoticeToasts } from './components/NoticeToasts'
 import { SettingsPage } from './components/SettingsPage'
 import { TeamPage } from './components/TeamPage'
+import { PanelLayoutProvider, usePanelLayout } from './components/PanelMoveMenu'
+import { ShortcutsPanel } from './components/ShortcutsPanel'
+import { SidePanels } from './components/SidePanels'
 import { SubtaskPanel } from './components/SubtaskPanel'
 import { TaskList } from './components/TaskList'
+import { BrainSection } from './brain/BrainSection'
+import { DEFAULT_LAYOUT, type PanelId, type PanelSide } from './store/panelLayout'
 import { TitleBar } from './components/TitleBar'
 import type { AppStore } from './store/appStore'
 import { StoreProvider, useAppState, useStore } from './store/context'
@@ -44,6 +49,29 @@ function LeaveConfirm() {
   )
 }
 
+const BLOCKS: Record<PanelId, () => React.JSX.Element> = {
+  tasks: TaskList,
+  running: SidePanels,
+  subtasks: SubtaskPanel,
+  shortcuts: ShortcutsPanel,
+  brain: () => <BrainSection />,
+}
+
+/** Coluna lateral: os blocos na ordem salva. Coluna sem bloco nem é desenhada. */
+function SideColumn({ side }: { side: PanelSide }) {
+  const layout = usePanelLayout() ?? DEFAULT_LAYOUT
+  const ids = layout[side]
+  if (ids.length === 0) return null
+  return (
+    <div className={`col col-${side}${ids.includes('tasks') ? ' has-tasks' : ''}`} data-side={side}>
+      {ids.map((id) => {
+        const Block = BLOCKS[id]
+        return <Block key={id} />
+      })}
+    </div>
+  )
+}
+
 function Shell() {
   const status = useAppState((s) => s.status)
   const hasProject = useAppState((s) => s.projectId !== null)
@@ -51,6 +79,10 @@ function Shell() {
   const teamOpen = useAppState((s) => s.teamOpen)
   const mobileCol = useAppState((s) => s.mobileCol)
   const phone = useIsPhone()
+  const layout = usePanelLayout() ?? DEFAULT_LAYOUT
+  // Celular: abas fixas Tarefas/Líder/Subtarefas, sempre com o layout padrão (o salvo é ignorado).
+  const tasksRight = layout.right.includes('tasks')
+  const empty = `${tasksRight ? ' tasks-right' : ''}${layout.left.length === 0 ? ' no-left' : ''}${layout.right.length === 0 ? ' no-right' : ''}`
   return (
     <div className="app">
       <TitleBar />
@@ -70,12 +102,12 @@ function Shell() {
       ) : (
         // Com Configurações aberta, o meio e a direita só ficam escondidos: o xterm do Líder continua montado.
         <div
-          className={`cols ${settingsOpen ? 'settings-open' : ''} ${teamOpen ? 'team-open' : ''}`}
+          className={`cols ${settingsOpen ? 'settings-open' : ''} ${teamOpen ? 'team-open' : ''}${empty}`}
           data-col={mobileCol}
         >
-          <TaskList />
+          <SideColumn side="left" />
           <MiddlePane />
-          <SubtaskPanel />
+          <SideColumn side="right" />
           {settingsOpen && <SettingsPage />}
           {teamOpen && <TeamPage />}
         </div>
@@ -93,9 +125,12 @@ export function App({ store }: { store: AppStore }) {
     void store.start()
     return () => store.stop()
   }, [store])
+  const phone = useIsPhone()
   return (
     <StoreProvider store={store}>
-      <Shell />
+      <PanelLayoutProvider layout={phone ? DEFAULT_LAYOUT : undefined}>
+        <Shell />
+      </PanelLayoutProvider>
     </StoreProvider>
   )
 }

@@ -2,7 +2,7 @@
  * Página de Configurações (versão C). Tudo sob .settings-page; as cores vêm de styles.css.
  * Com a página aberta, o meio e a direita ficam hidden (montados, para o xterm do Líder viver).
  */
-.cols.settings-open > .col:not(.col-left) {
+.cols.settings-open > .col:not(.has-tasks) {
   display: none;
 }
 .settings-page {

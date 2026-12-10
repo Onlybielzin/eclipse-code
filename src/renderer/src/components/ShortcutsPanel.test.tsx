@@ -5,7 +5,7 @@ import type { Shortcut } from '@shared/domain'
 import { AppStore } from '../store/appStore'
 import { StoreProvider } from '../store/context'
 import { FakeApi, mockupData } from '../test/fakeApi'
-import { SubtaskPanel } from './SubtaskPanel'
+import { ShortcutsPanel } from './ShortcutsPanel'
 import { SidePanels } from './SidePanels'
 
 function sc(id: string, name: string, projectId: string | null, extra: Partial<Shortcut> = {}) {
@@ -30,7 +30,7 @@ async function setup(shortcuts: Shortcut[] = [], openTask = true) {
   await store.start()
   render(
     <StoreProvider store={store}>
-      <SubtaskPanel />
+      <ShortcutsPanel />
     </StoreProvider>,
   )
   return { api, store }

@@ -5,6 +5,7 @@ import type { RunningTask } from '@shared/running'
 import { AppStore } from '../store/appStore'
 import { StoreProvider } from '../store/context'
 import { FakeApi, mockupData } from '../test/fakeApi'
+import { SidePanels } from './SidePanels'
 import { TaskList } from './TaskList'
 
 const names: Record<string, string> = { t1: 'feat-orfer-e-up', solo1: 'conversa solta' }
@@ -34,6 +35,7 @@ async function setup(running: RunningTask[] = [], watched: string[] = []) {
   render(
     <StoreProvider store={store}>
       <TaskList />
+      <SidePanels />
     </StoreProvider>,
   )
   return { api, store }
@@ -125,6 +127,7 @@ describe('Seguindo', () => {
     render(
       <StoreProvider store={store}>
         <TaskList />
+        <SidePanels />
       </StoreProvider>,
     )
     fireEvent.click(within(screen.getByTestId('running-row-t1')).getByText('feat-orfer-e-up'))

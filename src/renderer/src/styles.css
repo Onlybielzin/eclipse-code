@@ -413,7 +413,6 @@ button.danger {
 }
 .cols {
   display: grid;
-  grid-template-columns: 330px minmax(0, 1fr) 300px;
   flex: 1;
   min-height: 0;
 }
@@ -1341,19 +1340,6 @@ button:disabled {
 }
 
 /* ===== paineis do rodape da coluna esquerda (estilo Outline/Timeline) ===== */
-.col-tasks {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.side-panels {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  max-height: 55%;
-  min-height: 0;
-}
 .side-panel {
   border-top: 1px solid var(--line);
   display: flex;
@@ -2352,7 +2338,9 @@ button:disabled {
   border-color: var(--line);
 }
 .cols {
-  grid-template-columns: 304px minmax(0, 1fr) 344px;
+  --col-left-w: 304px;
+  --col-right-w: 344px;
+  grid-template-columns: var(--col-left-w) minmax(0, 1fr) var(--col-right-w);
 }
 .colhead {
   min-height: 44px;
@@ -2682,12 +2670,6 @@ button:disabled {
   border: 1px solid var(--line-2);
   border-radius: 4px;
 }
-.colhead-n {
-  font-family: var(--f-mono);
-  font-weight: 500;
-  font-size: 11px;
-  color: var(--faint);
-}
 .add-task {
   margin-left: auto;
   height: 28px;
@@ -2804,9 +2786,6 @@ button:disabled {
   white-space: nowrap;
   color: var(--muted);
   font-weight: 400;
-}
-.col-subs .colhead .sp {
-  margin-left: 0;
 }
 .seg-wrap {
   padding: 0 16px 10px;
@@ -3035,7 +3014,7 @@ button[aria-pressed='true'] > .q-mark {
 .col-left {
   background: var(--panel);
 }
-.col-subs {
+.col-right {
   background: var(--panel);
 }
 .side-panel {
@@ -3286,7 +3265,7 @@ button[aria-pressed='true'] > .q-mark {
   }
   .cols > .col-left,
   .cols > .col-mid,
-  .cols > .col-subs {
+  .cols > .col-right {
     flex: 1;
     min-height: 0;
     min-width: 0;
@@ -3294,7 +3273,7 @@ button[aria-pressed='true'] > .q-mark {
   }
   .cols[data-col='tasks'] > :not(.col-left):not(.settings-page):not(.team-page),
   .cols[data-col='middle'] > :not(.col-mid):not(.settings-page):not(.team-page),
-  .cols[data-col='subtasks'] > :not(.col-subs):not(.settings-page):not(.team-page) {
+  .cols[data-col='subtasks'] > :not(.col-right):not(.settings-page):not(.team-page) {
     display: none;
   }
   .titlebar {
@@ -3303,7 +3282,7 @@ button[aria-pressed='true'] > .q-mark {
   }
   .brand,
   .proj-kbd,
-  .col-left .side-panel {
+  .col-left [data-testid='panel-running'] {
     display: none;
   }
   .titlebar .proj-btn {
@@ -3784,6 +3763,9 @@ button[aria-pressed='true'] > .q-mark {
   height: 2px;
   background: transparent;
 }
+.side-resize.bottom {
+  margin: -3px 0 0;
+}
 .side-resize:hover::after,
 .side-resize:focus-visible::after {
   background: var(--accent, #7c9cff);
@@ -3980,4 +3962,125 @@ button[aria-pressed='true'] > .q-mark {
   display: inline-flex;
   align-items: center;
   vertical-align: middle;
+}
+
+/* ===== colunas moveis: blocos que trocam de lado e de ordem ===== */
+.col[data-side] {
+  overflow-y: auto;
+}
+/* Coluna vazia some (largura 0); cada coluna tem a trilha dela, e a página usa a que sobra. */
+.cols.no-left {
+  --col-left-w: 0px;
+}
+.cols.no-right {
+  --col-right-w: 0px;
+}
+.cols > .col-left {
+  grid-column: 1;
+}
+.cols > .col-mid {
+  grid-column: 2;
+}
+.cols > .col-right {
+  grid-column: 3;
+}
+/* Tudo na linha 1: sem isso, a página depois da coluna da direita cai numa 2a linha do grid. */
+.cols > .col,
+.cols > .settings-page,
+.cols > .team-page {
+  grid-row: 1;
+}
+/* Configurações e Time ocupam tudo, menos a coluna onde está Tarefas (a lista fica à mão). */
+.cols.tasks-right > .settings-page,
+.cols.tasks-right > .team-page {
+  grid-column: 1 / 3;
+}
+.col > .side-panel:first-child {
+  border-top: 0;
+}
+/* Bloco principal (Tarefas, Subtarefas): aberto, divide o resto da altura da coluna. */
+.side-panel.grow {
+  flex: 1 1 0;
+  min-height: 160px;
+}
+.side-panel.grow > .side-body {
+  flex: 1;
+  max-height: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.tasks-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 4px;
+}
+.tasks-actions .add-task {
+  margin-left: 0;
+}
+.pm-wrap {
+  flex: none;
+  padding-right: 8px;
+}
+.pm-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pm-btn:hover,
+.pm-btn[aria-expanded='true'] {
+  background: var(--raised);
+  color: var(--fg);
+}
+.pm-btn:focus-visible,
+.pm-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pm-pop {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--raised);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+}
+.pm-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 6px 8px;
+  color: var(--fg);
+  font-family: var(--f-ui);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.pm-item:hover {
+  background: var(--surface);
+}
+.pm-item[aria-disabled='true'] {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.pm-why {
+  font-size: 11px;
+  color: var(--muted);
 }

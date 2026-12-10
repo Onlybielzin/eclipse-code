@@ -9,12 +9,12 @@ import {
 } from '../store/format'
 import { useNow } from '../store/useNow'
 import { useAppState, useStore } from '../store/context'
-import { BrainSection } from '../brain/BrainSection'
-import { ShortcutsPanel } from './ShortcutsPanel'
+import { plural } from './plural'
+import { SidePanel, useSidePanelCollapsed } from './SidePanels'
 
 const EMPTY: Subtask[] = []
 
-/** Coluna direita: subtarefas da tarefa aberta, com estado, papel, modelo e tempo. */
+/** Bloco Subtarefas: subtarefas da tarefa aberta, com estado, papel, modelo e tempo. */
 export function SubtaskPanel() {
   const store = useStore()
   const taskId = useAppState((s) => s.selectedTaskId)
@@ -24,6 +24,7 @@ export function SubtaskPanel() {
   const roles = useAppState((s) => s.roles)
   const task = useAppState((s) => s.tasks.find((t) => t.id === taskId) ?? null)
   const now = useNow()
+  const [collapsed, toggle] = useSidePanelCollapsed('subtasks')
   const [showClosed, setShowClosed] = useState(false)
   // Bloqueadas e canceladas sao finais e nao pedem acao: ficam num grupo recolhido.
   const closed = subs.filter((x) => x.state === 'failed' || x.state === 'canceled')
@@ -59,15 +60,19 @@ export function SubtaskPanel() {
   }
 
   return (
-    <section className="col col-subs" aria-label="Subtarefas">
-      <div className="colhead">
-        Subtarefas
-        {subs.length > 0 && (
-          <span className="sp" data-testid="subtask-count">
-            {countCompleted(subs)}/{subs.length} prontas
-          </span>
-        )}
-      </div>
+    <SidePanel
+      id="subtasks"
+      title="Subtarefas"
+      count={subs.length > 0 ? `${countCompleted(subs)}/${subs.length} prontas` : undefined}
+      countLabel={
+        subs.length > 0
+          ? `${countCompleted(subs)} de ${subs.length} prontas`
+          : plural(0, 'subtarefa', 'subtarefas')
+      }
+      collapsed={collapsed}
+      onToggle={toggle}
+      grow
+    >
       {subs.length > 0 && (
         <div className="seg-wrap">
           <div className="seg-bar" data-testid="subtask-bar" aria-hidden="true">
@@ -107,8 +112,6 @@ export function SubtaskPanel() {
           </div>
         )}
       </div>
-      <ShortcutsPanel />
-      <BrainSection />
-    </section>
+    </SidePanel>
   )
 }

@@ -2,7 +2,7 @@
  * Página Time (quadro A do mockup). Tudo sob .team-page; as cores vêm de :root em styles.css.
  * Com a página aberta, o meio e a direita ficam escondidos (montados, para o xterm do Líder viver).
  */
-.cols.team-open > .col:not(.col-left) {
+.cols.team-open > .col:not(.has-tasks) {
   display: none;
 }
 .top-time {
