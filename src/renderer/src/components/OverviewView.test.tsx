@@ -98,8 +98,14 @@ describe('Aba Visão', () => {
     data.questions = []
     await openOverview(data)
     const fold = await screen.findByRole('button', { name: /Mostrar \d+ eventos anteriores/ })
+    // Mais novo primeiro: o botão dos antigos fica no fim da lista.
+    const items = [...document.querySelectorAll('.ov-feed > li')]
+    expect(items.at(-1)!.contains(fold)).toBe(true)
     fireEvent.click(fold)
     expect(screen.queryByRole('button', { name: /eventos anteriores/ })).toBeNull()
+    const text = screen.getByTestId('overview').textContent!
+    expect(text.indexOf('parte 5')).toBeLessThan(text.indexOf('parte 1'))
+    expect(text.indexOf('parte 1')).toBeLessThan(text.indexOf('criou a tarefa.'))
   })
 
   it('entrega: mostra carregando e depois erro explícito com nova tentativa', async () => {

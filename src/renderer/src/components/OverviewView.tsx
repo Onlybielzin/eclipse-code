@@ -163,96 +163,102 @@ export function OverviewView({ task }: { task: Task }) {
 
   return (
     <div className="ov-wrap" data-testid="overview">
-      <div className="ov-head">
-        <h1>
-          {task.name}
-          <span className="ov-chip">{taskStatusName(statusDefs, task)}</span>
-        </h1>
-        <p>{o.summary}</p>
-      </div>
-      {o.parts.length === 0 ? (
-        <div className="ov-empty">
-          <b>Ainda sem plano.</b> O Líder lê o pedido e o código antes de dividir o trabalho.
-        </div>
-      ) : (
-        <div className="ov-plan" aria-label="Plano do Líder">
-          {o.parts.map((p) => (
-            <div key={p.id} className="ov-step" style={{ '--role': p.color } as CSSProperties}>
-              <div className="n">
-                <span>Parte {p.n}</span>
-                <b>{p.label}</b>
-              </div>
-              <div className="s">{p.title}</div>
-              <div className={`bar ${p.bar}`} aria-hidden="true">
-                <i />
-              </div>
+      <div className="ov-grid">
+        {/* Em tela larga: resumo e plano numa coluna fixa à esquerda, linha do tempo à direita. */}
+        <aside className="ov-side">
+          <div className="ov-head">
+            <h1>
+              {task.name}
+              <span className="ov-chip">{taskStatusName(statusDefs, task)}</span>
+            </h1>
+            <p>{o.summary}</p>
+          </div>
+          {o.parts.length === 0 ? (
+            <div className="ov-empty">
+              <b>Ainda sem plano.</b> O Líder lê o pedido e o código antes de dividir o trabalho.
             </div>
+          ) : (
+            <div className="ov-plan" aria-label="Plano do Líder">
+              {o.parts.map((p) => (
+                <div key={p.id} className="ov-step" style={{ '--role': p.color } as CSSProperties}>
+                  <div className="n">
+                    <span>Parte {p.n}</span>
+                    <b>{p.label}</b>
+                  </div>
+                  <div className="s">{p.title}</div>
+                  <div className={`bar ${p.bar}`} aria-hidden="true">
+                    <i />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </aside>
+        {/* Mais novo primeiro: o que vem depois, o que roda agora e o histórico de cima para baixo. */}
+        <ol className="ov-feed">
+          {o.next && (
+            <li className="ov-ev">
+              <time />
+              <div className="node">
+                <span />
+              </div>
+              <div className="what">
+                <div className="ov-next">{o.next}</div>
+              </div>
+            </li>
+          )}
+          {o.live.map((l) => (
+            <li key={l.id} className="ov-ev live" style={{ '--seg': l.color } as CSSProperties}>
+              <time>agora</time>
+              <div className="node">
+                <span />
+              </div>
+              <div className="what">
+                <span className="who">{l.who}</span>
+                {l.text}
+              </div>
+            </li>
           ))}
-        </div>
-      )}
-      <ol className="ov-feed">
-        {hidden > 0 && (
-          <li className="ov-ev">
-            <time />
-            <div className="node">
-              <span />
-            </div>
-            <div className="what">
-              <button type="button" className="ov-fold" onClick={() => setExpanded(true)}>
-                Mostrar {hidden} {hidden === 1 ? 'evento anterior' : 'eventos anteriores'}
-              </button>
-            </div>
-          </li>
-        )}
-        {shown.map((ev) => (
-          <li
-            key={ev.id}
-            className={`ov-ev${ev.dim ? ' dim' : ''}`}
-            style={{ '--seg': ev.color } as CSSProperties}
-          >
-            <time>{clock(ev.at)}</time>
-            <div className="node">
-              <span />
-            </div>
-            <div className="what">
-              <span className="who">{ev.who}</span>
-              {ev.text}
-              {ev.sub && <span className="sub"> “{ev.sub}”</span>}
-              <EventCard
-                ev={ev}
-                pending={
-                  ev.kind === 'delivered' && !ev.delivery && !details[ev.id.slice(4)]
-                    ? { failed: failedIds.has(ev.id.slice(4)), retry: () => load(ev.id.slice(4)) }
-                    : null
-                }
-              />
-            </div>
-          </li>
-        ))}
-        {o.live.map((l) => (
-          <li key={l.id} className="ov-ev live" style={{ '--seg': l.color } as CSSProperties}>
-            <time>agora</time>
-            <div className="node">
-              <span />
-            </div>
-            <div className="what">
-              <span className="who">{l.who}</span>
-              {l.text}
-            </div>
-          </li>
-        ))}
-        {o.next && (
-          <li className="ov-ev">
-            <time />
-            <div className="node">
-              <span />
-            </div>
-            <div className="what">
-              <div className="ov-next">{o.next}</div>
-            </div>
-          </li>
-        )}
-      </ol>
+          {[...shown].reverse().map((ev) => (
+            <li
+              key={ev.id}
+              className={`ov-ev${ev.dim ? ' dim' : ''}`}
+              style={{ '--seg': ev.color } as CSSProperties}
+            >
+              <time>{clock(ev.at)}</time>
+              <div className="node">
+                <span />
+              </div>
+              <div className="what">
+                <span className="who">{ev.who}</span>
+                {ev.text}
+                {ev.sub && <span className="sub"> “{ev.sub}”</span>}
+                <EventCard
+                  ev={ev}
+                  pending={
+                    ev.kind === 'delivered' && !ev.delivery && !details[ev.id.slice(4)]
+                      ? { failed: failedIds.has(ev.id.slice(4)), retry: () => load(ev.id.slice(4)) }
+                      : null
+                  }
+                />
+              </div>
+            </li>
+          ))}
+          {hidden > 0 && (
+            <li className="ov-ev">
+              <time />
+              <div className="node">
+                <span />
+              </div>
+              <div className="what">
+                <button type="button" className="ov-fold" onClick={() => setExpanded(true)}>
+                  Mostrar {hidden} {hidden === 1 ? 'evento anterior' : 'eventos anteriores'}
+                </button>
+              </div>
+            </li>
+          )}
+        </ol>
+      </div>
     </div>
   )
 }

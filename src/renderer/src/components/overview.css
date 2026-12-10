@@ -2,11 +2,36 @@
 .ov-wrap {
   flex: 1;
   overflow: auto;
-  max-width: 760px;
-  width: 100%;
+  /* A largura que conta é a do meio (os painéis laterais mudam), não a da janela. */
+  container-type: inline-size;
+}
+.ov-grid {
+  max-width: 1240px;
   margin: 0 auto;
   padding: 28px 32px 80px;
   font-size: 13.5px;
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  align-items: start;
+  gap: 0 40px;
+}
+.ov-side {
+  min-width: 0;
+}
+.ov-side .ov-plan {
+  grid-template-columns: 1fr;
+  margin-bottom: 0;
+}
+/* Tela estreita: uma coluna, plano em grade acima da linha do tempo. */
+@container (max-width: 860px) {
+  .ov-grid {
+    display: block;
+    max-width: 760px;
+  }
+  .ov-side .ov-plan {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    margin-bottom: 28px;
+  }
 }
 .ov-head h1 {
   font-size: 22px;
@@ -97,11 +122,7 @@
 .ov-step .bar.working i,
 .ov-step .bar.question i {
   width: 100%;
-  background: repeating-linear-gradient(
-    -45deg,
-    var(--role) 0 6px,
-    rgb(233 237 243 / 12%) 6px 12px
-  );
+  background: repeating-linear-gradient(-45deg, var(--role) 0 6px, rgb(233 237 243 / 12%) 6px 12px);
   background-size: 17px 17px;
   animation: ov-stripes 1s linear infinite;
 }
@@ -115,6 +136,7 @@
   }
 }
 .ov-feed {
+  min-width: 0;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -297,7 +319,7 @@
   }
 }
 @media (max-width: 720px) {
-  .ov-wrap {
+  .ov-grid {
     padding: 18px 14px 60px;
   }
   .ov-head h1 {
@@ -308,7 +330,7 @@
     width: fit-content;
     margin: 6px 0 0;
   }
-  .ov-plan {
+  .ov-side .ov-plan {
     grid-template-columns: 1fr;
     gap: 6px;
   }
