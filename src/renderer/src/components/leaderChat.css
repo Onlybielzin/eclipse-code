@@ -260,12 +260,63 @@
     opacity: 0.35;
   }
 }
+/* Parar fica na caixa, ao lado de Enviar, com o mesmo tamanho dele. */
 .lc-stop {
   margin-left: auto;
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
   border-radius: var(--r-md);
-  border: 1px solid rgb(248 113 113 / 40%);
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  transition:
+    border-color var(--m-in) var(--ease),
+    color var(--m-in) var(--ease);
+}
+.lc-stop:hover {
+  border-color: var(--bad);
   color: var(--bad);
+}
+.lc-stop-ico {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.lc-stop + .lc-send {
+  margin-left: 0;
+}
+/* Mensagens na fila, presas no topo da caixa. */
+.lc-queue {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lc-queue li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lc-queue-tag {
+  flex: none;
+  font-size: 11px;
+  color: var(--faint);
+}
+.lc-queue-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lc-box {
   transition:

@@ -442,19 +442,25 @@ describe('LeaderChat: caixa de escrever', () => {
     await screen.findByText('faça')
     expect(screen.queryByRole('button', { name: 'Parar' })).toBeNull()
     act(() => api.emitDomain({ type: 'leader_activity.appended', events: [prompt(3, 'de novo')] }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Parar' }))
+    const stop = await screen.findByRole('button', { name: 'Parar' })
+    // Parar fica dentro da caixa de escrever, ao lado de Enviar.
+    expect(stop.closest('.lc-box')).toBeTruthy()
+    fireEvent.click(stop)
     await waitFor(() => expect(api.callsTo('leader.cancel')).toEqual([{ taskId: 't1' }]))
     expect(screen.getByText(/Trabalhando há/)).toBeTruthy()
   })
 
-  it('mensagem enviada com o Líder trabalhando aparece "na fila"', async () => {
+  it('mensagem enviada com o Líder trabalhando fica "Na fila" presa na caixa', async () => {
     const { api } = await open([prompt(1, 'faça')])
     await screen.findByText('faça')
     fireEvent.change(box(), { target: { value: 'e também isto' } })
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
     await waitFor(() =>
-      expect(document.querySelector('[data-kind="queued"]')?.textContent).toContain('na fila'),
+      expect(document.querySelector('.lc-box [data-kind="queued"]')?.textContent).toContain(
+        'Na fila',
+      ),
     )
+    expect(document.querySelector('.lc-thread [data-kind="queued"]')).toBeNull()
     act(() =>
       api.emitDomain({ type: 'leader_activity.appended', events: [prompt(2, 'e também isto')] }),
     )

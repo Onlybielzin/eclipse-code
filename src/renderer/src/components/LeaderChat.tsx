@@ -216,10 +216,10 @@ function McpCard({ block, taskId }: { block: ToolBlock; taskId: string }) {
   return null
 }
 
-function Bubble({ text, at, queued }: { text: string; at?: number; queued?: boolean }) {
+function Bubble({ text, at }: { text: string; at?: number }) {
   const { body, names } = splitAttachments(text)
   return (
-    <div className="lc-you" data-kind={queued ? 'queued' : 'prompt'}>
+    <div className="lc-you" data-kind="prompt">
       <div className="lc-you-text">{body}</div>
       {names.length > 0 && (
         <div className="lc-you-files">
@@ -230,7 +230,7 @@ function Bubble({ text, at, queued }: { text: string; at?: number; queued?: bool
           ))}
         </div>
       )}
-      <span className="lc-you-meta">{queued ? 'na fila' : at !== undefined ? clock(at) : ''}</span>
+      <span className="lc-you-meta">{at !== undefined ? clock(at) : ''}</span>
     </div>
   )
 }
@@ -530,9 +530,6 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
               <ChatItem item={it} taskId={task.id} worktree={task.worktreePath} />
             </Fragment>
           ))}
-          {pending.map((q, i) => (
-            <Bubble key={i} text={q.text} queued />
-          ))}
           {question && <QuestionBox key={question.id} question={question} />}
         </div>
       </div>
@@ -541,13 +538,6 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
           <div className="lc-state" role="status">
             <span className="lc-dot" aria-hidden="true" />
             <span>Trabalhando há {minutes(now - startedAt)}</span>
-            <button
-              type="button"
-              className="lc-stop"
-              onClick={() => void store.cancelLeader(task.id)}
-            >
-              Parar
-            </button>
           </div>
         )}
         <div
@@ -584,6 +574,17 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
                 </div>
               ))}
             </div>
+          )}
+          {/* Mensagem enviada com o Líder trabalhando fica presa na caixa até o turno dela começar. */}
+          {pending.length > 0 && (
+            <ul className="lc-queue" aria-label="Mensagens na fila">
+              {pending.map((q, i) => (
+                <li key={i} data-kind="queued">
+                  <span className="lc-queue-tag">Na fila</span>
+                  <span className="lc-queue-text">{splitAttachments(q.text).body || q.text}</span>
+                </li>
+              ))}
+            </ul>
           )}
           {files.length > 0 && (
             <div className="lc-files">
@@ -638,6 +639,16 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
             <span className="lc-hint">
               Enter envia. Shift+Enter quebra a linha. / mostra os comandos.
             </span>
+            {working && (
+              <button
+                type="button"
+                className="lc-stop"
+                onClick={() => void store.cancelLeader(task.id)}
+              >
+                <span className="lc-stop-ico" aria-hidden="true" />
+                Parar
+              </button>
+            )}
             <button type="button" className="lc-send" disabled={busy} onClick={() => void send()}>
               Enviar
             </button>
