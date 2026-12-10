@@ -7,9 +7,11 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
-import { PROVIDER_LABELS } from '@shared/domain'
+import { PROVIDER_LABELS, type Role } from '@shared/domain'
 import { sortTeamRoles } from '../store/format'
 import { useAppState } from '../store/context'
+import { ChevronDownIcon, ChevronRightIcon } from './icons'
+import { useTooltip } from './tooltip'
 import { plural } from './plural'
 import { RunningPanel } from './RunningPanel'
 
@@ -142,7 +144,7 @@ export function SidePanel({
           onClick={onToggle}
         >
           <span className="side-chev" aria-hidden="true">
-            {collapsed ? '›' : '⌄'}
+            {collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
           </span>
           <span className="side-title">{title}</span>
           <span className="side-count" aria-hidden="true" data-testid={`panel-${id}-count`}>
@@ -183,6 +185,21 @@ export function SidePanel({
   )
 }
 
+function TeamRow({ role }: { role: Role }) {
+  const { props, tip } = useTooltip(role.description)
+  return (
+    <li className="side-row static" data-testid={`team-row-${role.id}`} {...props}>
+      <span className="side-name">{role.name}</span>
+      {role.isLead && <span className="side-tag">Líder</span>}
+      <span className="side-meta">
+        {PROVIDER_LABELS[role.provider]}
+        {role.model ? ` · ${role.model}` : ''}
+      </span>
+      {tip}
+    </li>
+  )
+}
+
 /**
  * Rodape da coluna esquerda: "Seguindo" (tarefas escolhidas, de todos os projetos) e "Time" (papeis do projeto).
  */
@@ -214,19 +231,7 @@ export function SidePanels() {
         ) : (
           <ul className="side-list" aria-label="Agentes do projeto">
             {team.map((role) => (
-              <li
-                key={role.id}
-                className="side-row static"
-                data-testid={`team-row-${role.id}`}
-                title={role.description || undefined}
-              >
-                <span className="side-name">{role.name}</span>
-                {role.isLead && <span className="side-tag">Líder</span>}
-                <span className="side-meta">
-                  {PROVIDER_LABELS[role.provider]}
-                  {role.model ? ` · ${role.model}` : ''}
-                </span>
-              </li>
+              <TeamRow key={role.id} role={role} />
             ))}
           </ul>
         )}

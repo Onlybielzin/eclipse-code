@@ -92,7 +92,8 @@ export function ShortcutEditor({
       className="modal-backdrop"
       role="presentation"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        // Com texto digitado, fechar só por Cancelar ou Esc (não perde o que foi escrito).
+        if (e.target === e.currentTarget && !name.trim() && !command.trim()) onClose()
       }}
     >
       <form

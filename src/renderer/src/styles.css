@@ -3953,3 +3953,44 @@ button[aria-pressed='true'] > .q-mark {
       background 0.12s;
   }
 }
+
+/* ===== dica própria (role=tooltip), no lugar do title= nativo ===== */
+.tip {
+  position: fixed;
+  z-index: 60;
+  max-width: 280px;
+  padding: 6px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--raised);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.tip[hidden] {
+  display: none;
+}
+[aria-describedby]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.side-chev,
+.lc-tool-line > span[aria-hidden='true'] {
+  display: inline-flex;
+  align-items: center;
+}
+.side-chev {
+  width: 12px;
+}
+.lc-icon {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.lc-chip button {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}

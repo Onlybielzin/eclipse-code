@@ -65,7 +65,9 @@ describe('Aba Visão', () => {
   it('carrega o detalhe da subtarefa pronta uma vez', async () => {
     const { api } = await openOverview()
     await waitFor(() => expect(api.callsTo('subtasks.detail').length).toBeGreaterThan(0))
-    const ids = api.callsTo('subtasks.detail').filter((c) => (c as { subtaskId: string }).subtaskId === 'd1')
+    const ids = api
+      .callsTo('subtasks.detail')
+      .filter((c) => (c as { subtaskId: string }).subtaskId === 'd1')
     expect(ids.length).toBeLessThanOrEqual(2)
   })
 
@@ -98,5 +100,30 @@ describe('Aba Visão', () => {
     const fold = await screen.findByRole('button', { name: /Mostrar \d+ eventos anteriores/ })
     fireEvent.click(fold)
     expect(screen.queryByRole('button', { name: /eventos anteriores/ })).toBeNull()
+  })
+
+  it('entrega: mostra carregando e depois erro explícito com nova tentativa', async () => {
+    const data = mockupData()
+    data.questions = []
+    data.artifacts = []
+    let fail = true
+    const api = new FakeApi(data)
+    api.overrides.set('subtasks.detail', () => {
+      throw new Error('falhou')
+    })
+    const store = new AppStore(api)
+    render(<App store={store} />)
+    fireEvent.click(await screen.findByTestId('task-t1'))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Visão' }))
+    const alert = await screen.findAllByTestId('overview-delivery-pending')
+    expect(alert.length).toBeGreaterThan(0)
+    await waitFor(() =>
+      expect(screen.getAllByText('Não deu para carregar a entrega.').length).toBeGreaterThan(0),
+    )
+    api.overrides.delete('subtasks.detail')
+    fail = false
+    fireEvent.click(screen.getAllByRole('button', { name: 'Tentar de novo' })[0]!)
+    await waitFor(() => expect(screen.queryByText('Não deu para carregar a entrega.')).toBeNull())
+    expect(fail).toBe(false)
   })
 })

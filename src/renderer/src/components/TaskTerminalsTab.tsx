@@ -3,6 +3,7 @@ import type { Task } from '@shared/domain'
 import type { TaskTerminal } from '@shared/ipc'
 import { useAppState, useStore } from '../store/context'
 import { ConfirmBar } from './ConfirmBar'
+import { CloseIcon, PlusIcon } from './icons'
 import { PtyTerminal, type PtyOpened } from './PtyTerminal'
 import { nextTabId } from './tabNav'
 
@@ -111,7 +112,7 @@ export function TaskTerminalsTab({ task }: { task: Task }) {
                 aria-label={`Fechar terminal ${t.title}`}
                 onClick={() => close(t)}
               >
-                ×
+                <CloseIcon size={12} />
               </button>
             </span>
           ))}
@@ -122,7 +123,7 @@ export function TaskTerminalsTab({ task }: { task: Task }) {
           aria-label="Novo terminal"
           onClick={() => void store.openTerminal(task.id)}
         >
-          +
+          <PlusIcon />
         </button>
       </div>
       {closing && (

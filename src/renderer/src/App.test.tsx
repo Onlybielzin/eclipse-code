@@ -1162,7 +1162,9 @@ describe('painéis do rodape da coluna esquerda', () => {
     expect(rows[1]?.querySelector('.side-tag')).toBeNull()
     expect(rows[0]?.querySelector('.side-meta')?.textContent).toBe('Claude · opus')
     expect(rows[2]?.querySelector('.side-meta')?.textContent).toBe('Codex')
-    expect(rows[2]?.getAttribute('title')).toBe('escreve testes')
+    expect(rows[2]?.getAttribute('title')).toBeNull()
+    fireEvent.focus(rows[2]!)
+    expect(within(panel).getByRole('tooltip').textContent).toBe('escreve testes')
     expect(screen.getByTestId('panel-team-count').textContent).toBe('3')
   })
 

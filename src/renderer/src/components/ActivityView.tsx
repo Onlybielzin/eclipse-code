@@ -10,6 +10,8 @@ import {
 } from '@shared/domain'
 import { STATE_BADGE_CLASS } from '../store/format'
 import { diffText, type FileDiff } from './activityDiff'
+import { ChevronDownIcon, ChevronRightIcon } from './icons'
+import { useTooltip } from './tooltip'
 
 const EMPTY: ActivityEvent[] = []
 
@@ -350,14 +352,24 @@ function FileRow({
 }) {
   const { added, removed } = diffOf(d)
   const rel = relPath(d.path, worktree)
+  const tip = useTooltip(rel, { focusable: false })
   const isNew = d.oldText === null
   return (
     <Row icon={isNew ? '+' : 'E'} cls={isNew ? 'new' : 'edit'} at={at}>
       <span>{isNew ? 'Criou' : 'Editou'}</span>{' '}
-      <button type="button" className="ac-link" title={rel} onClick={() => onSelect(d.path)}>
+      <button
+        type="button"
+        className="ac-link"
+        aria-describedby={tip.props['aria-describedby']}
+        onMouseEnter={tip.props.onMouseEnter}
+        onMouseLeave={tip.props.onMouseLeave}
+        onFocus={tip.props.onFocus}
+        onBlur={tip.props.onBlur}
+        onClick={() => onSelect(d.path)}
+      >
         {splitPath(rel).name}
-      </button>{' '}
-      <Counts added={added} removed={removed} />
+      </button>
+      {tip.tip} <Counts added={added} removed={removed} />
     </Row>
   )
 }
@@ -438,6 +450,16 @@ export function ToolRow({
   )
 }
 
+function ReadChip({ text, label }: { text: string; label: string }) {
+  const { props, tip } = useTooltip(text)
+  return (
+    <span className="ac-chip" {...props}>
+      {label}
+      {tip}
+    </span>
+  )
+}
+
 export function ReadsRow({ group }: { group: ReadGroup }) {
   const [open, setOpen] = useState(false)
   const reads = group.tools.filter((t) => t.kind === 'read').length
@@ -455,16 +477,21 @@ export function ReadsRow({ group }: { group: ReadGroup }) {
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        {parts.join(' ')} <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        {parts.join(' ')}{' '}
+        <span aria-hidden="true" className="ac-chev">
+          {open ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
+        </span>
       </button>
       {open && (
         <span className="ac-chips">
           {group.tools.map((t) => {
             const text = t.input ?? t.title
             return (
-              <span key={t.key} className="ac-chip" title={text}>
-                {t.kind === 'read' ? splitPath(text).name : `busca: "${shortValue(text)}"`}
-              </span>
+              <ReadChip
+                key={t.key}
+                text={text}
+                label={t.kind === 'read' ? splitPath(text).name : `busca: "${shortValue(text)}"`}
+              />
             )
           })}
         </span>
@@ -502,7 +529,7 @@ export function EventRow({ ev }: { ev: TimelineEvent }) {
       )
     case 'turn_end':
       return (
-        <div className="ac-end" role="separator" title={clock(ev.at)}>
+        <div className="ac-end" role="separator">
           fim do turno ·{' '}
           {p.error
             ? `erro: ${p.error.message}`

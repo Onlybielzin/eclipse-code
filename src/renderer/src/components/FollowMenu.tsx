@@ -5,6 +5,7 @@ import { useAppState, useStore } from '../store/context'
 import { filterFollowable } from '../store/followMenu'
 import { statusDefOf } from '../store/statusDefs'
 import { PinIcon } from './FollowStar'
+import { ChevronRightIcon, PlusIcon } from './icons'
 import { TaskStatusIcon } from './TaskStatusMenu'
 
 type Load =
@@ -127,9 +128,7 @@ export function FollowMenu() {
           setOpen(true)
         }}
       >
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
+        <PlusIcon />
       </button>
       {open && (
         <div ref={wrapRef} className="follow-pop" style={pos} onKeyDown={onKeyDown}>
@@ -149,7 +148,7 @@ export function FollowMenu() {
                 onClick={() => openProject(p.id, true)}
               >
                 <span className="follow-name">{p.name}</span>
-                <span aria-hidden="true">›</span>
+                <ChevronRightIcon size={12} />
               </button>
             ))}
           </div>

@@ -234,4 +234,36 @@ describe('altura dos blocos laterais', () => {
     fireEvent.keyDown(grip, { key: 'Home' })
     expect(grip.getAttribute('aria-valuenow')).toBe('220')
   })
+
+  it('clicar fora só fecha o editor com os campos vazios', async () => {
+    await setup([])
+    fireEvent.click(screen.getByRole('button', { name: 'Novo atalho' }))
+    const dialog = screen.getByRole('dialog', { name: 'Novo atalho' })
+    const backdrop = dialog.parentElement!
+    fireEvent.change(within(dialog).getByLabelText('Nome'), { target: { value: 'Testes' } })
+    fireEvent.mouseDown(backdrop)
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    fireEvent.change(within(dialog).getByLabelText('Nome'), { target: { value: '' } })
+    fireEvent.mouseDown(backdrop)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('o bloco Time usa dica própria no lugar do title', async () => {
+    const data = mockupData()
+    const role = Object.values(data.roles)[0]!
+    role.description = 'Escreve o código das partes'
+    const api = new FakeApi(data)
+    const store = new AppStore(api)
+    await store.start()
+    await store.openProject('p1')
+    render(
+      <StoreProvider store={store}>
+        <SidePanels />
+      </StoreProvider>,
+    )
+    const row = screen.getByTestId(`team-row-${role.id}`)
+    expect(row.getAttribute('title')).toBeNull()
+    fireEvent.focus(row)
+    expect(screen.getByRole('tooltip').textContent).toBe('Escreve o código das partes')
+  })
 })

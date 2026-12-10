@@ -16,8 +16,38 @@ function clock(at: number): string {
   return new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
 
-function EventCard({ ev }: { ev: OverviewEvent }) {
+/** Entrega ainda sem detalhe: carregando ou com erro (com nova tentativa). */
+function DeliveryPending({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  return (
+    <article className="ov-card" data-testid="overview-delivery-pending">
+      <header>
+        <strong>Entrega</strong>
+      </header>
+      {failed ? (
+        <div className="body" role="alert">
+          Não deu para carregar a entrega.{' '}
+          <button type="button" className="ov-fold" onClick={onRetry}>
+            Tentar de novo
+          </button>
+        </div>
+      ) : (
+        <div className="body" role="status">
+          Carregando a entrega...
+        </div>
+      )}
+    </article>
+  )
+}
+
+function EventCard({
+  ev,
+  pending,
+}: {
+  ev: OverviewEvent
+  pending: { failed: boolean; retry: () => void } | null
+}) {
   const store = useStore()
+  if (pending) return <DeliveryPending failed={pending.failed} onRetry={pending.retry} />
   if (ev.question) return <QuestionBox key={ev.question.id} question={ev.question} />
   if (ev.blocked) {
     return (
@@ -107,16 +137,25 @@ export function OverviewView({ task }: { task: Task }) {
   const activity = useAppState((s) => s.activity)
   const statusDefs = useAppState((s) => s.statusDefs)
   const [expanded, setExpanded] = useState(false)
+  const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(new Set())
 
   // Entrega precisa do detalhe: pede uma vez por subtarefa pronta.
   const asked = useRef(new Set<string>())
+  const load = (id: string) => {
+    setFailedIds((f) => (f.has(id) ? new Set([...f].filter((x) => x !== id)) : f))
+    void store.loadDetail(id).then(() => {
+      if (!store.getState().details[id]) setFailedIds((f) => new Set(f).add(id))
+    })
+  }
   useEffect(() => {
     for (const s of subtasks ?? []) {
       if (s.state === 'completed' && !details[s.id] && !asked.current.has(s.id)) {
         asked.current.add(s.id)
-        void store.loadDetail(s.id)
+        load(s.id)
       }
     }
+    // load só usa o store e setState
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subtasks, details, store])
 
   const o = buildOverview(task, subtasks ?? [], questions, details, roles, activity)
@@ -179,7 +218,14 @@ export function OverviewView({ task }: { task: Task }) {
               <span className="who">{ev.who}</span>
               {ev.text}
               {ev.sub && <span className="sub"> “{ev.sub}”</span>}
-              <EventCard ev={ev} />
+              <EventCard
+                ev={ev}
+                pending={
+                  ev.kind === 'delivered' && !ev.delivery && !details[ev.id.slice(4)]
+                    ? { failed: failedIds.has(ev.id.slice(4)), retry: () => load(ev.id.slice(4)) }
+                    : null
+                }
+              />
             </div>
           </li>
         ))}

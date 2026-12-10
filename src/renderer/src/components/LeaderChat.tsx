@@ -15,6 +15,7 @@ import {
 } from './ActivityView'
 import { partNumbers } from './overviewTimeline'
 import { QuestionBox } from './DeliveryView'
+import { ChevronDownIcon, ChevronRightIcon, CloseIcon, PlusIcon } from './icons'
 import { LeaderMarkdown } from './leaderMarkdown'
 import './leaderChat.css'
 
@@ -75,7 +76,9 @@ function ChatTool({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span aria-hidden="true">
+          {open ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
+        </span>
         <span className={given ? 'lc-tool-name plain' : 'lc-tool-name'}>{label}</span>
         <span className={`lc-tool-state${block.failed ? ' bad' : ''}`}>
           {summary && !block.failed ? summary : state}
@@ -242,7 +245,9 @@ function Thought({ text }: { text: string }) {
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span aria-hidden="true">
+          {open ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
+        </span>
         <span className="lc-tool-name">Pensou</span>
       </button>
       {open && <p className="lc-thought">{text}</p>}
@@ -351,6 +356,21 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
   }, [store, task.id, attempt])
 
   const working = isLeaderWorking(events)
+  // Anuncia só o fim de cada turno, nunca o texto em tempo real.
+  const turnEnds = events.filter((e) => e.payload.kind === 'turn_end').length
+  const seenEnds = useRef<{ taskId: string; n: number } | null>(null)
+  const [announce, setAnnounce] = useState('')
+  useEffect(() => {
+    if (phase !== 'ready') return
+    const seen = seenEnds.current
+    if (seen && seen.taskId === task.id && turnEnds > seen.n) {
+      // O espaço final força nova leitura quando a frase se repete.
+      setAnnounce(`O Líder terminou de responder.${turnEnds % 2 ? '' : ' '}`)
+    } else if (!seen || seen.taskId !== task.id) {
+      setAnnounce('')
+    }
+    seenEnds.current = { taskId: task.id, n: turnEnds }
+  }, [turnEnds, phase, task.id])
   useEffect(() => {
     if (!working) return
     const id = setInterval(() => setNow(Date.now()), 15_000)
@@ -462,6 +482,9 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
 
   return (
     <div className="lc" data-testid="leader-chat">
+      <div className="sr-only" role="status" aria-live="polite" data-testid="leader-announce">
+        {announce}
+      </div>
       <div
         className="lc-thread"
         ref={threadRef}
@@ -548,7 +571,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
                     aria-label={`Remover ${f.name}`}
                     onClick={() => setFiles(files.filter((_, k) => k !== i))}
                   >
-                    ×
+                    <CloseIcon size={12} />
                   </button>
                 </span>
               ))}
@@ -575,7 +598,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
               aria-label="Anexar arquivo"
               onClick={() => pickRef.current?.click()}
             >
-              +
+              <PlusIcon />
             </button>
             <input
               ref={pickRef}

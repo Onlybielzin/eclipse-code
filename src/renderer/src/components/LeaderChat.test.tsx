@@ -505,4 +505,17 @@ describe('LeaderChat: foco', () => {
     )
     expect(document.activeElement).toBe(box())
   })
+
+  it('anuncia só o fim de cada turno, sem ler o texto ao vivo', async () => {
+    const { api } = await open([prompt(1, 'faça'), end(2)])
+    await screen.findByText('faça')
+    const region = screen.getByTestId('leader-announce')
+    expect(region.textContent).toBe('')
+    act(() =>
+      api.emitDomain({ type: 'leader_activity.appended', events: [text(3, 'pensando alto')] }),
+    )
+    expect(region.textContent).toBe('')
+    act(() => api.emitDomain({ type: 'leader_activity.appended', events: [end(4)] }))
+    expect(region.textContent?.trim()).toBe('O Líder terminou de responder.')
+  })
 })
