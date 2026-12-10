@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.38 - 2026-12-10
+
+- Reinício do app: o Líder que estava trabalhando quando o app reiniciou agora recebe um aviso e volta ao trabalho sozinho. O Líder que estava parado continua parado, sem gastar cota. Se você parou o Líder de propósito, ele também continua parado.
+
 ## 0.1.37 - 2026-12-10
 
 - Chat do Líder e terminal em dia: quando o Líder volta do terminal para o chat (ou o app reinicia), o chat mostra também o que foi feito no terminal, com a marca "Feito no terminal". Não gasta token e não repete mensagens.
