@@ -59,6 +59,7 @@ import {
   type Session,
   type SessionEndReason,
   type SessionId,
+  type Shortcut,
   type Subtask,
   type SubtaskFailureCode,
   type SubtaskId,
@@ -89,6 +90,7 @@ import type {
   LeaderNoticeStore,
   OpenSessionRecord,
   SaveRoleInput,
+  SaveShortcutInput,
   StartTurnRecord,
   TaskService,
   TransitionSubtaskPatch,
@@ -487,6 +489,59 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       if (this.store.isRoleDeleted(id)) return
       this.store.deleteRole(id)
       this.emit({ type: 'role.deleted', roleId: id, projectId: role.projectId })
+    })
+  }
+
+  // -------------------------------------------------------------------------
+  // Atalhos de comando
+  // -------------------------------------------------------------------------
+
+  listShortcuts(projectId: ProjectId): Shortcut[] {
+    this.getProject(projectId)
+    return this.store.listShortcuts(projectId)
+  }
+
+  saveShortcut(input: SaveShortcutInput): Shortcut {
+    const name = input.name.trim()
+    const command = input.command.trim()
+    if (!name || name.length > 60) {
+      throw new DomainError('invalid_input', 'o nome do atalho precisa ter de 1 a 60 caracteres')
+    }
+    if (!command || command.length > 2_000) {
+      throw new DomainError(
+        'invalid_input',
+        'o comando do atalho precisa ter de 1 a 2000 caracteres',
+      )
+    }
+    return this.write(() => {
+      if (input.projectId !== null) this.getProject(input.projectId)
+      const now = this.clock.now()
+      const existing = input.shortcutId ? this.store.getShortcut(input.shortcutId) : null
+      if (input.shortcutId && !existing) throw notFound('atalho', input.shortcutId)
+      const draft: Shortcut = {
+        id: existing?.id ?? this.ids.newId(),
+        projectId: input.projectId,
+        name,
+        command,
+        position: existing?.position ?? 0,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      }
+      if (existing) this.store.updateShortcut(draft)
+      else this.store.insertShortcut(draft)
+      // A posicao de um atalho novo e definida pelo banco (MAX + 1): le de volta.
+      const shortcut = this.store.getShortcut(draft.id) ?? draft
+      this.emit({ type: 'shortcut.upserted', shortcut })
+      return shortcut
+    })
+  }
+
+  deleteShortcut(id: string): void {
+    this.write(() => {
+      const shortcut = this.store.getShortcut(id)
+      if (!shortcut) throw notFound('atalho', id)
+      this.store.deleteShortcut(id)
+      this.emit({ type: 'shortcut.removed', shortcutId: id, projectId: shortcut.projectId })
     })
   }
 

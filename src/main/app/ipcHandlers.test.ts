@@ -28,6 +28,7 @@ function handlersFor(service: AppServices['tasks']) {
       brain: {} as AppServices['brain'],
       worktrees: {} as AppServices['worktrees'],
       taskProcesses: { owns: () => false } as unknown as AppServices['taskProcesses'],
+      taskTerminals: { owns: () => false } as unknown as AppServices['taskTerminals'],
     },
     { homeDir: '/home/vings' },
   )
@@ -49,6 +50,7 @@ describe('projects.add', () => {
           },
         } as unknown as AppServices['worktrees'],
         taskProcesses: { owns: () => false } as unknown as AppServices['taskProcesses'],
+        taskTerminals: { owns: () => false } as unknown as AppServices['taskTerminals'],
       },
       { homeDir: '/home/vings' },
     )
@@ -138,6 +140,7 @@ describe('leader.send', () => {
         brain: {} as AppServices['brain'],
         worktrees: {} as AppServices['worktrees'],
         taskProcesses: { owns: () => false } as unknown as AppServices['taskProcesses'],
+        taskTerminals: { owns: () => false } as unknown as AppServices['taskTerminals'],
       },
       { homeDir: '/home/vings', attachmentsDir: dir },
     )
@@ -171,7 +174,14 @@ describe('leader.send', () => {
     const send = (text: string, attachments: unknown[]) =>
       route({ channel: 'leader.send', input: { taskId: fx.task.id, text, attachments } })
     expect(code(await send('  ', []))).toMatchObject({ code: 'invalid_input' })
-    expect(code(await send('x', Array.from({ length: 6 }, (_, i) => file(`a${i}.txt`))))).toMatchObject({
+    expect(
+      code(
+        await send(
+          'x',
+          Array.from({ length: 6 }, (_, i) => file(`a${i}.txt`)),
+        ),
+      ),
+    ).toMatchObject({
       code: 'invalid_input',
     })
     expect(code(await send('x', [file('..')]))).toMatchObject({ code: 'invalid_input' })
@@ -222,6 +232,7 @@ describe('tasks.running', () => {
         brain: {} as AppServices['brain'],
         worktrees: {} as AppServices['worktrees'],
         taskProcesses: { owns: () => false } as unknown as AppServices['taskProcesses'],
+        taskTerminals: { owns: () => false } as unknown as AppServices['taskTerminals'],
       },
       { homeDir: '/home/vings' },
     )

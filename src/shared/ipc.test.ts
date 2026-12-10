@@ -178,3 +178,27 @@ describe('parseIpcInvokeRequest', () => {
     ).toBe(true)
   })
 })
+
+describe('atalhos e terminais da tarefa', () => {
+  const ok = (channel: string, input: unknown) => parseIpcInvokeRequest({ channel, input }).ok
+  it('shortcuts.save valida nome, comando e projectId', () => {
+    const base = { projectId: null, name: 'Testes', command: 'pnpm test' }
+    expect(ok('shortcuts.save', base)).toBe(true)
+    expect(ok('shortcuts.save', { ...base, projectId: 'p1', id: 's1' })).toBe(true)
+    expect(ok('shortcuts.save', { ...base, name: '   ' })).toBe(false)
+    expect(ok('shortcuts.save', { ...base, name: 'x'.repeat(61) })).toBe(false)
+    expect(ok('shortcuts.save', { ...base, command: '  ' })).toBe(false)
+    expect(ok('shortcuts.save', { ...base, command: 'x'.repeat(2001) })).toBe(false)
+    expect(ok('shortcuts.save', { name: 'a', command: 'b' })).toBe(false)
+    expect(ok('shortcuts.save', { ...base, extra: 1 })).toBe(false)
+  })
+  it('taskTerminals.open aceita só command, title e shortcutId opcionais', () => {
+    expect(ok('taskTerminals.open', { taskId: 't' })).toBe(true)
+    expect(
+      ok('taskTerminals.open', { taskId: 't', command: 'ls', title: 'Lista', shortcutId: 's' }),
+    ).toBe(true)
+    expect(ok('taskTerminals.open', { taskId: 't', command: '   ' })).toBe(false)
+    expect(ok('taskTerminals.open', { taskId: 't', cwd: '/' })).toBe(false)
+    expect(ok('taskTerminals.close', { taskId: 't' })).toBe(false)
+  })
+})

@@ -21,6 +21,7 @@ import type {
   Project,
   Role,
   Session,
+  Shortcut,
   Subtask,
   Task,
   TaskStatusDefinition,
@@ -216,6 +217,39 @@ export interface TaskProcessState {
   /** Ja saiu pelo menos uma vez ("Ultimo: parou (codigo N)"). */
   exited: boolean
   /** Pasta base da tarefa (worktree ou raiz do projeto). */
+  cwd: string
+}
+
+/** Maximo de terminais abertos (vivos ou ja encerrados e nao fechados) por tarefa. */
+export const MAX_TASK_TERMINALS = 8
+
+export const TASK_TERMINAL_STATUSES = ['running', 'exited'] as const
+export type TaskTerminalStatus = (typeof TASK_TERMINAL_STATUSES)[number]
+
+/** Um terminal da worktree da tarefa (aba interna da aba Terminal). So em memoria no main. */
+export interface TaskTerminal {
+  id: string
+  taskId: string
+  title: string
+  /** null = shell interativo (`$SHELL -l`); senao roda `$SHELL -lc <command>`. */
+  command: string | null
+  /** Atalho que originou o terminal, se foi aberto por um. */
+  shortcutId: string | null
+  status: TaskTerminalStatus
+  /** Codigo da saida; null enquanto roda ou se morreu por sinal. */
+  exitCode: number | null
+  /** Serve de sessionId em terminal.write/resize e nos eventos terminal.data/exit. */
+  ptyId: string
+  createdAt: number
+}
+
+export interface TaskTerminalAttach {
+  terminal: TaskTerminal
+  cols: number
+  rows: number
+  /** Saida recente (ring buffer do main), tambem depois que o processo saiu. */
+  scrollback: string
+  /** Pasta onde o terminal roda (worktree ou raiz do projeto). */
   cwd: string
 }
 
@@ -490,6 +524,43 @@ export const ipcCommands = {
     z.object({ taskId: idSchema, kind: taskProcessKindSchema }).strict(),
   ),
 
+  /** Terminais da tarefa, na ordem de abertura. [] se nenhum. */
+  'taskTerminals.list': command<TaskTerminal[]>()(z.object({ taskId: idSchema }).strict()),
+  /** Abre um terminal novo na pasta da tarefa. Sem command abre um shell. Limite: MAX_TASK_TERMINALS. */
+  'taskTerminals.open': command<TaskTerminal>()(
+    z
+      .object({
+        taskId: idSchema,
+        command: z.string().trim().min(1).max(2_000).optional(),
+        title: titleSchema.optional(),
+        shortcutId: idSchema.optional(),
+      })
+      .strict(),
+  ),
+  /** Mata o processo e tira o terminal da lista. */
+  'taskTerminals.close': command<void>()(
+    z.object({ taskId: idSchema, terminalId: idSchema }).strict(),
+  ),
+  /** Estado do terminal (sem abrir nada): para a tela ligar o xterm e repintar o scrollback. */
+  'taskTerminals.attach': command<TaskTerminalAttach>()(
+    z.object({ taskId: idSchema, terminalId: idSchema }).strict(),
+  ),
+
+  /** Atalhos do projeto mais os globais, na ordem de position. */
+  'shortcuts.list': command<Shortcut[]>()(z.object({ projectId: idSchema }).strict()),
+  /** Sem id cria; com id edita. projectId null = vale em todos os projetos. */
+  'shortcuts.save': command<Shortcut>()(
+    z
+      .object({
+        id: idSchema.optional(),
+        projectId: idSchema.nullable(),
+        name: z.string().trim().min(1).max(60),
+        command: z.string().trim().min(1).max(2_000),
+      })
+      .strict(),
+  ),
+  'shortcuts.delete': command<void>()(z.object({ id: idSchema }).strict()),
+
   /** Perguntas abertas de "Precisa de voce" no projeto. */
   'questions.list': command<UserQuestion[]>()(z.object({ projectId: idSchema }).strict()),
   'questions.answer': command<UserQuestion>()(
@@ -585,6 +656,8 @@ export interface IpcEvents {
   /** Saida do terminal do Lider. Volume alto; nao passa pelo SQLite. */
   'terminal.data': { sessionId: string; data: string }
   'terminal.exit': { sessionId: string; exitCode: number | null; signal: string | null }
+  /** A lista de terminais da tarefa mudou (abriu, fechou, saiu): a lista inteira, na ordem. */
+  'taskTerminals.changed': { taskId: string; terminals: TaskTerminal[] }
   /** Um evento novo do SSE do second-brain. */
   'brain.activity': BrainActivityEvent
   /** Historico enviado ao abrir o SSE. */
@@ -608,6 +681,7 @@ export const IPC_EVENT_CHANNELS = [
   'leader.activity',
   'terminal.data',
   'terminal.exit',
+  'taskTerminals.changed',
   'brain.activity',
   'brain.history',
   'update.state',

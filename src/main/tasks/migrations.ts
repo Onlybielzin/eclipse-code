@@ -414,6 +414,24 @@ export const MIGRATIONS: readonly Migration[] = [
     // Lista de {path, name, mime_type}: arquivos da mensagem do usuario (a pasta do app guarda o arquivo).
     sql: `ALTER TABLE leader_notices ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]';`,
   },
+  {
+    version: 19,
+    name: 'atalhos de comando',
+    // project_id NULL = vale em todos os projetos. position e global (MAX + 1 ao criar).
+    // tasks.start_command fica sem uso: nao vira atalho (decisao do Lider).
+    sql: `
+      CREATE TABLE shortcuts (
+        id TEXT PRIMARY KEY,
+        project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        command TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX shortcuts_by_project ON shortcuts(project_id, position);
+    `,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

@@ -41,7 +41,7 @@ import {
   type RecoveryReport,
   type SqliteTaskService,
 } from '../tasks'
-import { createPtyHost, TaskProcesses, type PtyHostOptions } from '../terminal'
+import { createPtyHost, TaskProcesses, TaskTerminals, type PtyHostOptions } from '../terminal'
 import { createWorktreeService } from '../worktree'
 import { AppTeamCoordinator, silentLogger, type AppLogger } from './teamCoordinator'
 import { createUserAlerts, type SystemNotifier, type UserAlerts } from './userAlerts'
@@ -84,12 +84,16 @@ export interface AppServicesOptions {
 export interface AppServices {
   brain: BrainService
   /** app_settings do SQLite (acesso remoto grava aqui). */
-  settings: { getSetting(key: string): string | null; setSetting(key: string, valueJson: string): void }
+  settings: {
+    getSetting(key: string): string | null
+    setSetting(key: string, valueJson: string): void
+  }
   alerts: UserAlerts
   tasks: SqliteTaskService
   coordinator: AppTeamCoordinator
   ptyHost: PtyHost
   taskProcesses: TaskProcesses
+  taskTerminals: TaskTerminals
   worktrees: WorktreeService
   leader: LeaderModule
   members: AcpMemberRuntime
@@ -162,7 +166,9 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
   // Segunda instancia, so para Lideres: turno longo (subtarefas_esperar segura ate 30 min).
   // coordinator nasce depois; os ouvintes abaixo so rodam depois da partida.
   let coordinatorRef: AppTeamCoordinator | null = null
-  const acpLeaderListeners = new Set<(event: { type: string; sessionId: string; activity?: string }) => void>()
+  const acpLeaderListeners = new Set<
+    (event: { type: string; sessionId: string; activity?: string }) => void
+  >()
   const leaderAgents = new AcpMemberRuntime(
     {
       clock,
@@ -173,7 +179,8 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     {
       logger: { info: log.info.bind(log), warn: log.warn.bind(log) },
       ...options.acp,
-      onCommands: (sessionId, commands) => coordinatorRef?.recordLeaderCommands(sessionId, commands),
+      onCommands: (sessionId, commands) =>
+        coordinatorRef?.recordLeaderCommands(sessionId, commands),
     },
   )
   const isAcpLeader = (sessionId: string): boolean => {
@@ -195,10 +202,19 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
         : (leader.relay.offer?.(sessionId, notices) ?? Promise.resolve([...notices])),
     // Lider ACP nao tem terminal para acordar: a fila abre o turno sozinha. true = nada a fazer.
     wake: (sessionId) =>
-      isAcpLeader(sessionId) ? Promise.resolve(true) : (leader.relay.wake?.(sessionId) ?? Promise.resolve(false)),
+      isAcpLeader(sessionId)
+        ? Promise.resolve(true)
+        : (leader.relay.wake?.(sessionId) ?? Promise.resolve(false)),
   }
   const leaderEvents = {
-    onEvent(listener: (event: { type: string; sessionId: string; activity?: string; ids?: number[] }) => void): Unsubscribe {
+    onEvent(
+      listener: (event: {
+        type: string
+        sessionId: string
+        activity?: string
+        ids?: number[]
+      }) => void,
+    ): Unsubscribe {
       const offPty = leader.sessions.onEvent(listener)
       acpLeaderListeners.add(listener)
       return () => {
@@ -233,6 +249,11 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     tasks,
     ...(options.terminalSize ? { size: options.terminalSize } : {}),
   })
+  const taskTerminals = new TaskTerminals({
+    ptyHost,
+    tasks,
+    ...(options.terminalSize ? { size: options.terminalSize } : {}),
+  })
   const worktrees = createWorktreeService()
   const alerts = createUserAlerts({
     lookup: (taskId) => {
@@ -252,7 +273,12 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
   const coordinator = new AppTeamCoordinator({
     tasks,
     ptyHost,
-    taskProcesses,
+    taskProcesses: {
+      stopTask: (taskId) => {
+        taskProcesses.stopTask(taskId)
+        taskTerminals.stopTask(taskId)
+      },
+    },
     leader,
     members,
     ...(options.acpLeaders === false ? {} : { leaderAgents }),
@@ -333,7 +359,8 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     ptyHost.onData((ptyId, data) => {
       // Processo de aba nao tem Session: o ptyId faz de sessionId.
       const sessionId =
-        coordinator.sessionForPty(ptyId) ?? (taskProcesses.owns(ptyId) ? ptyId : null)
+        coordinator.sessionForPty(ptyId) ??
+        (taskProcesses.owns(ptyId) || taskTerminals.owns(ptyId) ? ptyId : null)
       if (sessionId) emitUi({ channel: 'terminal.data', payload: { sessionId, data } })
     }),
     taskProcesses.onExit((ptyId, exit) =>
@@ -341,6 +368,15 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
         channel: 'terminal.exit',
         payload: { sessionId: ptyId, exitCode: exit.exitCode, signal: exit.signal },
       }),
+    ),
+    taskTerminals.onExit((ptyId, exit) =>
+      emitUi({
+        channel: 'terminal.exit',
+        payload: { sessionId: ptyId, exitCode: exit.exitCode, signal: exit.signal },
+      }),
+    ),
+    taskTerminals.onChange((taskId, terminals) =>
+      emitUi({ channel: 'taskTerminals.changed', payload: { taskId, terminals } }),
     ),
     coordinator.onLeaderTerminalExit((payload) => emitUi({ channel: 'terminal.exit', payload })),
   ]
@@ -360,6 +396,7 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     coordinator,
     ptyHost,
     taskProcesses,
+    taskTerminals,
     worktrees,
     leader,
     members,
@@ -386,6 +423,7 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
         turnRelay.stop()
         for (const off of offs.splice(0)) off()
         taskProcesses.dispose()
+        taskTerminals.dispose()
         uiListeners.clear()
         await bridge.stop()
         await leader.dispose()

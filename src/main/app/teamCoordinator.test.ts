@@ -1086,6 +1086,7 @@ describe('pergunta respondida no terminal do Líder', () => {
         brain: {} as AppServices['brain'],
         worktrees: {} as AppServices['worktrees'],
         taskProcesses: { owns: () => false } as unknown as AppServices['taskProcesses'],
+        taskTerminals: { owns: () => false } as unknown as AppServices['taskTerminals'],
       }),
     )
     return { h, leader, question, route }

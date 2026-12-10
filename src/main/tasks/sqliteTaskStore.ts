@@ -44,6 +44,7 @@ import type {
   TaskWorkflowStatus,
   CustomStatusBehavior,
   CustomTaskStatus,
+  Shortcut,
   Turn,
   TurnError,
   RoleAccess,
@@ -110,6 +111,18 @@ function toProject(r: Row): Project {
     id: str(r['id']),
     name: str(r['name']),
     rootPath: str(r['root_path']),
+    createdAt: num(r['created_at']),
+    updatedAt: num(r['updated_at']),
+  }
+}
+
+function toShortcut(r: Row): Shortcut {
+  return {
+    id: str(r['id']),
+    projectId: strOrNull(r['project_id']),
+    name: str(r['name']),
+    command: str(r['command']),
+    position: num(r['position']),
     createdAt: num(r['created_at']),
     updatedAt: num(r['updated_at']),
   }
@@ -352,16 +365,13 @@ export class SqliteTaskStore implements TaskStore {
     )
   }
   listCustomStatuses(): CustomTaskStatus[] {
-    return this.all(
-      'SELECT * FROM custom_task_statuses ORDER BY created_at, rowid',
-      (r) => ({
-        id: str(r['id']),
-        name: str(r['name']),
-        color: str(r['color']),
-        behavior: str(r['behavior']) as CustomStatusBehavior,
-        createdAt: num(r['created_at']),
-      }),
-    )
+    return this.all('SELECT * FROM custom_task_statuses ORDER BY created_at, rowid', (r) => ({
+      id: str(r['id']),
+      name: str(r['name']),
+      color: str(r['color']),
+      behavior: str(r['behavior']) as CustomStatusBehavior,
+      createdAt: num(r['created_at']),
+    }))
   }
   insertCustomStatus(s: CustomTaskStatus): void {
     this.run(
@@ -370,7 +380,12 @@ export class SqliteTaskStore implements TaskStore {
       { ...s },
     )
   }
-  updateCustomStatus(id: string, name: string, color: string, behavior: CustomStatusBehavior): void {
+  updateCustomStatus(
+    id: string,
+    name: string,
+    color: string,
+    behavior: CustomStatusBehavior,
+  ): void {
     this.run(
       'UPDATE custom_task_statuses SET name = @name, color = @color, behavior = @behavior WHERE id = @id',
       { id, name, color, behavior },
@@ -398,7 +413,9 @@ export class SqliteTaskStore implements TaskStore {
     )
   }
   countTasksByWorkflowStatus(): Record<string, number> {
-    return this.countBy('SELECT workflow_status AS k, COUNT(*) AS n FROM tasks GROUP BY workflow_status')
+    return this.countBy(
+      'SELECT workflow_status AS k, COUNT(*) AS n FROM tasks GROUP BY workflow_status',
+    )
   }
   countTasksByCustomStatus(): Record<string, number> {
     return this.countBy(
@@ -436,8 +453,40 @@ export class SqliteTaskStore implements TaskStore {
       this.run(`DELETE FROM subtasks WHERE task_id IN ${taskIds}`, { id })
       this.run(`DELETE FROM tasks WHERE project_id = @id`, { id })
       this.run(`DELETE FROM roles WHERE project_id = @id`, { id })
+      this.run(`DELETE FROM shortcuts WHERE project_id = @id`, { id })
       this.run(`DELETE FROM projects WHERE id = @id`, { id })
     })
+  }
+
+  // --- shortcuts ----------------------------------------------------------
+
+  listShortcuts(projectId: ProjectId): Shortcut[] {
+    return this.all(
+      'SELECT * FROM shortcuts WHERE project_id IS NULL OR project_id = ? ORDER BY position, created_at, id',
+      toShortcut,
+      projectId,
+    )
+  }
+  getShortcut(id: string): Shortcut | null {
+    return this.one('SELECT * FROM shortcuts WHERE id = ?', toShortcut, id)
+  }
+  insertShortcut(s: Shortcut): void {
+    this.run(
+      `INSERT INTO shortcuts (id, project_id, name, command, position, created_at, updated_at)
+       VALUES (@id, @projectId, @name, @command,
+               (SELECT COALESCE(MAX(position) + 1, 0) FROM shortcuts), @createdAt, @updatedAt)`,
+      { ...s },
+    )
+  }
+  updateShortcut(s: Shortcut): void {
+    this.run(
+      `UPDATE shortcuts SET project_id = @projectId, name = @name, command = @command,
+         updated_at = @updatedAt WHERE id = @id`,
+      { ...s },
+    )
+  }
+  deleteShortcut(id: string): void {
+    this.run('DELETE FROM shortcuts WHERE id = @id', { id })
   }
 
   // --- roles --------------------------------------------------------------

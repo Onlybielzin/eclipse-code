@@ -28,7 +28,10 @@ export interface IpcHandlerOptions {
 }
 
 export function createIpcHandlers(
-  services: Pick<AppServices, 'tasks' | 'coordinator' | 'brain' | 'taskProcesses' | 'worktrees'>,
+  services: Pick<
+    AppServices,
+    'tasks' | 'coordinator' | 'brain' | 'taskProcesses' | 'taskTerminals' | 'worktrees'
+  >,
   options: IpcHandlerOptions = {},
 ): Omit<
   IpcCommandHandlers,
@@ -44,7 +47,7 @@ export function createIpcHandlers(
   | 'remote.rotateToken'
   | 'remote.testNotify'
 > {
-  const { tasks, coordinator, brain, taskProcesses, worktrees } = services
+  const { tasks, coordinator, brain, taskProcesses, taskTerminals, worktrees } = services
   const homeDir = options.homeDir ?? homedir()
   const attachmentsDir = options.attachmentsDir ?? join(tmpdir(), 'eclipse-code-attachments')
   // Pasta da revisao: a worktree da tarefa, ou a raiz do projeto (mistura o trabalho de outras tarefas).
@@ -166,17 +169,41 @@ export function createIpcHandlers(
     'terminal.write': async (input) =>
       taskProcesses.owns(input.sessionId)
         ? taskProcesses.write(input.sessionId, input.data)
-        : coordinator.writeTerminal(input.sessionId, input.data),
+        : taskTerminals.owns(input.sessionId)
+          ? taskTerminals.write(input.sessionId, input.data)
+          : coordinator.writeTerminal(input.sessionId, input.data),
     'terminal.resize': async (input) =>
       taskProcesses.owns(input.sessionId)
         ? taskProcesses.resize(input.sessionId, input.cols, input.rows)
-        : coordinator.resizeTerminal(input.sessionId, input.cols, input.rows),
+        : taskTerminals.owns(input.sessionId)
+          ? taskTerminals.resize(input.sessionId, input.cols, input.rows)
+          : coordinator.resizeTerminal(input.sessionId, input.cols, input.rows),
 
     'tasks.setStartCommand': async (input) =>
       tasks.setTaskStartCommand(input.taskId, input.command, input.dir),
     'taskProcess.attach': async (input) => taskProcesses.attach(input.taskId, input.kind),
     'taskProcess.start': (input) => taskProcesses.start(input.taskId, input.kind, input.restart),
     'taskProcess.stop': async (input) => taskProcesses.stop(input.taskId, input.kind),
+
+    'taskTerminals.list': async (input) => taskTerminals.list(input.taskId),
+    'taskTerminals.open': (input) =>
+      taskTerminals.open(input.taskId, {
+        command: input.command,
+        title: input.title,
+        shortcutId: input.shortcutId,
+      }),
+    'taskTerminals.close': async (input) => taskTerminals.close(input.taskId, input.terminalId),
+    'taskTerminals.attach': async (input) => taskTerminals.attach(input.taskId, input.terminalId),
+
+    'shortcuts.list': async (input) => tasks.listShortcuts(input.projectId),
+    'shortcuts.save': async (input) =>
+      tasks.saveShortcut({
+        shortcutId: input.id,
+        projectId: input.projectId,
+        name: input.name,
+        command: input.command,
+      }),
+    'shortcuts.delete': async (input) => tasks.deleteShortcut(input.id),
 
     'questions.list': async (input) => tasks.listOpenQuestions(input.projectId),
     'questions.answer': (input) => coordinator.answerUserQuestion(input.questionId, input.answers),

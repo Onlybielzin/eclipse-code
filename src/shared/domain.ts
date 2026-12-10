@@ -799,6 +799,17 @@ export interface UserQuestion {
   answeredAt: EpochMs | null
 }
 
+/** Comando salvo com nome. projectId null = vale em todos os projetos. */
+export interface Shortcut {
+  id: string
+  projectId: ProjectId | null
+  name: string
+  command: string
+  position: number
+  createdAt: EpochMs
+  updatedAt: EpochMs
+}
+
 // ---------------------------------------------------------------------------
 // Eventos de dominio (main -> tela)
 // ---------------------------------------------------------------------------
@@ -821,6 +832,8 @@ export type DomainEvent =
   | { type: 'activity.appended'; events: ActivityEvent[] }
   | { type: 'leader_activity.appended'; events: LeaderActivityEvent[] }
   | { type: 'question.upserted'; question: UserQuestion }
+  | { type: 'shortcut.upserted'; shortcut: Shortcut }
+  | { type: 'shortcut.removed'; shortcutId: string; projectId: ProjectId | null }
   /** A lista de status (nome, cor, personalizados) mudou: a tela recarrega taskStatuses.list. */
   | { type: 'task_statuses.changed' }
 

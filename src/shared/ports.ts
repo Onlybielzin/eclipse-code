@@ -41,6 +41,7 @@ import type {
   RoleId,
   Session,
   SessionEndReason,
+  Shortcut,
   SessionId,
   SessionKind,
   Subtask,
@@ -133,6 +134,13 @@ export interface TaskStore {
   updateRole(role: Role): void
   deleteRole(id: RoleId): void
 
+  /** Atalhos do projeto mais os globais, por position. */
+  listShortcuts(projectId: ProjectId): Shortcut[]
+  getShortcut(id: string): Shortcut | null
+  insertShortcut(shortcut: Shortcut): void
+  updateShortcut(shortcut: Shortcut): void
+  deleteShortcut(id: string): void
+
   listTasks(projectId: ProjectId, options: { includeArchived: boolean }): Task[]
   getTask(id: TaskId): Task | null
   insertTask(task: Task): void
@@ -186,6 +194,14 @@ export interface TaskStore {
 // ---------------------------------------------------------------------------
 // tasks/: servico de dominio (unico escritor)
 // ---------------------------------------------------------------------------
+
+export interface SaveShortcutInput {
+  shortcutId?: string | undefined
+  /** null = vale em todos os projetos. */
+  projectId: ProjectId | null
+  name: string
+  command: string
+}
 
 export interface SaveRoleInput {
   projectId: ProjectId
@@ -296,6 +312,12 @@ export interface TaskService {
   findRoleByName(projectId: ProjectId, name: string): Role | null
   saveRole(input: SaveRoleInput): Role
   deleteRole(id: RoleId): void
+
+  /** Atalhos do projeto mais os globais (projectId null), na ordem de position. */
+  listShortcuts(projectId: ProjectId): Shortcut[]
+  /** Sem shortcutId cria; com shortcutId edita (mantem a posicao e pode trocar o escopo). */
+  saveShortcut(input: SaveShortcutInput): Shortcut
+  deleteShortcut(id: string): void
 
   listTasks(projectId: ProjectId, options: { includeArchived: boolean }): Task[]
   getTask(id: TaskId): Task
