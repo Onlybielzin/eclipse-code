@@ -70,8 +70,15 @@ export function countCompleted(subtasks: readonly Subtask[]): number {
   return subtasks.filter((s) => s.state === 'completed').length
 }
 
-export function openQuestions(questions: readonly UserQuestion[]): UserQuestion[] {
-  return questions.filter((q) => q.status === 'open')
+/**
+ * Perguntas que pedem você agora. Com `onHold`, tira as de tarefas em espera: a tela delas
+ * mostra Retomar no lugar da pergunta (mesma regra do contador do seletor de projetos).
+ */
+export function openQuestions(
+  questions: readonly UserQuestion[],
+  onHold: ReadonlySet<string> = new Set(),
+): UserQuestion[] {
+  return questions.filter((q) => q.status === 'open' && !onHold.has(q.taskId))
 }
 
 /** Ordem dos status abertos na ordenacao "Status" e nos grupos. */

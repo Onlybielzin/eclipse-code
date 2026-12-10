@@ -353,6 +353,18 @@ describe('tela de 3 colunas', () => {
     expect(within(row).queryByText('conversa solta')).toBeNull()
   })
 
+  it('pergunta de tarefa Em espera não conta no "precisa de você"', async () => {
+    const data = mockupData()
+    const asked = new Set(data.questions.filter((q) => q.status === 'open').map((q) => q.taskId))
+    data.tasks = data.tasks.map((t) =>
+      asked.has(t.id) ? { ...t, workflowStatus: 'em_espera' as const } : t,
+    )
+    await renderApp(data)
+    const need = screen.getByTestId('need-you')
+    expect(need.textContent).toMatch(/^0 precisa/)
+    expect(need).toHaveProperty('disabled', true)
+  })
+
   it('mostra a lista, subtarefas e o contador "precisa de você"', async () => {
     await renderApp()
     const list = screen.getByRole('region', { name: 'Tarefas' })

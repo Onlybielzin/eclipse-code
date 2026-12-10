@@ -318,11 +318,22 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
   }
 
   summarizeProjects(): ProjectSummary[] {
-    return this.store.listProjects().map((project) => ({
-      projectId: project.id,
-      openTasks: this.store.listTasks(project.id, { includeArchived: false }).length,
-      needsYou: this.store.listOpenQuestions(project.id).length,
-    }))
+    return this.store.listProjects().map((project) => {
+      const tasks = this.store.listTasks(project.id, { includeArchived: false })
+      // Tarefa em espera esconde a pergunta na tela: não conta como "precisa de você".
+      const waiting = new Set(tasks.filter((t) => this.isOnHold(t)).map((t) => t.id))
+      return {
+        projectId: project.id,
+        openTasks: tasks.length,
+        needsYou: this.store.listOpenQuestions(project.id).filter((q) => !waiting.has(q.taskId))
+          .length,
+      }
+    })
+  }
+
+  /** Em espera, ou personalizado que para os agentes: a tela mostra Retomar no lugar da pergunta. */
+  private isOnHold(task: Task): boolean {
+    return task.workflowStatus === 'em_espera' || this.customBehavior(task) === 'standby'
   }
 
   getProject(id: ProjectId): Project {
@@ -1881,9 +1892,8 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         if (
           !task ||
           task.status !== 'open' ||
-          task.workflowStatus === 'em_espera' ||
           task.workflowStatus === 'esperando_outra' ||
-          this.customBehavior(task) === 'standby'
+          this.isOnHold(task)
         )
           continue
         if (this.getLiveLeaderSession(taskId)) continue

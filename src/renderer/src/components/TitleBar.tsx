@@ -11,7 +11,20 @@ export function TitleBar() {
   const store = useStore()
   const questions = useAppState((s) => s.questions)
   const tasks = useAppState((s) => s.tasks)
-  const open = useMemo(() => openQuestions(questions), [questions])
+  const statusDefs = useAppState((s) => s.statusDefs)
+  // Em espera (ou personalizado que para os agentes): a pergunta fica escondida, não conta.
+  const open = useMemo(() => {
+    const onHold = new Set(
+      tasks
+        .filter(
+          (t) =>
+            t.workflowStatus === 'em_espera' ||
+            statusDefs.find((d) => d.id === t.customStatusId)?.behavior === 'standby',
+        )
+        .map((t) => t.id),
+    )
+    return openQuestions(questions, onHold)
+  }, [questions, tasks, statusDefs])
   const [adding, setAdding] = useState(false)
   const update = useAppState((s) => s.update)
   const whatsNew = useAppState((s) => s.whatsNew)

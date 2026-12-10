@@ -119,6 +119,18 @@ describe('projects.summary', () => {
   })
 })
 
+describe('projects.summary em espera', () => {
+  it('pergunta aberta de tarefa Em espera não conta como precisa de você', async () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service, '/repo/a')
+    service.createQuestion({ taskId: fx.task.id, subtaskId: null, items: [ITEM] })
+    // A tela de espera esconde a pergunta: contar aqui mostra "1 precisa de você" sem nada para responder.
+    service.setTaskWorkflowStatus(fx.task.id, 'em_espera', 'user')
+    const summary = await handlersFor(service)['projects.summary']({})
+    expect(summary.projects[0]).toMatchObject({ projectId: fx.project.id, needsYou: 0 })
+  })
+})
+
 describe('leader.send', () => {
   function leaderSetup() {
     const { service } = createHarness()
