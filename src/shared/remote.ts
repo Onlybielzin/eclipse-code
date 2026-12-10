@@ -67,6 +67,7 @@ export const REMOTE_ALLOWED_COMMANDS = [
   'projects.summary',
   'settings.get',
   'wall.snapshot',
+  'tasks.running',
   'roles.list',
   'tasks.list',
   'tasks.create',

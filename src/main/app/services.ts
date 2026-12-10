@@ -259,6 +259,8 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     emitLeaderEvent: (event) => {
       for (const listener of acpLeaderListeners) listener(event)
     },
+    onLeaderActivity: (taskId, activity) =>
+      emitUi({ channel: 'leader.activity', payload: { taskId, activity } }),
     worktrees,
     bridge,
     worktreesRoot: options.paths.worktrees,

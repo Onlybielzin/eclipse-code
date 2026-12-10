@@ -56,6 +56,7 @@ import {
   type TurnResult,
   type UserQuestion,
 } from '@shared/domain'
+import type { LeaderActivityState } from '@shared/running'
 import type { TaskWaitInfo, TerminalAttachResult } from '@shared/ipc'
 import type { McpCaller, McpCliTaskInput, McpToolName, McpToolResult } from '@shared/mcp'
 import type {
@@ -118,6 +119,8 @@ export interface TeamCoordinatorDeps {
   leaderAgents?: MemberRuntime
   /** Fim de turno do Lider ACP: o relay de avisos escuta como o 'idle' do Lider pty. */
   emitLeaderEvent?: (event: { type: 'activity'; sessionId: SessionId; activity: 'idle' }) => void
+  /** Lider da tarefa comecou/parou turno (ou saiu): a tela de "Rodando agora" recarrega. */
+  onLeaderActivity?: (taskId: TaskId, activity: LeaderActivityState) => void
   worktrees: WorktreeService
   bridge: McpBridgeServer
   /** AppPaths.worktrees: as worktrees de cada projeto ficam em <raiz>/<projectId>. */
@@ -242,8 +245,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         // Ultima atividade por sessao: so o fim de um turno de verdade ('working' -> 'idle') conta.
         const previous =
           event.type === 'activity' ? this.lastActivity.get(event.sessionId) : undefined
-        if (event.type === 'activity') this.lastActivity.set(event.sessionId, event.activity)
-        else if (event.type === 'exit') this.lastActivity.delete(event.sessionId)
+        if (event.type === 'activity') this.setActivity(event.sessionId, event.activity)
+        else if (event.type === 'exit') this.setActivity(event.sessionId, null)
         if (event.type === 'provider-session-id') {
           this.safely('gravar id de sessão do Líder', () =>
             this.tasks.updateSession(event.sessionId, {
@@ -532,6 +535,25 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     return moved
   }
 
+  /** Grava a atividade da sessao e avisa a tela quando muda (null = sessao saiu). */
+  private setActivity(sessionId: SessionId, activity: string | null): void {
+    const before = this.lastActivity.get(sessionId)
+    if (activity === null) this.lastActivity.delete(sessionId)
+    else this.lastActivity.set(sessionId, activity)
+    if (before === activity || !this.deps.onLeaderActivity) return
+    this.safely('avisar atividade do Líder', () => {
+      const taskId = this.tasks.getSession(sessionId).taskId
+      this.deps.onLeaderActivity?.(taskId, activity === null ? 'none' : activity === 'working' ? 'working' : 'idle')
+    })
+  }
+
+  /** Estado do Lider da tarefa (pty ou ACP): turno aberto, parado ou sem Lider vivo. */
+  leaderActivity(taskId: TaskId): LeaderActivityState {
+    const leader = this.tasks.getLiveLeaderSession(taskId)
+    if (!leader) return 'none'
+    return this.lastActivity.get(leader.id) === 'working' ? 'working' : 'idle'
+  }
+
   /** Turno em andamento (subtarefa, sessao ou Lider), ou pergunta aberta: nao mexer sozinho. */
   private isTaskBusy(task: Task): boolean {
     const working =
@@ -544,8 +566,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       this.tasks.listOpenQuestions(task.projectId).some((q) => q.taskId === task.id)
     )
       return true
-    const leader = this.tasks.getLiveLeaderSession(task.id)
-    return !!leader && this.lastActivity.get(leader.id) === 'working'
+    return this.leaderActivity(task.id) === 'working'
   }
 
   /**
@@ -965,7 +986,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     this.leaderBusy.add(sessionId)
     const agents = this.deps.leaderAgents!
     const taskId = this.tasks.getSession(sessionId).taskId
-    this.lastActivity.set(sessionId, 'working')
+    this.setActivity(sessionId, 'working')
     this.safely('marcar tarefa em andamento', () => this.tasks.markTaskWorkStarted(taskId))
     try {
       const result = await agents.prompt(sessionId, {
@@ -979,7 +1000,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     } finally {
       this.leaderBusy.delete(sessionId)
       if (!this.shuttingDown) {
-        this.lastActivity.set(sessionId, 'idle')
+        this.setActivity(sessionId, 'idle')
         this.safely('marcar atividade da tarefa', () => this.tasks.touchTask(taskId))
         this.deps.emitLeaderEvent?.({ type: 'activity', sessionId, activity: 'idle' })
       }
@@ -1054,7 +1075,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   private onAcpLeaderExit(sessionId: SessionId, exitCode: number | null): void {
     if (this.openingLeaders.has(sessionId)) return
     this.leaderBusy.delete(sessionId)
-    this.lastActivity.delete(sessionId)
+    this.setActivity(sessionId, null)
     if (this.shuttingDown) return
     this.bridge.revokeSession(sessionId)
     const closing = this.closingLeaders.delete(sessionId)

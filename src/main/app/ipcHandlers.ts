@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { DomainError } from '@shared/domain'
 import { LEADER_MAX_ATTACHMENT_BYTES, type IpcCommandHandlers } from '@shared/ipc'
 import { readChanges, readDiff, readFile, readTree, type ReviewContext } from '../review/reviewService'
-import { buildWallSnapshot, coalesced } from '../wall'
+import { buildRunningTasks, buildWallSnapshot, coalesced } from '../wall'
 import type { AppServices } from './services'
 
 export interface IpcHandlerOptions {
@@ -88,6 +88,8 @@ export function createIpcHandlers(
     },
 
     'wall.snapshot': wallSnapshot,
+    'tasks.running': async (input) =>
+      buildRunningTasks(tasks, (id) => coordinator.leaderActivity(id), input.watchedIds),
 
     'review.changes': async (input) => {
       const ctx = reviewContext(input.taskId)

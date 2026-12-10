@@ -36,6 +36,7 @@ import {
 } from './brain'
 import type { AgentLimitSettings } from './ports'
 import { remoteSaveSchema, type RemoteStatus } from './remote'
+import type { LeaderActivityState, RunningTask } from './running'
 import type { WallSnapshot } from './wall'
 import type { ReviewChanges, ReviewDiff, ReviewFileContent, ReviewTree } from './review'
 import {
@@ -302,6 +303,10 @@ export const ipcCommands = {
 
   /** Retrato de todos os projetos para a Parede (tarefas abertas, diff das worktrees, numeros). */
   'wall.snapshot': command<WallSnapshot>()(emptyInput),
+  /** "Rodando agora": tarefas abertas ativas de todos os projetos, mais as de watchedIds. Leve, sem git. */
+  'tasks.running': command<RunningTask[]>()(
+    z.object({ watchedIds: z.array(idSchema).max(200).default([]) }).strict(),
+  ),
 
   /** Aba Revisao (so leitura). `path` e relativo a pasta da tarefa; o main recusa `..`, absoluto e symlink para fora. */
   'review.changes': command<ReviewChanges>()(z.object({ taskId: idSchema }).strict()),
@@ -564,6 +569,8 @@ export interface UserNotice {
 export interface IpcEvents {
   /** Mudanca de dominio, ja gravada no SQLite. */
   'domain.event': DomainEventEnvelope
+  /** Lider da tarefa comecou ou parou um turno ('none' = sem Lider vivo). Leve; nao passa pelo SQLite. */
+  'leader.activity': { taskId: string; activity: LeaderActivityState }
   /** Saida do terminal do Lider. Volume alto; nao passa pelo SQLite. */
   'terminal.data': { sessionId: string; data: string }
   'terminal.exit': { sessionId: string; exitCode: number | null; signal: string | null }
@@ -587,6 +594,7 @@ export interface IpcEventMessage<C extends IpcEventChannel = IpcEventChannel> {
 
 export const IPC_EVENT_CHANNELS = [
   'domain.event',
+  'leader.activity',
   'terminal.data',
   'terminal.exit',
   'brain.activity',

@@ -210,3 +210,32 @@ describe('leader.send', () => {
     ).toEqual({ ok: true, value: { events: [], lastId: null, hasMore: false } })
   })
 })
+
+describe('tasks.running', () => {
+  it('valida a entrada, repassa watchedIds e usa a atividade do Líder', async () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service, '/repo/a')
+    const handlers = createIpcHandlers(
+      {
+        tasks: service,
+        coordinator: { leaderActivity: () => 'working' } as unknown as AppServices['coordinator'],
+        brain: {} as AppServices['brain'],
+        worktrees: {} as AppServices['worktrees'],
+        taskProcesses: { owns: () => false } as unknown as AppServices['taskProcesses'],
+      },
+      { homeDir: '/home/vings' },
+    )
+    const route = createIpcRouter(handlers)
+    const ok = await route({ channel: 'tasks.running', input: {} })
+    expect(ok).toMatchObject({ ok: true, value: [{ taskId: fx.task.id, leader: 'working' }] })
+    expect(
+      await route({ channel: 'tasks.running', input: { watchedIds: ['x'.repeat(5)] } }),
+    ).toMatchObject({ ok: true })
+    for (const input of [{ watchedIds: 'a' }, { extra: 1 }, { watchedIds: [''] }]) {
+      expect(await route({ channel: 'tasks.running', input })).toMatchObject({
+        ok: false,
+        error: { code: 'invalid_input' },
+      })
+    }
+  })
+})

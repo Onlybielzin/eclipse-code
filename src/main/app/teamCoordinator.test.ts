@@ -168,6 +168,7 @@ function setup(
     notices: tasks,
     retryIntervalMs: 0,
   })
+  const activityEvents: { taskId: string; activity: string }[] = []
   const coordinator = new AppTeamCoordinator({
     tasks,
     ptyHost,
@@ -177,6 +178,7 @@ function setup(
     bridge,
     worktreesRoot: '/wt',
     leaderNotices: turnRelay,
+    onLeaderActivity: (taskId, activity) => activityEvents.push({ taskId, activity }),
     now: () => clock.now(),
     ...(options.taskProcesses ? { taskProcesses: options.taskProcesses } : {}),
     ...(options.limits ? { limits: options.limits } : {}),
@@ -204,6 +206,7 @@ function setup(
     clock,
     coordinator,
     emitLeader,
+    activityEvents,
     removedWorktrees,
     createdWorktrees,
     fastForwards,
@@ -696,6 +699,27 @@ describe('subtarefa parada pelo reinício do app', () => {
     expect(pending).toHaveLength(2)
     expect(pending[1]).toContain(`Subtarefa ${subtask.id}`)
     expect(pending[1]).toContain('não abriu: bloqueado')
+  })
+})
+
+describe('atividade do Líder (Rodando agora)', () => {
+  it('leaderActivity: none sem Líder, idle parado, working no turno; evento só quando muda', async () => {
+    const h = setup()
+    const taskId = h.fx.task.id
+    expect(h.coordinator.leaderActivity(taskId)).toBe('none')
+    const leader = await h.coordinator.ensureLeader(taskId)
+    expect(h.coordinator.leaderActivity(taskId)).toBe('idle')
+    h.emitLeader({ type: 'activity', sessionId: leader.id, activity: 'working' })
+    h.emitLeader({ type: 'activity', sessionId: leader.id, activity: 'working' })
+    expect(h.coordinator.leaderActivity(taskId)).toBe('working')
+    h.emitLeader({ type: 'activity', sessionId: leader.id, activity: 'idle' })
+    expect(h.coordinator.leaderActivity(taskId)).toBe('idle')
+    h.exitLeader(leader.id, 0)
+    expect(h.activityEvents).toEqual([
+      { taskId, activity: 'working' },
+      { taskId, activity: 'idle' },
+      { taskId, activity: 'none' },
+    ])
   })
 })
 
