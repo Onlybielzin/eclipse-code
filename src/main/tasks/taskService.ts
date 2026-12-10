@@ -144,6 +144,11 @@ export interface RecoveryReport {
    * providerSessionId: o TeamCoordinator retoma com --resume / resume.
    */
   leadersToResume: Session[]
+  /**
+   * Tarefas cujo Lider ACP caiu no meio do turno. Os Lideres pty entram depois, pelo
+   * TeamCoordinator (leem o transcript); por isso o campo e preenchido em duas etapas.
+   */
+  interruptedLeaderTaskIds: TaskId[]
 }
 
 const PROMPT_ACTIVITY_MAX = MAX_ACTIVITY_TEXT_CHARS
@@ -1805,6 +1810,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         pausedSubtasks: [],
         deliveredSubtasks: [],
         leadersToResume: [],
+        interruptedLeaderTaskIds: [],
       }
       const now = this.clock.now()
       for (const session of this.store.listOpenSessions()) {
@@ -1836,6 +1842,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         if (session.kind === 'leader-acp') {
           const last = this.store.lastLeaderActivity(session.id)
           if (last && last.payload.kind !== 'turn_end') {
+            report.interruptedLeaderTaskIds.push(session.taskId)
             this.appendLeaderActivityInWrite([
               {
                 taskId: session.taskId,

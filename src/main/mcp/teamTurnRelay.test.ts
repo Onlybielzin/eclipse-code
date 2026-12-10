@@ -718,6 +718,43 @@ describe('acordar o Lider Claude ocioso (relay.wake)', () => {
       team.stop()
     })
 
+    it('Líder interrompido sem subtarefa parada: acorda uma vez ao ficar ocioso', async () => {
+      const tasks = createFakeTaskService()
+      tasks.sessions.set('L1', leaderSession('L1'))
+      const wakes = { n: 0 }
+      const team = startTeamTurnRelay({
+        tasks,
+        relay: wakeRelay(wakes),
+        leaderEvents,
+        retryIntervalMs: 0,
+      })
+      team.markLeaderInterrupted('task1')
+      leaderEvents.emit({ type: 'activity', sessionId: 'L1', activity: 'idle' })
+      await team.idle()
+      expect(wakes.n).toBe(1)
+      leaderEvents.emit({ type: 'activity', sessionId: 'L1', activity: 'idle' })
+      await team.idle()
+      expect(wakes.n).toBe(1)
+      team.stop()
+    })
+
+    it('Líder não interrompido e sem subtarefa parada: não acorda', async () => {
+      const tasks = createFakeTaskService()
+      tasks.sessions.set('L1', leaderSession('L1'))
+      const wakes = { n: 0 }
+      const team = startTeamTurnRelay({
+        tasks,
+        relay: wakeRelay(wakes),
+        leaderEvents,
+        retryIntervalMs: 0,
+      })
+      team.markLeaderInterrupted('outra-tarefa')
+      leaderEvents.emit({ type: 'activity', sessionId: 'L1', activity: 'idle' })
+      await team.idle()
+      expect(wakes.n).toBe(0)
+      team.stop()
+    })
+
     it('sem subtarefa parada pelo reinicio: nao acorda por esse motivo', async () => {
       const tasks = createFakeTaskService()
       tasks.sessions.set('L1', leaderSession('L1'))

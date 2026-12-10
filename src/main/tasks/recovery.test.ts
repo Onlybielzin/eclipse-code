@@ -411,6 +411,8 @@ describe('recuperação no boot', () => {
 
     const h2 = reboot(h1, 'b')
     const report = h2.service.recoverAfterRestart()
+    // So o Líder que caiu no meio do turno; o que já tinha turn_end fica de fora.
+    expect(report.interruptedLeaderTaskIds).toEqual([fx.task.id])
     expect(report.leadersToResume.map((s) => [s.taskId, s.providerSessionId, s.kind])).toEqual([
       [fx.task.id, 'claude-acp', 'leader-acp'],
       [done.id, 'claude-ok', 'leader-acp'],

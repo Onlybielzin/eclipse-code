@@ -117,6 +117,11 @@ export interface TeamTurnRelay {
    * avisos pendentes delas e nao enfileira o de um turno que terminou antes desta hora.
    */
   markSubtasksSeen(taskId: TaskId, subtaskIds: readonly SubtaskId[]): void
+  /**
+   * O Lider desta tarefa caiu no meio do turno: acorda o proximo Lider ocioso uma vez, mesmo
+   * sem subtarefa parada (o aviso do reinicio sozinho nao comeca turno).
+   */
+  markLeaderInterrupted(taskId: TaskId): void
 }
 
 export const DEFAULT_NOTICE_RETRY_INTERVAL_MS = 30_000
@@ -189,6 +194,8 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
   // Lideres com subtarefa parada pelo reinicio e sem wake bem-sucedido (sessao -> tarefa): o sweep tenta de novo.
   const restartCandidates = new Map<SessionId, TaskId>()
   const restartWaking = new Map<SessionId, Promise<void>>()
+  // Tarefas cujo Lider caiu no meio do turno e ainda nao foi acordado.
+  const interruptedTasks = new Set<TaskId>()
   let stopped = false
 
   const remember = (turnId: TurnId): boolean => {
@@ -269,7 +276,7 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
       if (
         wokenByRestart.has(sessionId) ||
         tasks.getSession(sessionId).status !== 'running' ||
-        !tasks.listSubtasks(taskId).some(isPausedByRestart)
+        !(interruptedTasks.has(taskId) || tasks.listSubtasks(taskId).some(isPausedByRestart))
       ) {
         restartCandidates.delete(sessionId)
         return
@@ -277,6 +284,7 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
       restartCandidates.set(sessionId, taskId)
       if (await relay.wake?.(sessionId)) {
         wokenByRestart.add(sessionId)
+        interruptedTasks.delete(taskId)
         restartCandidates.delete(sessionId)
       }
     })()
@@ -386,6 +394,7 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
     stop() {
       stopped = true
       restartCandidates.clear()
+      interruptedTasks.clear()
       unsubscribe()
       offLeader?.()
       if (timer) clearInterval(timer)
@@ -412,6 +421,9 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
         }
       }
       enqueue(taskId, text, subtaskId, attachments)
+    },
+    markLeaderInterrupted(taskId) {
+      if (!stopped) interruptedTasks.add(taskId)
     },
     markSubtasksSeen(taskId, subtaskIds) {
       if (stopped || subtaskIds.length === 0) return

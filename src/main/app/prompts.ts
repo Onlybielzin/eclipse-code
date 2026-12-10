@@ -228,6 +228,11 @@ export function composeLeaderResumedNotice(): string {
   return '[eclipse] O app reiniciou e esta sessão foi retomada. Nenhuma subtarefa parou. Continue de onde parou só se houver trabalho pendente; não comece nada novo sem pedido.'
 }
 
+/** Aviso ao Lider que estava no meio do turno quando o app reiniciou. */
+export function composeLeaderInterruptedNotice(): string {
+  return '[eclipse] O app reiniciou no meio do seu turno e esta sessão foi retomada. O último comando pode não ter terminado: confira o estado e continue de onde parou.'
+}
+
 function answerText(question: UserQuestion, answers: readonly QuestionAnswer[]): string {
   return answers
     .map((answer) => {

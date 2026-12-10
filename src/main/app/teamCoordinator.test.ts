@@ -44,6 +44,8 @@ function deferred<T>(): Deferred<T> {
 function setup(
   options: {
     transcripts?: Set<string>
+    /** Ids do provedor cujo transcript terminava no meio do turno (wasMidTurn). */
+    midTurn?: Set<string>
     members?: MemberRuntime
     /** Runtime ACP dos Lideres (chat). Sem ele todo Lider abre no pty. */
     leaderAgents?: MemberRuntime
@@ -85,6 +87,7 @@ function setup(
   const sessionListeners = new Set<(event: LeaderSessionEvent) => void>()
   const delivered: { sessionId: string; text: string }[] = []
   const transcripts = options.transcripts ?? new Set<string>()
+  const midTurn = options.midTurn ?? new Set<string>()
   const leader = {
     launcher: {
       async launch(request: LeaderLaunchRequest): Promise<LeaderLaunchResult> {
@@ -135,6 +138,9 @@ function setup(
     async canResume(input: { provider: Provider; providerSessionId: string; cwd: string }) {
       if (resumeGate) await resumeGate.promise
       return transcripts.has(input.providerSessionId)
+    },
+    async wasMidTurn(input: { provider: Provider; providerSessionId: string; cwd: string }) {
+      return midTurn.has(input.providerSessionId)
     },
     dispose: async () => undefined,
   } as unknown as LeaderModule
@@ -287,6 +293,18 @@ describe('aviso de reinício ao Líder retomado', () => {
     await h.settle()
     expect(h.launches.at(-1)?.initialNotices).toHaveLength(1)
     expect(h.launches.at(-1)?.initialNotices?.[0]?.text).toContain('Nenhuma subtarefa parou')
+  })
+
+  it('Líder interrompido no meio do turno: recebe o aviso específico e é marcado para acordar', async () => {
+    const h = setup({ transcripts: new Set(['conv-1']), midTurn: new Set(['conv-1']) })
+    openLostLeader(h)
+    const report = await h.coordinator.recover()
+    expect(report.interruptedLeaderTaskIds).toEqual([h.fx.task.id])
+    await h.settle()
+    const texts = h.launches.at(-1)?.initialNotices?.map((n) => n.text) ?? []
+    expect(texts).toHaveLength(1)
+    expect(texts[0]).toContain('no meio do seu turno')
+    expect(texts[0]).not.toContain('Nenhuma subtarefa parou')
   })
 
   it('com subtarefa parada: só o aviso da subtarefa', async () => {

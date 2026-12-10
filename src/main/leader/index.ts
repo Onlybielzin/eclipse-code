@@ -19,6 +19,7 @@ import {
   type LeaderSessionRegistry,
   type LeaderSessionRegistryOptions,
 } from './leaderSessions'
+import { wasTranscriptMidTurn } from './midTurn'
 import { createLeaderRelay, type LeaderRelayOptions } from './relay'
 import {
   defaultSessionLocatorDirs,
@@ -47,6 +48,11 @@ export interface LeaderModule {
    * `claude --resume <id>` sai com "No conversation found".
    */
   canResume(input: { provider: Provider; providerSessionId: string; cwd: string }): Promise<boolean>
+  /**
+   * A sessao anterior parou no meio do turno (transcript termina em trabalho)? Sem arquivo ou
+   * com erro de leitura, false: acordar o Lider e um turno pago.
+   */
+  wasMidTurn(input: { provider: Provider; providerSessionId: string; cwd: string }): Promise<boolean>
   dispose(): Promise<void>
 }
 
@@ -80,7 +86,18 @@ export function createLeaderModule(options: LeaderModuleOptions): LeaderModule {
       return true
     }
   }
-  return { launcher, relay, sessions, canResume, dispose: () => sessions.dispose() }
+  const wasMidTurn: LeaderModule['wasMidTurn'] = async (input) => {
+    try {
+      const file =
+        input.provider === 'claude'
+          ? await findClaudeTranscript(input.cwd, input.providerSessionId, dirs)
+          : await findCodexSessionFile(input.providerSessionId, dirs)
+      return await wasTranscriptMidTurn(input.provider, file)
+    } catch {
+      return false
+    }
+  }
+  return { launcher, relay, sessions, canResume, wasMidTurn, dispose: () => sessions.dispose() }
 }
 
 export { createLeaderLauncher, type LeaderLauncherOptions } from './launcher'

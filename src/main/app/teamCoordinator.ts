@@ -94,6 +94,7 @@ import {
   composeMemberSystemPrompt,
   composeQuestionNotice,
   composeMemberStoppedNotice,
+  composeLeaderInterruptedNotice,
   composeLeaderResumedNotice,
   composeSessionLostNotice,
   composeSpawnFailureNotice,
@@ -146,6 +147,8 @@ export interface TeamCoordinatorDeps {
       attachments?: readonly LeaderNoticeAttachment[],
     ): void
     markSubtasksSeen(taskId: TaskId, subtaskIds: readonly SubtaskId[]): void
+    /** Lider caiu no meio do turno: o relay acorda o proximo uma vez, ao ficar ocioso. */
+    markLeaderInterrupted?(taskId: TaskId): void
   }
   /** Aviso rapido ao usuario (ferramenta avisar e tarefa_concluir). */
   alerts?: { publish(taskId: TaskId, text: string): void }
@@ -1790,10 +1793,26 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         composeSessionLostNotice(subtask, this.findRole(subtask.roleId)?.name ?? subtask.roleId),
     })
     const pausedTaskIds = new Set(report.pausedSubtasks.map((s) => s.taskId))
+    const interrupted = new Set(report.interruptedLeaderTaskIds)
     for (const leader of report.leadersToResume) {
-      // Tarefa com subtarefa parada ja tem um aviso por subtarefa; as demais ganham o de reinicio.
-      // Líder ACP volta com session/load sem turno: o aviso de reinício seria um turno pago por tarefa.
-      if (!pausedTaskIds.has(leader.taskId) && leader.kind !== 'leader-acp') {
+      // Lider pty: o transcript da sessao anterior diz se parou no meio do turno (ACP ja vem no relatorio).
+      if (leader.kind === 'leader-pty' && leader.providerSessionId && !interrupted.has(leader.taskId)) {
+        const midTurn = await this.leader
+          .wasMidTurn({
+            provider: leader.provider,
+            providerSessionId: leader.providerSessionId,
+            cwd: leader.cwd,
+          })
+          .catch(() => false)
+        if (midTurn) interrupted.add(leader.taskId)
+      }
+      if (interrupted.has(leader.taskId)) {
+        // Interrompido: aviso proprio (tambem com subtarefa parada) e um wake quando ficar ocioso.
+        this.notifyLeader(leader.taskId, composeLeaderInterruptedNotice())
+        this.deps.leaderNotices.markLeaderInterrupted?.(leader.taskId)
+      } else if (!pausedTaskIds.has(leader.taskId) && leader.kind !== 'leader-acp') {
+        // Tarefa com subtarefa parada ja tem um aviso por subtarefa; as demais ganham o de reinicio.
+        // Líder ACP ocioso volta com session/load sem turno: o aviso seria um turno pago por tarefa.
         this.notifyLeader(leader.taskId, composeLeaderResumedNotice())
       }
       this.track(
@@ -1805,7 +1824,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         ),
       )
     }
-    return report
+    return { ...report, interruptedLeaderTaskIds: [...interrupted] }
   }
 
   /**
