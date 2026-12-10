@@ -2,6 +2,20 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.35 - 2026-12-10
+
+- Topo da tarefa novo: nome, status, alfinete de seguir e as abas Visão, Líder, Terminal e Revisão, com ícone. A aba "Iniciar" saiu.
+- A aba Terminal tem vários terminais, cada um numa aba interna com estado (rodando, terminou, erro). O "+" abre um shell novo, o "×" fecha e "Rodar de novo" repete o comando.
+- Atalhos: na coluna da direita, acima do Cérebro, salve comandos com nome (para este projeto ou para todos). Um clique abre um terminal novo com o comando na pasta da tarefa. Rodando, o atalho vira Parar.
+- Seguindo: no rodapé da coluna esquerda, acompanhe tarefas de qualquer projeto. Cada uma mostra se está rodando (e quem roda) ou parada (e o motivo). Um clique abre a tarefa no projeto certo. Siga pelo alfinete na lista, no topo da tarefa ou pelo "+" do bloco. Quando uma tarefa seguida para, aparece um aviso.
+- Os blocos laterais (Seguindo, Time e Atalhos) têm altura ajustável: arraste a borda de cima.
+- O Líder pode trocar entre chat e terminal na mesma conversa, pelo botão no topo da tarefa. Em Configurações, escolha o modo das tarefas novas.
+- A seção "Status" da coluna esquerda saiu; o filtro do topo da lista faz o mesmo.
+- Ctrl+clique no terminal abre links como chrome://extensions no seu navegador.
+- Ao trocar de tarefa, a caixa do chat já fica pronta para digitar.
+- Chat do Líder: cartões das subtarefas mostram papel e título certos, o selo de estado não gira mais e as ferramentas aparecem com nome em português.
+- Ícones, dicas e confirmações novas no padrão do app, com acesso pelo teclado.
+
 ## 0.1.34 - 2026-12-10
 
 - O Líder volta para a mesma conversa quando o app reinicia, também nas tarefas cuja pasta passa por um atalho (symlink). Antes, ele abria uma conversa nova. Vale para o Líder Claude e o Líder Codex.
