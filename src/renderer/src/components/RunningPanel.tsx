@@ -1,39 +1,18 @@
 import { useMemo } from 'react'
-import { SUBTASK_STATE_LABELS, type SubtaskState, type TaskWorkflowStatus } from '@shared/domain'
 import type { RunningTask } from '@shared/running'
-import { orderRunning, stopReason } from '../store/running'
+import { orderFollowed, stopReason } from '../store/running'
 import { useAppState, useStore } from '../store/context'
 import { SidePanel } from './SidePanels'
 
-const STATUS_COLOR: Record<TaskWorkflowStatus, string> = {
-  a_fazer: 'var(--st-gray)',
-  esperando_outra: 'var(--st-gray)',
-  em_andamento: 'var(--st-blue)',
-  pergunta: 'var(--st-pink)',
-  em_revisao: 'var(--st-violet)',
-  pronto_lancar: 'var(--st-teal)',
-  subiu: 'var(--st-green)',
-  personalizado: 'var(--st-amber)',
-  em_espera: 'var(--st-gray)',
-  lancado: 'var(--st-green)',
-  cancelado: 'var(--st-red)',
-}
+/** Quem esta rodando agora: o Lider e os membros em working/submitted. */
+const activeNames = (t: RunningTask): string[] => [
+  ...(t.leader === 'working' ? ['Líder'] : []),
+  ...t.members.filter((m) => m.state === 'working' || m.state === 'submitted').map((m) => m.role),
+]
 
-const dotClass = (state: SubtaskState): string =>
-  state === 'working' ? 'work' : state === 'input_required' ? 'q' : 'idle'
-
-function RunningRow({
-  item,
-  watched,
-  current,
-}: {
-  item: RunningTask
-  watched: boolean
-  current: boolean
-}) {
+function FollowRow({ item, current }: { item: RunningTask; current: boolean }) {
   const store = useStore()
-  const reason = watched ? stopReason(item) : null
-  const starLabel = watched ? 'Deixar de acompanhar' : 'Acompanhar'
+  const reason = stopReason(item)
   return (
     <li
       className={`rt${reason ? ' stopped' : ''}${current ? ' cur' : ''}`}
@@ -41,45 +20,42 @@ function RunningRow({
     >
       <button
         type="button"
-        className={`rt-star${watched ? ' on' : ''}`}
-        aria-pressed={watched}
-        aria-label={`${starLabel}: ${item.taskName}`}
-        onClick={() => store.toggleWatch(item.taskId)}
-      >
-        <span aria-hidden="true">{watched ? '★' : '☆'}</span>
-      </button>
-      <button
-        type="button"
         className="rt-main"
         aria-current={current ? 'true' : undefined}
         onClick={() => void store.goToTask(item.projectId, item.taskId)}
       >
-        <span className="rt-top">
-          <span className="rt-name">{item.taskName}</span>
-          <span className="rt-st" style={{ color: STATUS_COLOR[item.workflowStatus] }}>
-            {item.statusName}
-          </span>
-        </span>
+        <span className="rt-name">{item.taskName}</span>
         <span className="rt-proj">{item.projectName}</span>
-        <span className="rt-agents">
-          <span className={`ag lead ${item.leader === 'working' ? 'work' : 'idle'}`}>
-            <i aria-hidden="true" />
-            {item.leader === 'working' ? 'Líder trabalhando' : 'Líder parado'}
-          </span>
-          {item.members.map((m) => (
-            <span key={m.subtaskId} className={`ag ${dotClass(m.state)}`}>
-              <i aria-hidden="true" />
-              {m.role} {SUBTASK_STATE_LABELS[m.state]}
-            </span>
-          ))}
+        <span className={`rt-state ${reason ? 'stop' : 'run'}`}>
+          <span aria-hidden="true">{reason ? '❚❚' : '▶'}</span>
+          {reason ? 'Parada' : 'Rodando'}
         </span>
-        {reason && <span className="rt-why">{reason}</span>}
+        {reason ? (
+          <span className="rt-why">{reason}</span>
+        ) : (
+          <span className="rt-agents">
+            {activeNames(item).map((n) => (
+              <span key={n} className="ag work">
+                <i aria-hidden="true" />
+                {n}
+              </span>
+            ))}
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
+        className="rt-unfollow"
+        aria-label={`Deixar de seguir: ${item.taskName}`}
+        onClick={() => store.toggleWatch(item.taskId)}
+      >
+        <span aria-hidden="true">★</span>
       </button>
     </li>
   )
 }
 
-/** "Rodando agora": tarefas ativas de todos os projetos, acompanhadas (estrela) primeiro. */
+/** "Seguindo": so as tarefas escolhidas (estrela), de qualquer projeto; paradas primeiro. */
 export function RunningPanel({
   collapsed,
   onToggle,
@@ -91,25 +67,25 @@ export function RunningPanel({
   const watched = useAppState((s) => s.watched)
   const projectId = useAppState((s) => s.projectId)
   const selectedTaskId = useAppState((s) => s.selectedTaskId)
-  const list = useMemo(() => orderRunning(running, watched), [running, watched])
+  const list = useMemo(() => orderFollowed(running, watched), [running, watched])
+  const stopped = list.filter((t) => stopReason(t) !== null).length
   return (
     <SidePanel
       id="running"
-      title="Rodando agora"
-      count={list.length}
-      countLabel={`${list.length} tarefas rodando`}
+      title="Seguindo"
+      count={stopped > 0 ? `${stopped} ${stopped === 1 ? 'parada' : 'paradas'}` : list.length}
+      countLabel={`${list.length} tarefas seguidas, ${stopped} paradas`}
       collapsed={collapsed}
       onToggle={onToggle}
     >
       {list.length === 0 ? (
-        <p className="side-empty">Nenhum agente rodando agora.</p>
+        <p className="side-empty">Siga uma tarefa pela estrela na lista para acompanhar aqui.</p>
       ) : (
-        <ul className="side-list rt-list" aria-label="Tarefas rodando">
+        <ul className="side-list rt-list" aria-label="Tarefas seguidas">
           {list.map((t) => (
-            <RunningRow
+            <FollowRow
               key={t.taskId}
               item={t}
-              watched={watched.includes(t.taskId)}
               current={t.projectId === projectId && t.taskId === selectedTaskId}
             />
           ))}

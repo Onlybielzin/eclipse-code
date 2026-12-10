@@ -45,7 +45,7 @@ export function SidePanel({
 }: {
   id: string
   title: string
-  count: number
+  count: number | string
   countLabel: string
   collapsed: boolean
   onToggle: () => void
@@ -79,7 +79,7 @@ export function SidePanel({
 }
 
 /**
- * Rodape da coluna esquerda: "Rodando agora" (tarefas ativas de todos os projetos) e "Time" (papeis do projeto).
+ * Rodape da coluna esquerda: "Seguindo" (tarefas escolhidas, de todos os projetos) e "Time" (papeis do projeto).
  */
 export function SidePanels() {
   const roles = useAppState((s) => s.roles)

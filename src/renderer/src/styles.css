@@ -1433,10 +1433,10 @@ button:disabled {
 .side-row.static {
   cursor: default;
 }
-/* Rodando agora */
+/* Seguindo */
 .rt {
   display: grid;
-  grid-template-columns: 22px 1fr;
+  grid-template-columns: 1fr 22px;
   gap: 0 4px;
   align-items: start;
   padding: 4px 8px 4px 10px;
@@ -1452,7 +1452,7 @@ button:disabled {
   background: var(--accent-soft);
   box-shadow: inset 2px 0 var(--accent);
 }
-.rt-star,
+.rt-unfollow,
 .rt-main {
   background: none;
   border: 0;
@@ -1461,16 +1461,13 @@ button:disabled {
   cursor: pointer;
   text-align: left;
 }
-.rt-star {
+.rt-unfollow {
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  color: var(--faint);
+  color: var(--warn);
   font-size: 14px;
   line-height: 1;
-}
-.rt-star.on {
-  color: var(--warn);
 }
 .rt-main {
   display: flex;
@@ -1480,16 +1477,10 @@ button:disabled {
   padding: 2px 4px;
   border-radius: 6px;
 }
-.rt-star:focus-visible,
+.rt-unfollow:focus-visible,
 .rt-main:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-.rt-top {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
 }
 .rt-name {
   font-size: 12.5px;
@@ -1499,15 +1490,22 @@ button:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rt-st {
-  margin-left: auto;
-  flex: none;
-  font-size: 11px;
-  white-space: nowrap;
-}
 .rt-proj {
   color: var(--faint);
   font-size: 11px;
+}
+.rt-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.rt-state.run {
+  color: var(--accent);
+}
+.rt-state.stop {
+  color: var(--warn);
 }
 .rt-agents {
   display: flex;
@@ -1528,21 +1526,45 @@ button:disabled {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--faint);
-}
-.ag.work i {
   background: var(--accent);
   animation: rt-blink 1.4s infinite;
-}
-.ag.lead.work i {
-  background: var(--fg);
-}
-.ag.q i {
-  background: var(--st-pink);
 }
 .rt-why {
   font-size: 11px;
   color: var(--warn);
+}
+/* Estrela de seguir: some ate hover/foco na lista, sempre visivel quando seguida. */
+.follow-star {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.row .follow-star {
+  opacity: 0;
+}
+.row:hover .follow-star,
+.row:focus-within .follow-star,
+.row .follow-star.on {
+  opacity: 1;
+}
+.follow-star.on {
+  color: var(--warn);
+}
+.follow-star:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.mid-status .follow-star {
+  margin-left: 6px;
+  vertical-align: middle;
 }
 @keyframes rt-blink {
   50% {
@@ -1550,7 +1572,7 @@ button:disabled {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ag.work i {
+  .ag i {
     animation: none;
   }
 }

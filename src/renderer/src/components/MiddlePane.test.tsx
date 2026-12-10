@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../App'
 import { AppStore } from '../store/appStore'
@@ -192,5 +192,36 @@ describe('Trocar o Líder entre chat e terminal', () => {
     expect(
       screen.queryByRole('button', { name: /Abrir no terminal|Voltar para o chat/ }),
     ).toBeNull()
+  })
+})
+
+describe('Seguir no cabeçalho', () => {
+  it('a estrela do cabeçalho segue a tarefa aberta e atualiza o bloco Seguindo', async () => {
+    localStorage.clear()
+    const api = new FakeApi(mockupData())
+    api.running = [
+      {
+        taskId: 't1',
+        projectId: 'p1',
+        projectName: 'ereemby',
+        taskName: 'feat-orfer-e-up',
+        workflowStatus: 'em_andamento',
+        statusName: 'Em andamento',
+        leader: 'working',
+        members: [],
+        openQuestions: 0,
+        updatedAt: 1,
+      },
+    ]
+    render(<App store={new AppStore(api)} />)
+    fireEvent.click(await screen.findByTestId('task-t1'))
+    const mid = await screen.findByTestId('mid-status')
+    fireEvent.click(within(mid).getByRole('button', { name: /^Seguir tarefa/ }))
+    await screen.findByTestId('running-row-t1')
+    expect(
+      within(screen.getByTestId('mid-status'))
+        .getByRole('button', { name: /^Deixar de seguir/ })
+        .getAttribute('aria-pressed'),
+    ).toBe('true')
   })
 })

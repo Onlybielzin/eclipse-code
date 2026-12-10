@@ -1595,7 +1595,9 @@ describe('subtarefas encerradas na lista', () => {
 describe('trocar o status da tarefa', () => {
   it('pela pílula no cabeçalho do meio', async () => {
     await renderApp()
-    const pill = within(screen.getByTestId('mid-status')).getByRole('button')
+    const pill = within(screen.getByTestId('mid-status')).getByRole('button', {
+      name: /status de/i,
+    })
     fireEvent.click(pill)
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Em revisão' }))
     await waitFor(() => expect(api.callsTo('tasks.setStatus')).toHaveLength(1))
@@ -1618,7 +1620,9 @@ describe('trocar o status da tarefa', () => {
 describe('trocar o status da tarefa', () => {
   it('pela pílula no cabeçalho do meio', async () => {
     await renderApp()
-    const pill = within(screen.getByTestId('mid-status')).getByRole('button')
+    const pill = within(screen.getByTestId('mid-status')).getByRole('button', {
+      name: /status de/i,
+    })
     fireEvent.click(pill)
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Em revisão' }))
     await waitFor(() => expect(api.callsTo('tasks.setStatus')).toHaveLength(1))

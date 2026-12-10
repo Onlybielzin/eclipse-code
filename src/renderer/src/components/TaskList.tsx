@@ -4,6 +4,7 @@ import { formatShortElapsed, groupOpenTasks, splitTasks, STATE_ICON_CLASS } from
 import { useNow } from '../store/useNow'
 import { clearTaskFilters, filterTasks, isDoneSubtask, orderSubtasks } from '../store/taskFilters'
 import { useAppState, useStore } from '../store/context'
+import { FollowStar } from './FollowStar'
 import { NewTaskModal } from './NewTaskModal'
 import { SidePanels } from './SidePanels'
 import { SoloAgentButton } from './SoloAgentButton'
@@ -150,6 +151,7 @@ export function TaskList() {
           <span className="t" title={task.title}>
             {task.name}
           </span>
+          <FollowStar taskId={task.id} taskName={task.name} />
           <span className="m" title={leadMeta(task)}>
             <ShortAgo at={task.updatedAt} />
           </span>

@@ -361,11 +361,18 @@ export class AppStore {
     if (this.state.tasks.some((t) => t.id === taskId)) this.selectTask(taskId, false)
   }
 
-  /** Carrega "Rodando agora". Falha mantem a lista anterior em silencio. */
+  /** Carrega o bloco "Seguindo". Falha mantem a lista anterior em silencio. */
   async loadRunning(): Promise<void> {
     try {
       const watched = this.state.watched
       const running = await this.call('tasks.running', { watchedIds: watched })
+      // Seguida que nao volta (arquivada ou apagada) sai da lista e do localStorage.
+      const gone = watched.filter((id) => !running.some((t) => t.taskId === id))
+      if (gone.length > 0) {
+        const kept = this.state.watched.filter((id) => !gone.includes(id))
+        saveWatched(kept)
+        this.set({ watched: kept })
+      }
       const prev = this.runningPrev
       this.runningPrev = running
       this.set({ running })
@@ -394,7 +401,7 @@ export class AppStore {
     }, RUNNING_DEBOUNCE_MS)
   }
 
-  /** Liga ou desliga a estrela da tarefa e recarrega a lista com os ids novos. */
+  /** Liga ou desliga o seguir da tarefa e recarrega a lista com os ids novos. */
   toggleWatch(taskId: string): void {
     const cur = this.state.watched
     const watched = cur.includes(taskId) ? cur.filter((id) => id !== taskId) : [...cur, taskId]

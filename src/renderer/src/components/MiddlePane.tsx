@@ -17,6 +17,7 @@ import { DeliveryView, QuestionBox } from './DeliveryView'
 import { LeaderChat } from './LeaderChat'
 import { LeaderTerminal } from './LeaderTerminal'
 import { OverviewView } from './OverviewView'
+import { FollowStar } from './FollowStar'
 import { ReviewTab } from './ReviewTab'
 import { ShellTab, StartTab } from './TaskProcessTab'
 import { TaskStatusMenu } from './TaskStatusMenu'
@@ -242,6 +243,7 @@ export function MiddlePane() {
               taskTitle={task.name}
               onChange={(status) => void store.setTaskStatus(task.id, status)}
             />
+            <FollowStar taskId={task.id} taskName={task.name} />
           </span>
         )}
         {!full && !subtask && <span className="mid-task">{task.name}</span>}

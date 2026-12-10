@@ -1,7 +1,7 @@
-/** Regras puras do bloco "Rodando agora": motivo de parada e transicao rodando -> parada. */
+/** Regras puras do bloco "Seguindo": motivo de parada e transicao rodando -> parada. */
 import type { RunningTask } from '@shared/running'
 
-/** Motivo curto da parada, ou null se a tarefa segue rodando. So faz sentido para acompanhadas. */
+/** Motivo curto da parada, ou null se a tarefa segue rodando.  */
 export function stopReason(t: RunningTask): string | null {
   if (t.openQuestions > 0) return 'Espera você: pergunta aberta'
   if (t.workflowStatus === 'em_revisao') return 'Foi para Em revisão'
@@ -10,16 +10,19 @@ export function stopReason(t: RunningTask): string | null {
   return null
 }
 
-/** Acompanhadas primeiro; a ordem do main vale dentro de cada grupo. */
-export function orderRunning(
+/** So as seguidas, na ordem em que foram seguidas; paradas primeiro (precisam do usuario). */
+export function orderFollowed(
   list: readonly RunningTask[],
   watched: readonly string[],
 ): RunningTask[] {
-  const isWatched = (t: RunningTask) => watched.includes(t.taskId)
-  return [...list.filter(isWatched), ...list.filter((t) => !isWatched(t))]
+  const followed = watched.flatMap((id) => list.filter((t) => t.taskId === id))
+  return [
+    ...followed.filter((t) => stopReason(t) !== null),
+    ...followed.filter((t) => stopReason(t) === null),
+  ]
 }
 
-/** Acompanhadas que estavam rodando em `prev` e agora estao paradas. `prev` null = primeira carga. */
+/** Seguidas que estavam rodando em `prev` e agora estao paradas. `prev` null = primeira carga. */
 export function stopTransitions(
   prev: readonly RunningTask[] | null,
   next: readonly RunningTask[],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RunningTask } from '@shared/running'
-import { orderRunning, stopReason, stopTransitions } from './running'
+import { orderFollowed, stopReason, stopTransitions } from './running'
 
 function item(taskId: string, extra: Partial<RunningTask> = {}): RunningTask {
   return {
@@ -48,10 +48,10 @@ describe('stopReason', () => {
   })
 })
 
-describe('orderRunning', () => {
-  it('acompanhadas primeiro, mantém a ordem dentro de cada grupo', () => {
-    const list = [item('a'), item('b'), item('c'), item('d')]
-    expect(orderRunning(list, ['c', 'b']).map((t) => t.taskId)).toEqual(['b', 'c', 'a', 'd'])
+describe('orderFollowed', () => {
+  it('só seguidas, paradas primeiro, ordem de seguir dentro de cada grupo', () => {
+    const list = [item('a'), item('b'), item('c', { leader: 'none' }), item('d'), item('e')]
+    expect(orderFollowed(list, ['d', 'c', 'a', 'x']).map((t) => t.taskId)).toEqual(['c', 'd', 'a'])
   })
 })
 
