@@ -20,7 +20,7 @@ const dotLabel = (t: TaskTerminal) =>
       : `saiu com código ${t.exitCode}`
 
 /** Um xterm ligado a um terminal da tarefa; fica montado (escondido) ao trocar de aba interna. */
-function TerminalView({ terminal }: { terminal: TaskTerminal }) {
+function TerminalView({ terminal, visible }: { terminal: TaskTerminal; visible: boolean }) {
   const store = useStore()
   const [error, setError] = useState<string | null>(null)
   const open = async (): Promise<PtyOpened> => {
@@ -43,7 +43,12 @@ function TerminalView({ terminal }: { terminal: TaskTerminal }) {
           {error}
         </div>
       )}
-      <PtyTerminal open={open} interactive={terminal.status === 'running'} onError={setError} />
+      <PtyTerminal
+        open={open}
+        interactive={terminal.status === 'running'}
+        visible={visible}
+        onError={setError}
+      />
     </>
   )
 }
@@ -166,7 +171,7 @@ export function TaskTerminalsTab({ task }: { task: Task }) {
               </button>
             </div>
           )}
-          <TerminalView terminal={t} />
+          <TerminalView terminal={t} visible={t.id === selectedId} />
         </div>
       ))}
     </div>

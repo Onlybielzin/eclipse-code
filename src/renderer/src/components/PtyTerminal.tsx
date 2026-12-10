@@ -21,6 +21,8 @@ interface Props {
   onError?: (message: string) => void
   /** false = so leitura (log de uma execucao que ja parou). */
   interactive?: boolean
+  /** Quando vira true (aba volta a aparecer), o foco do teclado vai para o xterm. */
+  visible?: boolean
 }
 
 /**
@@ -28,11 +30,19 @@ interface Props {
  * resposta de `open` quando foram emitidos antes do retrato; o retrato os inclui. Por isso
  * descarta o que chega ate `open` responder, e escreve scrollback e eventos novos depois.
  */
-export function PtyTerminal({ open, onOpened, onExit, onError, interactive = true }: Props) {
+export function PtyTerminal({
+  open,
+  onOpened,
+  onExit,
+  onError,
+  interactive = true,
+  visible = true,
+}: Props) {
   const store = useStore()
   const hostRef = useRef<HTMLDivElement | null>(null)
   const latest = useRef({ open, onOpened, onExit, onError })
   latest.current = { open, onOpened, onExit, onError }
+  const termRef = useRef<ReturnType<typeof createXterm> | null>(null)
 
   useEffect(() => {
     const host = hostRef.current
@@ -42,6 +52,7 @@ export function PtyTerminal({ open, onOpened, onExit, onError, interactive = tru
     let sessionId: string | null = null
     let lastSize = { cols: 0, rows: 0 }
     const term = createXterm(host)
+    termRef.current = term
 
     const offData = api.on('terminal.data', (p) => {
       if (p.sessionId === sessionId) term.write(p.data)
@@ -92,9 +103,15 @@ export function PtyTerminal({ open, onOpened, onExit, onError, interactive = tru
       offData()
       offExit()
       offInput()
+      termRef.current = null
       term.dispose()
     }
   }, [store, interactive])
+
+  // Voltar para a aba do terminal deixa o teclado nele; no celular não, para o teclado não abrir sozinho.
+  useEffect(() => {
+    if (visible && interactive && !isRemote()) termRef.current?.focus()
+  }, [visible, interactive])
 
   return <div className={`term-host${isRemote() ? ' remote' : ''}`} ref={hostRef} />
 }

@@ -15,7 +15,15 @@ type Phase =
  * Terminal do Lider (ou do avulso). Garante a sessao com leader.ensure, repinta o
  * scrollback do main (terminal.attach) e depois segue os eventos terminal.data.
  */
-export function LeaderTerminal({ task, session: first }: { task: Task; session?: Session }) {
+export function LeaderTerminal({
+  task,
+  session: first,
+  visible = true,
+}: {
+  task: Task
+  session?: Session
+  visible?: boolean
+}) {
   const store = useStore()
   const [phase, setPhase] = useState<Phase>({ kind: 'connecting' })
   const [attempt, setAttempt] = useState(0)
@@ -57,10 +65,12 @@ export function LeaderTerminal({ task, session: first }: { task: Task; session?:
         key={`${task.id}:${attempt}`}
         open={async () => {
           // A primeira abertura usa a sessao que a tela ja pediu; Reabrir pede de novo.
-          const session = (attempt === 0 && first) || (await store.call('leader.ensure', { taskId: task.id }))
+          const session =
+            (attempt === 0 && first) || (await store.call('leader.ensure', { taskId: task.id }))
           return store.call('terminal.attach', { sessionId: session.id })
         }}
         interactive={!remote}
+        visible={visible}
         onOpened={(o) => {
           setSessionId(o.alive ? o.sessionId : null)
           setPhase(o.alive ? { kind: 'live' } : { kind: 'exited', exitCode: null })

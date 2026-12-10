@@ -168,7 +168,7 @@ function LeaderPane({
           <QuestionBox key={question.id} question={question} />
         </div>
       )}
-      <LeaderTerminal task={task} session={session} />
+      <LeaderTerminal task={task} session={session} visible={slot !== null} />
     </>
   )
 }
