@@ -41,6 +41,7 @@ export function SidePanel({
   countLabel,
   collapsed,
   onToggle,
+  action,
   children,
 }: {
   id: string
@@ -49,26 +50,31 @@ export function SidePanel({
   countLabel: string
   collapsed: boolean
   onToggle: () => void
+  /** Botao ao lado do cabecalho (fora do botao que recolhe). */
+  action?: ReactNode
   children: ReactNode
 }) {
   const bodyId = useId()
   return (
     <section className="side-panel" aria-label={title} data-testid={`panel-${id}`}>
-      <button
-        type="button"
-        className="side-head"
-        aria-expanded={!collapsed}
-        aria-controls={bodyId}
-        onClick={onToggle}
-      >
-        <span className="side-chev" aria-hidden="true">
-          {collapsed ? '›' : '⌄'}
-        </span>
-        <span className="side-title">{title}</span>
-        <span className="side-count" aria-label={countLabel} data-testid={`panel-${id}-count`}>
-          {count}
-        </span>
-      </button>
+      <div className="side-headrow">
+        <button
+          type="button"
+          className="side-head"
+          aria-expanded={!collapsed}
+          aria-controls={bodyId}
+          onClick={onToggle}
+        >
+          <span className="side-chev" aria-hidden="true">
+            {collapsed ? '›' : '⌄'}
+          </span>
+          <span className="side-title">{title}</span>
+          <span className="side-count" aria-label={countLabel} data-testid={`panel-${id}-count`}>
+            {count}
+          </span>
+        </button>
+        {action}
+      </div>
       {!collapsed && (
         <div className="side-body" id={bodyId}>
           {children}

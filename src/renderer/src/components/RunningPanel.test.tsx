@@ -54,7 +54,9 @@ describe('Seguindo', () => {
   it('vazio', async () => {
     await setup()
     expect(
-      screen.getByText('Siga uma tarefa pela estrela na lista para acompanhar aqui.'),
+      screen.getByText(
+        'Siga uma tarefa pelo alfinete na lista ou pelo botão + para acompanhar aqui.',
+      ),
     ).toBeTruthy()
     expect(screen.getByTestId('panel-running-count').textContent).toBe('0')
   })
@@ -169,5 +171,107 @@ describe('Seguindo', () => {
     }))
     await store.loadRunning()
     expect(store.getState().running).toHaveLength(1)
+  })
+})
+
+describe('Menu Seguir', () => {
+  const open = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Seguir uma tarefa de qualquer projeto' }))
+    })
+  }
+  const hoverProject = async () => {
+    await act(async () => {
+      fireEvent.mouseEnter(screen.getByRole('menuitem', { name: /ereemby/ }))
+    })
+  }
+
+  it('alfinete alterna com aria-pressed', async () => {
+    await setup([item('t1')])
+    const pin = screen.getByRole('button', { name: 'Seguir tarefa: feat-orfer-e-up' })
+    expect(pin.getAttribute('aria-pressed')).toBe('false')
+    expect(pin.querySelector('svg')).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(pin)
+    })
+    expect(
+      screen
+        .getAllByRole('button', { name: 'Deixar de seguir: feat-orfer-e-up' })[0]!
+        .getAttribute('aria-pressed'),
+    ).toBe('true')
+  })
+
+  it('+ abre projetos; hover carrega tarefas com tasks.list; seguir atualiza o bloco sem fechar', async () => {
+    const { api } = await setup([item('t1')])
+    await open()
+    expect(screen.getByRole('menu', { name: 'Projetos' })).toBeTruthy()
+    await hoverProject()
+    expect(api.callsTo('tasks.list').at(-1)).toEqual({ projectId: 'p1', includeArchived: false })
+    const t1 = await screen.findByRole('menuitemcheckbox', {
+      name: 'Seguir tarefa: feat-orfer-e-up',
+    })
+    expect(t1.getAttribute('aria-checked')).toBe('false')
+    await act(async () => {
+      fireEvent.click(t1)
+    })
+    expect(screen.getByTestId('running-row-t1')).toBeTruthy()
+    expect(screen.getByRole('menu', { name: 'Projetos' })).toBeTruthy()
+    expect(
+      screen
+        .getByRole('menuitemcheckbox', { name: 'Deixar de seguir: feat-orfer-e-up' })
+        .getAttribute('aria-checked'),
+    ).toBe('true')
+  })
+
+  it('só status configurados aparecem; teclado abre o submenu', async () => {
+    const { api } = await setup()
+    api.data.tasks.find((t) => t.id === 'solo1')!.workflowStatus = 'lancado'
+    await open()
+    const proj = screen.getByRole('menuitem', { name: /ereemby/ })
+    await act(async () => {
+      fireEvent.keyDown(proj, { key: 'ArrowRight' })
+    })
+    expect(await screen.findByRole('menuitemcheckbox', { name: /feat-orfer-e-up/ })).toBeTruthy()
+    expect(screen.queryByRole('menuitemcheckbox', { name: /conversa solta/ })).toBeNull()
+  })
+
+  it('projeto sem tarefa nos status mostra aviso', async () => {
+    const { store } = await setup()
+    store.toggleFollowStatus('a_fazer')
+    store.toggleFollowStatus('em_andamento')
+    for (const k of ['pergunta', 'em_revisao', 'pronto_lancar', 'em_espera', 'esperando_outra'])
+      store.toggleFollowStatus(k)
+    await open()
+    await hoverProject()
+    expect(await screen.findByText('Nenhuma tarefa nesses status.')).toBeTruthy()
+  })
+
+  it('erro de carga é explícito', async () => {
+    const { api } = await setup()
+    api.overrides.set('tasks.list', () => ({
+      ok: false,
+      error: { code: 'internal', message: 'falhou' },
+    }))
+    await open()
+    await hoverProject()
+    expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+
+  it('Esc e clique fora fecham; Esc devolve o foco ao +', async () => {
+    await setup()
+    await open()
+    expect(screen.getByRole('menu', { name: 'Projetos' })).toBeTruthy()
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole('menuitem', { name: /ereemby/ }), { key: 'Escape' })
+    })
+    expect(screen.queryByRole('menu', { name: 'Projetos' })).toBeNull()
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Seguir uma tarefa de qualquer projeto' }),
+    )
+    await open()
+    await act(async () => {
+      fireEvent.mouseDown(document.body)
+    })
+    expect(screen.queryByRole('menu', { name: 'Projetos' })).toBeNull()
   })
 })

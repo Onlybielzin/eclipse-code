@@ -2,6 +2,8 @@ import { useMemo } from 'react'
 import type { RunningTask } from '@shared/running'
 import { orderFollowed, stopReason } from '../store/running'
 import { useAppState, useStore } from '../store/context'
+import { FollowMenu } from './FollowMenu'
+import { PinIcon } from './FollowStar'
 import { SidePanel } from './SidePanels'
 
 /** Quem esta rodando agora: o Lider e os membros em working/submitted. */
@@ -48,7 +50,7 @@ function FollowRow({ item, current }: { item: RunningTask; current: boolean }) {
         aria-label={`Deixar de seguir: ${item.taskName}`}
         onClick={() => store.toggleWatch(item.taskId)}
       >
-        <span aria-hidden="true">★</span>
+        <PinIcon filled />
       </button>
     </li>
   )
@@ -76,9 +78,12 @@ export function RunningPanel({
       countLabel={`${list.length} tarefas seguidas, ${stopped} paradas`}
       collapsed={collapsed}
       onToggle={onToggle}
+      action={<FollowMenu />}
     >
       {list.length === 0 ? (
-        <p className="side-empty">Siga uma tarefa pela estrela na lista para acompanhar aqui.</p>
+        <p className="side-empty">
+          Siga uma tarefa pelo alfinete na lista ou pelo botão + para acompanhar aqui.
+        </p>
       ) : (
         <ul className="side-list rt-list" aria-label="Tarefas seguidas">
           {list.map((t) => (

@@ -5,6 +5,7 @@ import { MOTIONS, STYLES } from '../brain/looks'
 import { SHAPES } from '../brain/shapes'
 import { useAppState, useStore } from '../store/context'
 import { RemoteSettings } from './RemoteSettings'
+import { FollowStatusSettings } from './FollowStatusSettings'
 import { StatusSettings } from './StatusSettings'
 import './settings.css'
 
@@ -386,6 +387,17 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
               <StatusSettings />
             </section>
 
+            <section id="seguir" aria-labelledby="h-seguir">
+              <header>
+                <h2 id="h-seguir">Status no menu Seguir</h2>
+                <p>
+                  Escolha quais status aparecem no botão + do bloco Seguindo. Vale só neste
+                  aparelho, como as tarefas seguidas.
+                </p>
+              </header>
+              <FollowStatusSettings />
+            </section>
+
             <section id="second-brain" aria-labelledby="h-brain">
               <header>
                 <h2 id="h-brain">Second Brain</h2>
@@ -587,6 +599,7 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
 const SECTIONS = [
   { id: 'agentes', label: 'Agentes' },
   { id: 'status', label: 'Status' },
+  { id: 'seguir', label: 'Menu Seguir' },
   { id: 'second-brain', label: 'Second Brain' },
   { id: 'celular', label: 'Celular' },
   { id: 'atualizacao', label: 'Atualização' },

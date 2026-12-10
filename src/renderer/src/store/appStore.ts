@@ -51,6 +51,7 @@ import type { RunningTask } from '@shared/running'
 import { mergeLeaderEvents, prepareLeaderAttachments, reduceImageWithCanvas } from './leaderChat'
 import { isRemote } from '../remote'
 import { DEFAULT_STATUS_DEFS } from './statusDefs'
+import { readFollowStatuses, saveFollowStatuses, toggleFollowStatus } from './followMenu'
 import { isMotion, isStyle, type Motion, type Style } from '../brain/looks'
 import { readPref, savePref } from '../brain/prefs'
 import { isShape, type Shape } from '../brain/shapes'
@@ -121,6 +122,8 @@ export interface AppState {
   running: RunningTask[]
   /** Ids das tarefas com estrela; so neste aparelho. */
   watched: string[]
+  /** Status do menu Seguir; null = padrao. So neste aparelho. */
+  followStatuses: string[] | null
   brainLook: BrainLook
   expanded: Record<string, boolean>
   details: Record<string, SubtaskDetail>
@@ -154,6 +157,7 @@ export const initialState: AppState = {
   notices: [],
   running: [],
   watched: [],
+  followStatuses: null,
   brainLook: defaultBrainLook,
   expanded: {},
   details: {},
@@ -253,7 +257,12 @@ export class AppStore {
   private runningPrev: RunningTask[] | null = null
 
   constructor(readonly api: EclipseApi) {
-    this.state = { ...initialState, brainLook: readBrainLook(), watched: readWatched() }
+    this.state = {
+      ...initialState,
+      brainLook: readBrainLook(),
+      watched: readWatched(),
+      followStatuses: readFollowStatuses(),
+    }
   }
 
   // -- assinatura (useSyncExternalStore) -------------------------------------
@@ -402,6 +411,13 @@ export class AppStore {
   }
 
   /** Liga ou desliga o seguir da tarefa e recarrega a lista com os ids novos. */
+  /** Liga ou desliga um status no menu Seguir; vale na hora. */
+  toggleFollowStatus(key: string): void {
+    const next = toggleFollowStatus(this.state.followStatuses, key, this.state.statusDefs)
+    saveFollowStatuses(next)
+    this.set({ followStatuses: next })
+  }
+
   toggleWatch(taskId: string): void {
     const cur = this.state.watched
     const watched = cur.includes(taskId) ? cur.filter((id) => id !== taskId) : [...cur, taskId]
