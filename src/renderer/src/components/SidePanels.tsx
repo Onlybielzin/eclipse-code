@@ -1,11 +1,10 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { PROVIDER_LABELS } from '@shared/domain'
-import { countTasksByStatus, sortTeamRoles } from '../store/format'
+import { sortTeamRoles } from '../store/format'
 import { useAppState } from '../store/context'
-import { TaskStatusIcon } from './TaskStatusMenu'
 
 /** Secoes do rodape da coluna esquerda. Estado recolhido salvo por secao. */
-export type SidePanelId = 'status' | 'team'
+export type SidePanelId = 'team'
 
 const PANELS_KEY = 'eclipse.sidePanels.collapsed'
 
@@ -15,7 +14,7 @@ function readCollapsed(): Partial<Record<SidePanelId, boolean>> {
     const parsed: unknown = raw ? JSON.parse(raw) : null
     if (typeof parsed !== 'object' || parsed === null) return {}
     const out: Partial<Record<SidePanelId, boolean>> = {}
-    for (const id of ['status', 'team'] as const) {
+    for (const id of ['team'] as const) {
       const v = (parsed as Record<string, unknown>)[id]
       if (typeof v === 'boolean') out[id] = v
     }
@@ -82,17 +81,9 @@ export function SidePanel({
  * Rodape da coluna esquerda: "Status" (contagem dos 6 status) e "Time" (papeis do projeto).
  * So leitura; clicar num status pede a lista para mostrar o grupo.
  */
-export function SidePanels({
-  onPickStatus,
-}: {
-  onPickStatus: (status: string) => void
-}) {
-  const tasks = useAppState((s) => s.tasks)
-  const statusDefs = useAppState((s) => s.statusDefs)
+export function SidePanels() {
   const roles = useAppState((s) => s.roles)
   const [collapsed, setCollapsed] = useState(readCollapsed)
-  const counts = useMemo(() => countTasksByStatus(tasks), [tasks])
-  const openTotal = useMemo(() => tasks.filter((t) => t.status === 'open').length, [tasks])
   const team = useMemo(() => sortTeamRoles(Object.values(roles)), [roles])
 
   const toggle = (id: SidePanelId) =>
@@ -104,32 +95,6 @@ export function SidePanels({
 
   return (
     <div className="side-panels">
-      <SidePanel
-        id="status"
-        title="Status"
-        count={openTotal}
-        countLabel={`${openTotal} tarefas abertas`}
-        collapsed={collapsed.status === true}
-        onToggle={() => toggle('status')}
-      >
-        <ul className="side-list" aria-label="Tarefas por status">
-          {statusDefs.map((def) => (
-            <li key={def.id}>
-              <button
-                type="button"
-                className="side-row"
-                data-testid={`status-row-${def.id}`}
-                disabled={(counts[def.id] ?? 0) === 0}
-                onClick={() => onPickStatus(def.id)}
-              >
-                <TaskStatusIcon status={def.id} color={def.color} />
-                <span className="side-name">{def.name}</span>
-                <span className="side-num">{counts[def.id] ?? 0}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </SidePanel>
       <SidePanel
         id="team"
         title="Time"

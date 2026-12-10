@@ -3,7 +3,6 @@ import {
   taskStatusKey,
   type TaskStatusDefinition,
   SUBTASK_STATE_LABELS,
-  TASK_WORKFLOW_STATUSES,
   TASK_WORKFLOW_STATUS_LABELS,
   type Role,
   type Subtask,
@@ -160,18 +159,6 @@ export function groupOpenTasks(
       },
     ]
   })
-}
-
-/** Numero de tarefas por chave de status (embutidos sempre presentes; 0 quando vazio). */
-export function countTasksByStatus(tasks: readonly Task[]): Record<string, number> {
-  const counts: Record<string, number> = Object.fromEntries(
-    TASK_WORKFLOW_STATUSES.map((s) => [s, 0]),
-  )
-  for (const t of tasks) {
-    const key = taskStatusKey(t)
-    counts[key] = (counts[key] ?? 0) + 1
-  }
-  return counts
 }
 
 /** Time do projeto: o Lider primeiro, depois os membros em ordem alfabetica. */

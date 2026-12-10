@@ -1050,66 +1050,28 @@ describe('pergunta fechada sem resposta no card', () => {
 })
 
 describe('painéis do rodape da coluna esquerda', () => {
-  function statusRow(status: string) {
-    return screen.getByTestId(`status-row-${status}`)
-  }
-
-  it('Status mostra os 10 status na ordem, com 0 nos vazios e o total de abertas', async () => {
-    await renderApp()
-    const panel = screen.getByRole('region', { name: 'Status' })
-    const rows = within(panel).getAllByRole('button').slice(1)
-    expect(rows.map((r) => r.textContent)).toEqual([
-      'A fazer1',
-      'Esperando outra0',
-      'Em andamento1',
-      'Pergunta para você0',
-      'Em revisão0',
-      'Pronto pra lançar0',
-      'Lançada0',
-      'Em espera0',
-      'Concluída1',
-      'Cancelada0',
-    ])
-    expect(rows.every((r) => r.querySelector('.ic') !== null)).toBe(true)
-    // Abertas: t1 e solo1 (old1 está lançada).
-    expect(screen.getByTestId('panel-status-count').textContent).toBe('2')
-    expect((statusRow('em_revisao') as HTMLButtonElement).disabled).toBe(true)
-
-    // Contagem acompanha os eventos do main.
-    act(() =>
-      api.emitDomain({
-        type: 'task.upserted',
-        task: { ...api.data.tasks[0]!, workflowStatus: 'em_revisao', updatedAt: Date.now() },
-      }),
-    )
-    expect(statusRow('em_andamento').textContent).toBe('Em andamento0')
-    expect(statusRow('em_revisao').textContent).toBe('Em revisão1')
-  })
-
-  it('recolhe e expande cada seção e lembra no localStorage', async () => {
+  it('recolhe e expande a seção Time e lembra no localStorage', async () => {
     const { view } = await renderApp()
-    const head = within(screen.getByRole('region', { name: 'Status' })).getByRole('button', {
-      name: /Status/,
-    })
-    expect(head.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(head)
-    expect(head.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByTestId('status-row-a_fazer')).toBeNull()
-    // Time continua aberto: estado é por seção.
-    expect(screen.getByTestId('team-row-lead')).toBeTruthy()
+    const timeHead = () =>
+      within(screen.getByRole('region', { name: 'Time' })).getByRole('button', { name: /Time/ })
+    expect(timeHead().getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(timeHead())
+    expect(timeHead().getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByTestId('team-row-lead')).toBeNull()
     expect(JSON.parse(localStorage.getItem('eclipse.sidePanels.collapsed') ?? '{}')).toEqual({
-      status: true,
+      team: true,
     })
 
     view.unmount()
     await renderApp()
-    expect(screen.queryByTestId('status-row-a_fazer')).toBeNull()
-    fireEvent.click(
-      within(screen.getByRole('region', { name: 'Status' })).getByRole('button', {
-        name: /Status/,
-      }),
-    )
-    expect(screen.getByTestId('status-row-a_fazer')).toBeTruthy()
+    expect(screen.queryByTestId('team-row-lead')).toBeNull()
+    fireEvent.click(timeHead())
+    expect(screen.getByTestId('team-row-lead')).toBeTruthy()
+  })
+
+  it('a coluna esquerda não tem mais a seção Status', async () => {
+    await renderApp()
+    expect(screen.queryByRole('region', { name: 'Status' })).toBeNull()
   })
 
   it('localStorage quebrado não derruba a tela', async () => {
@@ -1130,22 +1092,6 @@ describe('painéis do rodape da coluna esquerda', () => {
       spy.mockRestore()
       setSpy.mockRestore()
     }
-  })
-
-  it('clicar em Concluída filtra por ela e abre o bloco Encerradas; A fazer filtra só ela', async () => {
-    await renderApp()
-    expect(screen.getByTestId('group-encerradas').getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(statusRow('lancado'))
-    expect(screen.getByTestId('group-encerradas').getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByTestId('task-old1')).toBeTruthy()
-    expect(screen.queryByTestId('task-t1')).toBeNull()
-    expect(screen.getByTestId('chip-status').textContent).toContain('Concluída')
-
-    fireEvent.click(statusRow('a_fazer'))
-    expect(screen.getByTestId('task-solo1')).toBeTruthy()
-    expect(screen.queryByTestId('task-t1')).toBeNull()
-    expect(screen.queryByTestId('group-encerradas')).toBeNull()
-    expect(api.callsTo('tasks.setStatus')).toEqual([])
   })
 
   it('Time: Líder primeiro com etiqueta, depois membros em ordem alfabética', async () => {
@@ -1546,20 +1492,6 @@ describe('filtros da lista de tarefas', () => {
     })
     await screen.findByTestId('task-a1')
     expect(screen.getByTestId('group-em_andamento').getAttribute('aria-expanded')).toBe('true')
-  })
-
-  it('STATUS conta tudo e clicar num status escondido troca o filtro só por ele', async () => {
-    await renderApp()
-    fireEvent.click(within(openFilters()).getByRole('button', { name: 'Abertas' }))
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.getByTestId('status-row-lancado').textContent).toBe('Concluída1')
-    expect(screen.queryByTestId('group-encerradas')).toBeNull()
-
-    fireEvent.click(screen.getByTestId('status-row-lancado'))
-    expect(screen.getByTestId('group-encerradas').getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByTestId('task-old1')).toBeTruthy()
-    expect(screen.queryByTestId('task-t1')).toBeNull()
-    expect(screen.getByTestId('chip-status').textContent).toContain('Concluída')
   })
 
   it('filtro só de Concluída no popover mostra a tarefa sem abrir o bloco à mão', async () => {

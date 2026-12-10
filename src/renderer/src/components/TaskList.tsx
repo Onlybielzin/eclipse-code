@@ -11,7 +11,6 @@ import {
   clearTaskFilters,
   filterTasks,
   isDoneSubtask,
-  normalizeTaskFilters,
   orderSubtasks,
 } from '../store/taskFilters'
 import { useAppState, useStore } from '../store/context'
@@ -30,7 +29,7 @@ import {
 /**
  * Coluna esquerda: lista unica de tarefas abertas (mais recentes primeiro) e, no fim, o
  * bloco recolhido "Encerradas" (Concluída e Cancelada). A lista rola sozinha; os paineis
- * Status e Time ficam no rodape (SidePanels).
+ * Time fica no rodape (SidePanels).
  */
 export function TaskList() {
   const store = useStore()
@@ -86,12 +85,6 @@ export function TaskList() {
   const clearFilters = () => {
     setFilters(clearTaskFilters(filters))
     setQuery('')
-  }
-  /** Painel Status: filtra a lista so por esse status; Concluída e Cancelada abrem o bloco. */
-  const filterByStatus = (status: string) => {
-    setFilters(normalizeTaskFilters({ ...filters, statuses: [status] }, statusDefs))
-    if (statusDefs.find((d) => d.id === status)?.archives) setArchivedCollapsed(false)
-    scrollRef.current?.scrollTo?.({ top: 0 })
   }
   // Sem tarefa aberta visivel, o bloco abre sozinho (a lista nao parece vazia); o estado salvo fica.
   const openVisible = filters.groupByStatus
@@ -314,7 +307,7 @@ export function TaskList() {
           )}
         </div>
       </section>
-      <SidePanels onPickStatus={filterByStatus} />
+      <SidePanels />
     </div>
   )
 }
