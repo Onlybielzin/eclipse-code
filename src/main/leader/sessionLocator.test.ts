@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -56,6 +64,21 @@ describe('locateProviderSessionId', () => {
     expect(await findCodexSessionFile('nao-existe', dirs)).toBeNull()
   })
 
+  it('Codex: cwd por symlink acha o rollout gravado no caminho real', async () => {
+    const home = tempDir('codex-home-')
+    const real = realpathSync(tempDir('wt-real-'))
+    const link = join(tempDir('wt-link-'), 'atalho')
+    symlinkSync(real, link)
+    const dirs: SessionLocatorDirs = { claudeConfigDirs: [], codexHomes: [home] }
+    const startedAt = Date.now()
+    codexRollout(home, new Date(startedAt + 500), 'th-real', real)
+    const id = await locateProviderSessionId(
+      { provider: 'codex', cwd: link, startedAt, timeoutMs: 0 },
+      { dirs, now: Date.now, sleep: async () => undefined },
+    )
+    expect(id).toBe('th-real')
+  })
+
   it('Claude: acha o transcript criado depois do inicio na pasta do projeto', async () => {
     const config = tempDir('claude-config-')
     const cwd = '/tmp/projeto-x'
@@ -72,6 +95,20 @@ describe('locateProviderSessionId', () => {
     )
     expect(found).toBe(id)
     expect(await findClaudeTranscript(cwd, id, dirs)).toBe(join(projectDir, `${id}.jsonl`))
+  })
+
+  it('Claude: cwd por symlink acha o transcript gravado no caminho real', async () => {
+    const config = tempDir('claude-config-')
+    const real = realpathSync(tempDir('wt-real-'))
+    const link = join(tempDir('wt-link-'), 'atalho')
+    symlinkSync(real, link)
+    const dirs: SessionLocatorDirs = { claudeConfigDirs: [config], codexHomes: [] }
+    // O Claude grava pelo caminho real, mesmo aberto pelo symlink.
+    const projectDir = join(config, 'projects', encodeClaudeProjectPath(real))
+    mkdirSync(projectDir, { recursive: true })
+    const id = '22222222-3333-4444-8555-666666666666'
+    writeFileSync(join(projectDir, `${id}.jsonl`), '{}\n')
+    expect(await findClaudeTranscript(link, id, dirs)).toBe(join(projectDir, `${id}.jsonl`))
   })
 
   it('sem candidato devolve null depois do prazo', async () => {
