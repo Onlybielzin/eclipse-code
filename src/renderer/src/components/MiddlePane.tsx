@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react'
-import { isTerminalTask, taskStatusKey, type Session, type Task, type UserQuestion } from '@shared/domain'
+import {
+  isTerminalTask,
+  taskStatusKey,
+  type Session,
+  type Task,
+  type UserQuestion,
+} from '@shared/domain'
 import type { MidTab } from '../store/appStore'
 import { useAppState, useStore } from '../store/context'
+import { isLeaderWorking } from '../store/leaderChat'
+import { isRemote } from '../remote'
 import { BrainView } from '../brain/BrainView'
 import { WallView } from '../wall/WallView'
 import { ActivityView } from './ActivityView'
@@ -39,6 +47,12 @@ function LeaderPane({ task, question }: { task: Task; question: UserQuestion | n
   const [session, setSession] = useState<Session | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [switching, setSwitching] = useState(false)
+  const [switchError, setSwitchError] = useState<string | null>(null)
+  const claudeLead = useAppState((s) =>
+    task.leadRoleId ? s.roles[task.leadRoleId]?.provider === 'claude' : false,
+  )
+  const chatWorking = useAppState((s) => isLeaderWorking(s.leaderActivity[task.id] ?? []))
   useEffect(() => {
     let live = true
     setFailed(false)
@@ -66,9 +80,48 @@ function LeaderPane({ task, question }: { task: Task; question: UserQuestion | n
       </div>
     )
   }
-  if (session.kind === 'leader-acp') return <LeaderChat task={task} />
+  const chat = session.kind === 'leader-acp'
+  const canSwitch = task.kind === 'team' && claudeLead && !isRemote()
+  // So o chat sabe se o Lider trabalha; no terminal o main recusa e a mensagem aparece aqui.
+  const blocked = chat && chatWorking
+  const switchMode = async () => {
+    setSwitching(true)
+    setSwitchError(null)
+    const result = await store.switchLeaderMode(task.id, chat ? 'terminal' : 'chat')
+    if ('session' in result) setSession(result.session)
+    else setSwitchError(result.error)
+    setSwitching(false)
+  }
+  const bar = canSwitch && (
+    <div className="leader-bar">
+      <button
+        type="button"
+        className="ghost"
+        disabled={switching || blocked}
+        onClick={() => void switchMode()}
+      >
+        {switching ? 'Trocando...' : chat ? 'Abrir no terminal' : 'Voltar para o chat'}
+      </button>
+      {blocked && !switching && (
+        <span className="leader-bar-note">Espere o Líder terminar o turno ou aperte Parar.</span>
+      )}
+      {switchError && (
+        <span className="leader-bar-note bad" role="alert">
+          {switchError}
+        </span>
+      )}
+    </div>
+  )
+  if (chat)
+    return (
+      <>
+        {bar}
+        <LeaderChat task={task} />
+      </>
+    )
   return (
     <>
+      {bar}
       {question && (
         <div className="leader-question" data-testid="leader-question">
           <QuestionBox key={question.id} question={question} />
@@ -158,7 +211,15 @@ export function MiddlePane() {
       : task.kind === 'team'
         ? LEADER_TABS
         : SOLO_TABS
-  const midTitle = overviewTab ? 'Visão' : reviewTab ? 'Revisão' : procTab ? (tab === 'start' ? 'Iniciar' : 'Terminal') : null
+  const midTitle = overviewTab
+    ? 'Visão'
+    : reviewTab
+      ? 'Revisão'
+      : procTab
+        ? tab === 'start'
+          ? 'Iniciar'
+          : 'Terminal'
+        : null
   const leaderTitle = task.kind === 'team' ? 'Líder · terminal' : 'Terminal'
 
   return (

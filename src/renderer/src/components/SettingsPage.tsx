@@ -47,7 +47,13 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
   /** Texto dos limites como estão salvos no main: base do "Descartar" e do aviso de alteração. */
   // A tela do modo do Lider vem na etapa 2; ate la o valor salvo passa intacto.
   const [leaderMode, setLeaderMode] = useState<LeaderMode>('chat')
-  const [saved, setSaved] = useState({ agents: '', members: '', idle: '0', released: '24' })
+  const [saved, setSaved] = useState<{
+    agents: string
+    members: string
+    idle: string
+    released: string
+    mode: LeaderMode
+  }>({ agents: '', members: '', idle: '0', released: '24', mode: 'chat' })
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -76,6 +82,7 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
           members,
           idle: String(limits.idleStandbyHours),
           released: String(limits.releasedDoneHours),
+          mode: limits.leaderMode,
         })
         setLoaded(true)
       })
@@ -141,12 +148,14 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
     maxAgents.trim() !== saved.agents ||
     maxMembers.trim() !== saved.members ||
     idleHours.trim() !== saved.idle ||
-    releasedHours.trim() !== saved.released
+    releasedHours.trim() !== saved.released ||
+    leaderMode !== saved.mode
   const discard = () => {
     setMaxAgents(saved.agents)
     setMaxMembers(saved.members)
     setIdleHours(saved.idle)
     setReleasedHours(saved.released)
+    setLeaderMode(saved.mode)
     setError(null)
   }
 
@@ -183,6 +192,7 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
         members: maxMembers.trim(),
         idle: String(idleStandbyHours),
         released: String(releasedDoneHours),
+        mode: leaderMode,
       })
       setIdleHours(String(idleStandbyHours))
       setReleasedHours(String(releasedDoneHours))
@@ -314,6 +324,26 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
                         onChange={(e) => setReleasedHours(e.target.value)}
                       />{' '}
                       horas em Lançada
+                    </span>
+                  }
+                />
+                <Row
+                  label="Líder das tarefas novas"
+                  hint="Vale para tarefas novas com Líder Claude. Cada tarefa pode trocar pelo botão na aba Líder."
+                  tag="btn"
+                  control={
+                    <span className="tabs" role="group" aria-label="Líder das tarefas novas">
+                      {(['chat', 'terminal'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          aria-pressed={leaderMode === m}
+                          disabled={!loaded}
+                          onClick={() => setLeaderMode(m)}
+                        >
+                          {m === 'chat' ? 'Chat' : 'Terminal'}
+                        </button>
+                      ))}
                     </span>
                   }
                 />

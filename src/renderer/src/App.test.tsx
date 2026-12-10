@@ -123,6 +123,7 @@ describe('Configurações', () => {
       maxLiveMembersPerTask: null,
       idleStandbyHours: 0,
       releasedDoneHours: 24,
+      leaderMode: 'chat',
     }
     openSettings()
     const agents = await agentsField()
@@ -139,7 +140,13 @@ describe('Configurações', () => {
       await within(page()).findByText(/Limites salvos: sem limite de agentes, 3 por tarefa/),
     ).toBeTruthy()
     expect(api.callsTo('settings.save')).toEqual([
-      { maxLiveAgents: null, maxLiveMembersPerTask: 3, idleStandbyHours: 0, releasedDoneHours: 24 },
+      {
+        maxLiveAgents: null,
+        maxLiveMembersPerTask: 3,
+        idleStandbyHours: 0,
+        releasedDoneHours: 24,
+        leaderMode: 'chat',
+      },
     ])
     expect(page()).toBeTruthy()
     expect(save).toHaveProperty('disabled', true)
@@ -165,6 +172,7 @@ describe('Configurações', () => {
           maxLiveMembersPerTask: null,
           idleStandbyHours: 24,
           releasedDoneHours: 24,
+          leaderMode: 'chat',
         },
       ]),
     )
@@ -186,7 +194,27 @@ describe('Configurações', () => {
           maxLiveMembersPerTask: null,
           idleStandbyHours: 0,
           releasedDoneHours: 0,
+          leaderMode: 'chat',
         },
+      ]),
+    )
+  })
+
+  it('salva o modo do Líder das tarefas novas', async () => {
+    await renderApp()
+    openSettings()
+    const terminal = await within(page()).findByRole('button', { name: 'Terminal' })
+    await waitFor(() => expect(terminal).toHaveProperty('disabled', false))
+    expect(within(page()).getByRole('button', { name: 'Chat' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+    expect(within(page()).getByText(/Cada tarefa pode trocar pelo botão na aba Líder/)).toBeTruthy()
+    fireEvent.click(terminal)
+    expect(terminal.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(within(page()).getByRole('button', { name: 'Salvar limites' }))
+    await waitFor(() =>
+      expect(api.callsTo('settings.save')).toEqual([
+        expect.objectContaining({ leaderMode: 'terminal' }),
       ]),
     )
   })
@@ -198,6 +226,7 @@ describe('Configurações', () => {
       maxLiveMembersPerTask: 4,
       idleStandbyHours: 0,
       releasedDoneHours: 24,
+      leaderMode: 'chat',
     }
     openSettings()
     const agents = await agentsField()

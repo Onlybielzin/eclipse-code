@@ -75,9 +75,7 @@ describe('Tarefa esperando outra no meio', () => {
   it('A cancelada: a linha pede para iniciar ou cancelar', async () => {
     open('cancelado')
     fireEvent.click(await screen.findByTestId('task-t1'))
-    expect(
-      await screen.findByText(/foi cancelada\. Inicie esta tarefa ou cancele\.$/),
-    ).toBeTruthy()
+    expect(await screen.findByText(/foi cancelada\. Inicie esta tarefa ou cancele\.$/)).toBeTruthy()
   })
 
   it('o menu de status da tarefa não oferece Esperando outra', async () => {
@@ -108,5 +106,91 @@ describe('Tela do Líder conforme a sessão', () => {
     await openLeader('leader-pty')
     expect(await screen.findByTestId('leader-terminal')).toBeTruthy()
     expect(screen.queryByTestId('leader-chat')).toBeNull()
+  })
+})
+
+describe('Trocar o Líder entre chat e terminal', () => {
+  const working = [
+    {
+      id: 1,
+      taskId: 't1',
+      sessionId: 'ls',
+      turnId: 'lt',
+      at: 1000,
+      payload: { kind: 'prompt', text: 'oi' },
+    },
+  ] as const
+  async function open(extra: Record<string, unknown> = {}, taskId = 't1') {
+    const api = new FakeApi({ ...mockupData(), leaderKind: 'leader-acp', ...extra })
+    render(<App store={new AppStore(api)} />)
+    fireEvent.click(await screen.findByTestId(`task-${taskId}`))
+    return api
+  }
+  const button = (name: string) => screen.findByRole('button', { name })
+
+  afterEach(() => {
+    delete (window as { eclipseRemote?: boolean }).eclipseRemote
+  })
+
+  it('mostra Abrir no terminal no chat e troca para o terminal', async () => {
+    const api = await open()
+    const btn = await button('Abrir no terminal')
+    await screen.findByTestId('leader-chat')
+    fireEvent.click(btn)
+    expect(btn.textContent).toBe('Trocando...')
+    expect(await screen.findByTestId('leader-terminal')).toBeTruthy()
+    expect(api.callsTo('leader.switchMode')).toEqual([{ taskId: 't1', mode: 'terminal' }])
+    expect(screen.queryByTestId('leader-chat')).toBeNull()
+    fireEvent.click(await button('Voltar para o chat'))
+    expect(await screen.findByTestId('leader-chat')).toBeTruthy()
+    expect(api.callsTo('leader.switchMode')).toHaveLength(2)
+  })
+
+  it('desabilita com o motivo quando o Líder trabalha', async () => {
+    await open({ leaderActivity: working })
+    const btn = await button('Abrir no terminal')
+    await waitFor(() => expect(btn).toHaveProperty('disabled', true))
+    expect(screen.getByText('Espere o Líder terminar o turno ou aperte Parar.')).toBeTruthy()
+  })
+
+  it('mostra a mensagem do main quando a troca falha', async () => {
+    const api = await open()
+    api.overrides.set('leader.switchMode', () => ({
+      ok: false,
+      error: { code: 'invalid_input', message: 'Espere o Líder terminar o turno ou aperte Parar.' },
+    }))
+    fireEvent.click(await button('Abrir no terminal'))
+    expect((await screen.findByRole('alert')).textContent).toContain('Espere o Líder')
+    expect(screen.getByTestId('leader-chat')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Abrir no terminal' })).toHaveProperty(
+      'disabled',
+      false,
+    )
+  })
+
+  it('não aparece no modo remoto, em avulso, em Terminal nem com Líder Codex', async () => {
+    ;(window as { eclipseRemote?: boolean }).eclipseRemote = true
+    await open()
+    await screen.findByTestId('leader-chat')
+    expect(
+      screen.queryByRole('button', { name: /Abrir no terminal|Voltar para o chat/ }),
+    ).toBeNull()
+    cleanup()
+    delete (window as { eclipseRemote?: boolean }).eclipseRemote
+    const data = mockupData()
+    data.roles = data.roles.map((r) => (r.id === 'lead' ? { ...r, provider: 'codex' as const } : r))
+    const api = new FakeApi({ ...data, leaderKind: 'leader-pty' })
+    render(<App store={new AppStore(api)} />)
+    fireEvent.click(await screen.findByTestId('task-t1'))
+    await screen.findByTestId('leader-terminal')
+    expect(
+      screen.queryByRole('button', { name: /Abrir no terminal|Voltar para o chat/ }),
+    ).toBeNull()
+    cleanup()
+    await open({ leaderKind: 'leader-pty' }, 'solo1')
+    await screen.findByTestId('leader-terminal')
+    expect(
+      screen.queryByRole('button', { name: /Abrir no terminal|Voltar para o chat/ }),
+    ).toBeNull()
   })
 })

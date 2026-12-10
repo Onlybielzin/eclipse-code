@@ -17,6 +17,7 @@ import type {
   LeaderActivityEvent,
   Project,
   Role,
+  Session,
   Subtask,
   Task,
   TaskStatusDefinition,
@@ -29,7 +30,7 @@ import {
 } from '@shared/domain'
 import type { BrainStatus } from '@shared/brain'
 import type { WallSnapshot } from '@shared/wall'
-import type { AgentLimitSettings } from '@shared/ports'
+import type { AgentLimitSettings, LeaderMode } from '@shared/ports'
 import type {
   EclipseApi,
   IpcCommandChannel,
@@ -698,6 +699,18 @@ export class AppStore {
       return true
     })
     return ok === true
+  }
+
+  /** Troca o Lider entre chat e terminal. Devolve a sessao nova ou a mensagem do main (sem erro global). */
+  async switchLeaderMode(
+    taskId: string,
+    mode: LeaderMode,
+  ): Promise<{ session: Session } | { error: string }> {
+    try {
+      return { session: await this.call('leader.switchMode', { taskId, mode }) }
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) }
+    }
   }
 
   async loadLeaderCommands(taskId: string): Promise<void> {

@@ -173,7 +173,9 @@ export class FakeApi implements EclipseApi {
     maxLiveMembersPerTask: number | null
     idleStandbyHours: number
     releasedDoneHours: number
+    leaderMode: 'chat' | 'terminal'
   } = {
+    leaderMode: 'chat',
     idleStandbyHours: 0,
     releasedDoneHours: 24,
     maxLiveAgents: null,
@@ -378,7 +380,10 @@ export class FakeApi implements EclipseApi {
       case 'leader.send':
       case 'leader.cancel':
         return undefined
+      case 'leader.switchMode':
       case 'leader.ensure': {
+        if (channel === 'leader.switchMode')
+          d.leaderKind = input.mode === 'terminal' ? 'leader-pty' : 'leader-acp'
         const session: Session = {
           id: `lead-${String(input.taskId)}`,
           taskId: String(input.taskId),
