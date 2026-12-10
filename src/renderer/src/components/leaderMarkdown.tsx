@@ -1,14 +1,18 @@
 import type { ReactNode } from 'react'
 
-/** Negrito e codigo inline. Sem HTML cru: tudo vira elemento React, nunca innerHTML. */
+// Italico: *texto* colado nos asteriscos ("2 * 3" e "a*b" continuam texto).
+const ITALIC = /^\*[^\s*](?:[^*\n]*[^\s*])?\*$/
+
+/** Negrito, italico e codigo inline. Sem HTML cru: tudo vira elemento React, nunca innerHTML. */
 function inline(text: string): ReactNode[] {
-  return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map((part, i) => {
+  return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^\s*](?:[^*\n]*[^\s*])?\*)/g).map((part, i) => {
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return <code key={i}>{part.slice(1, -1)}</code>
     }
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return <strong key={i}>{part.slice(2, -2)}</strong>
     }
+    if (ITALIC.test(part)) return <em key={i}>{part.slice(1, -1)}</em>
     return part
   })
 }

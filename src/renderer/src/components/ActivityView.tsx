@@ -212,10 +212,27 @@ export function buildBlocks(events: readonly TimelineEvent[]): Block[] {
         continue
       }
     }
+    // O main grava o texto em pedaços por tempo (cortes no meio da palavra): pedaços seguidos
+    // do mesmo tipo e da mesma sessão viram um bloco só. Copia o evento; o da store não muda.
+    const last = blocks[blocks.length - 1]
+    if (
+      (p.kind === 'text' || p.kind === 'thought') &&
+      last?.type === 'event' &&
+      last.ev.sessionId === ev.sessionId &&
+      last.ev.payload.kind === p.kind &&
+      originOf(last.ev.payload) === originOf(p)
+    ) {
+      const prev = last.ev.payload as typeof p
+      last.ev = { ...last.ev, payload: { ...prev, text: prev.text + p.text } }
+      continue
+    }
     blocks.push({ type: 'event', key: `${ev.sessionId}:${ev.seq ?? ev.id}`, at: ev.at, ev })
   }
   return blocks
 }
+
+/** Chat do Líder marca o que veio do terminal; o membro não tem o campo. */
+const originOf = (p: ActivityPayload): string | undefined => (p as { origin?: string }).origin
 
 const isDeliver = (b: ToolBlock): boolean => b.title.startsWith('mcp__eclipse__entregar')
 const isRead = (b: ToolBlock): boolean =>

@@ -64,6 +64,24 @@ describe('Atividade com cara de terminal', () => {
     }),
   ]
 
+  it('junta pedaços de texto seguidos num bloco só (o main grava em pedaços por tempo)', () => {
+    const parts = [
+      makeActivity(sub, 1, { kind: 'text', text: 'Não precisa instalar n' }),
+      makeActivity(sub, 2, { kind: 'text', text: 'em configurar mais nada.' }),
+      makeActivity(sub, 3, { kind: 'thought', text: 'pensando' }),
+      makeActivity(sub, 4, { kind: 'text', text: 'Depois.' }),
+    ]
+    const blocks = buildBlocks(parts)
+    expect(blocks).toHaveLength(3)
+    const first = blocks[0]
+    expect(first?.type === 'event' && first.ev.payload).toEqual({
+      kind: 'text',
+      text: 'Não precisa instalar nem configurar mais nada.',
+    })
+    // O evento original da store não muda.
+    expect(parts[0]!.payload).toEqual({ kind: 'text', text: 'Não precisa instalar n' })
+  })
+
   it('junta chamada, atualização e resultado da mesma ferramenta num bloco', () => {
     const blocks = buildBlocks(events)
     expect(blocks).toHaveLength(2)
