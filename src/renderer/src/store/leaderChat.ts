@@ -99,7 +99,9 @@ export async function prepareLeaderAttachments(
     let mimeType = f.type || 'application/octet-stream'
     const decision = opts.remote ? decideRemoteFile(f) : 'keep'
     if (decision === 'refuse') {
-      throw new Error('Pelo celular, arquivos acima de 1 MB não são enviados. Anexe pelo computador.')
+      throw new Error(
+        'Pelo celular, arquivos acima de 1 MB não são enviados. Anexe pelo computador.',
+      )
     }
     if (decision === 'reduce') {
       let reduced: Blob | null = null
@@ -110,7 +112,8 @@ export async function prepareLeaderAttachments(
           break
         }
       }
-      if (!reduced) throw new Error(`Não deu para reduzir "${f.name}" até 1 MB. Anexe pelo computador.`)
+      if (!reduced)
+        throw new Error(`Não deu para reduzir "${f.name}" até 1 MB. Anexe pelo computador.`)
       source = reduced
       name = name.replace(/\.[^./\\]+$/, '') + '.jpg'
       mimeType = 'image/jpeg'
@@ -130,4 +133,19 @@ export async function prepareLeaderAttachments(
     }
   }
   return attachments
+}
+
+/**
+ * Arquivos de um Ctrl+V. O navegador chama toda imagem colada de "image.png"; ela ganha um nome
+ * com a hora para não repetir entre colagens.
+ */
+export function pastedFiles(data: Pick<DataTransfer, 'files'> | null, now: Date): File[] {
+  const list = data ? Array.from(data.files) : []
+  const hhmmss = now.toTimeString().slice(0, 8).replaceAll(':', '')
+  return list.map((f, i) => {
+    if (f.name && f.name !== 'image.png') return f
+    const ext = f.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png'
+    const suffix = list.length > 1 ? `-${i + 1}` : ''
+    return new File([f], `imagem-colada-${hhmmss}${suffix}.${ext}`, { type: f.type })
+  })
 }

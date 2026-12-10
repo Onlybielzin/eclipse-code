@@ -519,3 +519,14 @@ describe('LeaderChat: foco', () => {
     expect(region.textContent?.trim()).toBe('O Líder terminou de responder.')
   })
 })
+
+describe('LeaderChat: colar imagem', () => {
+  it('Ctrl+V com imagem vira anexo; colar texto não cria anexo', async () => {
+    await open([])
+    const shot = new File(['x'], 'image.png', { type: 'image/png' })
+    fireEvent.paste(box(), { clipboardData: { files: [shot] } })
+    expect(await screen.findByText(/^imagem-colada-\d{6}\.png$/)).toBeTruthy()
+    fireEvent.paste(box(), { clipboardData: { files: [] } })
+    expect(screen.getAllByText(/^imagem-colada-/)).toHaveLength(1)
+  })
+})

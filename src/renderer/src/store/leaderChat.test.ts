@@ -3,6 +3,7 @@ import {
   REMOTE_BODY_LIMIT,
   REMOTE_FILE_LIMIT,
   decideRemoteFile,
+  pastedFiles,
   prepareLeaderAttachments,
 } from './leaderChat'
 
@@ -43,9 +44,9 @@ describe('prepareLeaderAttachments', () => {
 
   it('tenta de novo com valores menores e desiste com erro', async () => {
     const reduce = vi.fn(async () => new Blob([new Uint8Array(REMOTE_FILE_LIMIT + 1)]))
-    await expect(
-      prepareLeaderAttachments('', [big()], { remote: true, reduce }),
-    ).rejects.toThrow(/reduzir/)
+    await expect(prepareLeaderAttachments('', [big()], { remote: true, reduce })).rejects.toThrow(
+      /reduzir/,
+    )
     expect(reduce).toHaveBeenCalledTimes(2)
   })
 
@@ -53,7 +54,9 @@ describe('prepareLeaderAttachments', () => {
     const f = file('a.pdf', 'application/pdf', REMOTE_FILE_LIMIT + 1)
     await expect(
       prepareLeaderAttachments('', [f], { remote: true, reduce: vi.fn() }),
-    ).rejects.toThrow('Pelo celular, arquivos acima de 1 MB não são enviados. Anexe pelo computador.')
+    ).rejects.toThrow(
+      'Pelo celular, arquivos acima de 1 MB não são enviados. Anexe pelo computador.',
+    )
   })
 
   it('recusa quando a soma passa do corpo máximo', async () => {
@@ -62,5 +65,26 @@ describe('prepareLeaderAttachments', () => {
     await expect(
       prepareLeaderAttachments('', files, { remote: true, reduce: vi.fn() }),
     ).rejects.toThrow(/soma/)
+  })
+})
+
+describe('pastedFiles', () => {
+  const at = new Date(2026, 11, 10, 14, 5, 9)
+  it('sem arquivo no Ctrl+V não devolve nada (texto colado segue normal)', () => {
+    expect(pastedFiles({ files: [] as unknown as FileList }, at)).toEqual([])
+    expect(pastedFiles(null, at)).toEqual([])
+  })
+  it('imagem colada ganha nome com a hora; arquivo com nome próprio fica igual', () => {
+    const shot = new File(['x'], 'image.png', { type: 'image/png' })
+    const doc = new File(['y'], 'notas.txt', { type: 'text/plain' })
+    const out = pastedFiles({ files: [shot, doc] as unknown as FileList }, at)
+    expect(out.map((f) => f.name)).toEqual(['imagem-colada-140509-1.png', 'notas.txt'])
+    expect(out[0]!.type).toBe('image/png')
+  })
+  it('jpeg colado vira .jpg', () => {
+    const jpg = new File(['x'], 'image.png', { type: 'image/jpeg' })
+    expect(pastedFiles({ files: [jpg] as unknown as FileList }, at)[0]!.name).toBe(
+      'imagem-colada-140509.jpg',
+    )
   })
 })

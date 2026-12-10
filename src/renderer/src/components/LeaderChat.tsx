@@ -3,7 +3,7 @@ import { SUBTASK_STATE_LABELS, type JsonValue, type Subtask, type Task } from '@
 import { LEADER_MAX_ATTACHMENTS, LEADER_MAX_ATTACHMENT_BYTES } from '@shared/ipc'
 import { isRemote } from '../remote'
 import { useAppState, useStore } from '../store/context'
-import { isLeaderWorking } from '../store/leaderChat'
+import { isLeaderWorking, pastedFiles } from '../store/leaderChat'
 import {
   buildBlocks,
   groupItems,
@@ -539,6 +539,13 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
           onDrop={(e) => {
             e.preventDefault()
             addFiles(e.dataTransfer.files)
+          }}
+          onPaste={(e) => {
+            // Texto colado segue normal; só arquivo (imagem do print, por exemplo) vira anexo.
+            const pasted = pastedFiles(e.clipboardData, new Date())
+            if (pasted.length === 0) return
+            e.preventDefault()
+            addFiles(pasted)
           }}
         >
           {menuOpen && (
