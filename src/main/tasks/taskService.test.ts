@@ -249,7 +249,12 @@ describe('TaskService: projetos, papéis e tarefas', () => {
     const b = service.addProject({ rootPath: '/repo/b' })
     const c = service.addProject({ rootPath: '/repo/c' })
     const ids = () => service.listProjects().map((p) => p.id)
-    for (const bad of [[a.id, b.id], [a.id, a.id, b.id], [a.id, b.id, 'x'], [a.id, b.id, c.id, a.id]]) {
+    for (const bad of [
+      [a.id, b.id],
+      [a.id, a.id, b.id],
+      [a.id, b.id, 'x'],
+      [a.id, b.id, c.id, a.id],
+    ]) {
       expect(errorCode(() => service.reorderProjects(bad))).toBe('invalid_input')
       expect(ids()).toEqual([a.id, b.id, c.id])
     }
@@ -808,7 +813,13 @@ describe('TaskService: perguntas ao usuário', () => {
 describe('limites de agentes salvos', () => {
   it('valor corrompido ou fora de 1-100 vira sem limite, sem lançar', () => {
     const { service, store } = createHarness()
-    const none = { maxLiveAgents: null, maxLiveMembersPerTask: null, idleStandbyHours: 0, releasedDoneHours: 24 }
+    const none = {
+      maxLiveAgents: null,
+      maxLiveMembersPerTask: null,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
+    }
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     store.setSetting('agentLimits', '{nao e json')
     expect(service.getAgentLimitSettings()).toEqual(none)
@@ -824,23 +835,49 @@ describe('limites de agentes salvos', () => {
     expect(service.getAgentLimitSettings()).toEqual({
       maxLiveAgents: null,
       maxLiveMembersPerTask: null,
-      idleStandbyHours: 0, releasedDoneHours: 24,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
     })
     expect(service.getAgentLimits().maxLiveAgents).toBe(Number.POSITIVE_INFINITY)
-    service.saveAgentLimitSettings({ maxLiveAgents: 7, maxLiveMembersPerTask: 2, idleStandbyHours: 6, releasedDoneHours: 24 })
+    service.saveAgentLimitSettings({
+      maxLiveAgents: 7,
+      maxLiveMembersPerTask: 2,
+      idleStandbyHours: 6,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
+    })
     expect(service.getAgentLimitSettings()).toEqual({
       maxLiveAgents: 7,
       maxLiveMembersPerTask: 2,
-      idleStandbyHours: 6, releasedDoneHours: 24,
+      idleStandbyHours: 6,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
     })
     expect(service.getAgentLimits()).toEqual({ maxLiveAgents: 7, maxLiveMembersPerTask: 2 })
-    service.saveAgentLimitSettings({ maxLiveAgents: null, maxLiveMembersPerTask: 3, idleStandbyHours: 0, releasedDoneHours: 24 })
+    service.saveAgentLimitSettings({
+      maxLiveAgents: null,
+      maxLiveMembersPerTask: 3,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
+    })
     expect(service.getAgentLimitSettings()).toEqual({
       maxLiveAgents: null,
       maxLiveMembersPerTask: 3,
-      idleStandbyHours: 0, releasedDoneHours: 24,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
     })
-    expect(limitsFromSettings({ maxLiveAgents: null, maxLiveMembersPerTask: null, idleStandbyHours: 0, releasedDoneHours: 24 })).toEqual({
+    expect(
+      limitsFromSettings({
+        maxLiveAgents: null,
+        maxLiveMembersPerTask: null,
+        idleStandbyHours: 0,
+        releasedDoneHours: 24,
+        leaderMode: 'chat',
+      }),
+    ).toEqual({
       maxLiveAgents: Number.POSITIVE_INFINITY,
       maxLiveMembersPerTask: Number.POSITIVE_INFINITY,
     })

@@ -277,6 +277,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       maxLiveMembersPerTask: null,
       idleStandbyHours: 0,
       releasedDoneHours: 24,
+      leaderMode: 'chat' as const,
     }
     if (raw === null) return none
     try {
@@ -649,7 +650,14 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       // Ja arquivada e indo para o outro status final: so troca o rotulo (continua arquivada).
       const next: Task =
         task.status === 'archived' && !isArchivedWorkflowStatus(to)
-          ? { ...task, status: 'open', archivedAt: null, workflowStatus: to, customStatusId: null, updatedAt: now }
+          ? {
+              ...task,
+              status: 'open',
+              archivedAt: null,
+              workflowStatus: to,
+              customStatusId: null,
+              updatedAt: now,
+            }
           : { ...task, workflowStatus: to, customStatusId: null, updatedAt: now }
       this.store.updateTask(next)
       this.emit({ type: 'task.upserted', task: next })
@@ -671,7 +679,9 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       if (task.workflowStatus === 'personalizado' && task.customStatusId === customStatusId) {
         return task
       }
-      const behavior = this.store.listCustomStatuses().find((c) => c.id === customStatusId)?.behavior
+      const behavior = this.store
+        .listCustomStatuses()
+        .find((c) => c.id === customStatusId)?.behavior
       // 'done' arquiva como lancado (W3); ja arquivada so troca o rotulo.
       if (behavior === 'done' && task.status !== 'archived') {
         return this.markTaskArchived(id, 'lancado', customStatusId)
@@ -712,19 +722,17 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     })
     const builtins = TASK_WORKFLOW_STATUSES.filter((s) => s !== 'personalizado')
     const at = builtins.indexOf('em_espera')
-    const custom = this.store.listCustomStatuses().map(
-      (c): TaskStatusDefinition => ({
-        id: c.id,
-        builtin: false,
-        name: c.name,
-        defaultName: null,
-        color: c.color,
-        taskCount: byCustom[c.id] ?? 0,
-        selectable: true,
-        behavior: c.behavior,
-        archives: c.behavior === 'done',
-      }),
-    )
+    const custom = this.store.listCustomStatuses().map((c): TaskStatusDefinition => ({
+      id: c.id,
+      builtin: false,
+      name: c.name,
+      defaultName: null,
+      color: c.color,
+      taskCount: byCustom[c.id] ?? 0,
+      selectable: true,
+      behavior: c.behavior,
+      archives: c.behavior === 'done',
+    }))
     return [...builtins.slice(0, at).map(builtin), ...custom, ...builtins.slice(at).map(builtin)]
   }
 
@@ -915,7 +923,9 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
   /** Behavior do status personalizado da tarefa; null fora de personalizado. */
   private customBehavior(task: Task): CustomStatusBehavior | null {
     if (!task.customStatusId) return null
-    return this.store.listCustomStatuses().find((c) => c.id === task.customStatusId)?.behavior ?? null
+    return (
+      this.store.listCustomStatuses().find((c) => c.id === task.customStatusId)?.behavior ?? null
+    )
   }
 
   /** W3 para a tarefa: o status dela (embutido ou personalizado) arquiva. */
@@ -1138,9 +1148,8 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
 
   getLiveLeaderSession(taskId: TaskId): Session | null {
     return (
-      this.store
-        .listSessions(taskId)
-        .find((s) => isLeaderKind(s.kind) && s.status !== 'exited') ?? null
+      this.store.listSessions(taskId).find((s) => isLeaderKind(s.kind) && s.status !== 'exited') ??
+      null
     )
   }
 
@@ -1795,7 +1804,14 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       )
       for (const taskId of lostLeaderTasks) {
         const task = this.store.getTask(taskId)
-        if (!task || task.status !== 'open' || task.workflowStatus === 'em_espera' || task.workflowStatus === 'esperando_outra' || this.customBehavior(task) === 'standby') continue
+        if (
+          !task ||
+          task.status !== 'open' ||
+          task.workflowStatus === 'em_espera' ||
+          task.workflowStatus === 'esperando_outra' ||
+          this.customBehavior(task) === 'standby'
+        )
+          continue
         if (this.getLiveLeaderSession(taskId)) continue
         const latest = this.getLatestLeaderSession(taskId)
         if (latest && latest.providerSessionId) report.leadersToResume.push(latest)

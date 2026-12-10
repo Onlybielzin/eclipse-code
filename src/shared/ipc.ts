@@ -114,6 +114,8 @@ export const agentLimitSettingsSchema = z
     idleStandbyHours: z.number().int().min(0).max(720).default(0),
     // Inteiro de 0 a 720; 0 = nunca. Ausente (valor salvo antes do campo) = 24.
     releasedDoneHours: z.number().int().min(0).max(720).default(24),
+    // Ausente (valor salvo antes do campo) = 'chat'.
+    leaderMode: z.enum(['chat', 'terminal']).default('chat'),
   })
   .strict()
 
@@ -310,7 +312,9 @@ export const ipcCommands = {
 
   /** Aba Revisao (so leitura). `path` e relativo a pasta da tarefa; o main recusa `..`, absoluto e symlink para fora. */
   'review.changes': command<ReviewChanges>()(z.object({ taskId: idSchema }).strict()),
-  'review.diff': command<ReviewDiff>()(z.object({ taskId: idSchema, path: reviewPathSchema }).strict()),
+  'review.diff': command<ReviewDiff>()(
+    z.object({ taskId: idSchema, path: reviewPathSchema }).strict(),
+  ),
   'review.tree': command<ReviewTree>()(z.object({ taskId: idSchema }).strict()),
   'review.file': command<ReviewFileContent>()(
     z.object({ taskId: idSchema, path: reviewPathSchema }).strict(),
@@ -428,6 +432,13 @@ export const ipcCommands = {
       .refine((v) => v.text.trim().length > 0 || v.attachments.length > 0, {
         message: 'escreva uma mensagem ou anexe um arquivo',
       }),
+  ),
+  /**
+   * Troca o Lider Claude de tarefa 'team' entre chat (ACP) e terminal (pty) na mesma conversa.
+   * Recusa com o Lider trabalhando. Nao vai para o celular (ele nao tem terminal).
+   */
+  'leader.switchMode': command<Session>()(
+    z.object({ taskId: idSchema, mode: z.enum(['chat', 'terminal']) }).strict(),
   ),
   /** Para o turno em curso do Lider (session/cancel). */
   'leader.cancel': command<void>()(z.object({ taskId: idSchema }).strict()),

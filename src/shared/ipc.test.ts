@@ -52,7 +52,9 @@ describe('parseIpcInvokeRequest', () => {
         expect(ok('taskStatuses.create', { name: 'Ok', color: '#aabbcc', behavior })).toBe(true)
         expect(ok('taskStatuses.update', { id: 'x', behavior })).toBe(true)
       }
-      expect(ok('taskStatuses.create', { name: 'Ok', color: '#aabbcc', behavior: 'parado' })).toBe(false)
+      expect(ok('taskStatuses.create', { name: 'Ok', color: '#aabbcc', behavior: 'parado' })).toBe(
+        false,
+      )
       expect(ok('taskStatuses.update', { id: 'x', behavior: null })).toBe(false)
       expect(ok('taskStatuses.update', { id: 'x', archives: true })).toBe(false)
     })
@@ -66,7 +68,9 @@ describe('parseIpcInvokeRequest', () => {
       expect(ok('tasks.setStatus', { taskId: 't', status: 'em_revisao' })).toBe(true)
       expect(ok('tasks.setStatus', { taskId: 't', customStatusId: 'c1' })).toBe(true)
       expect(ok('tasks.setStatus', { taskId: 't', status: 'personalizado' })).toBe(false)
-      expect(ok('tasks.setStatus', { taskId: 't', status: 'a_fazer', customStatusId: 'c1' })).toBe(false)
+      expect(ok('tasks.setStatus', { taskId: 't', status: 'a_fazer', customStatusId: 'c1' })).toBe(
+        false,
+      )
       expect(ok('tasks.setStatus', { taskId: 't' })).toBe(false)
     })
   })
@@ -107,8 +111,16 @@ describe('parseIpcInvokeRequest', () => {
     for (const bad of [-1, 721, 1.5, '5']) {
       expect(save({ ...ok, releasedDoneHours: bad })).toBe(false)
     }
+    expect(save({ ...ok, leaderMode: 'terminal' })).toBe(true)
+    expect(save({ ...ok, leaderMode: 'janela' })).toBe(false)
     expect(save({ ...ok, extra: 1 })).toBe(false)
     expect(save({ maxLiveAgents: 3 })).toBe(false)
+    const switchMode = (input: unknown) =>
+      parseIpcInvokeRequest({ channel: 'leader.switchMode', input }).ok
+    expect(switchMode({ taskId: 't1', mode: 'chat' })).toBe(true)
+    expect(switchMode({ taskId: 't1', mode: 'terminal' })).toBe(true)
+    expect(switchMode({ taskId: 't1', mode: 'outro' })).toBe(false)
+    expect(switchMode({ taskId: 't1' })).toBe(false)
     expect(parseIpcInvokeRequest({ channel: 'settings.get', input: {} }).ok).toBe(true)
     expect(parseIpcInvokeRequest({ channel: 'settings.get', input: { x: 1 } }).ok).toBe(false)
   })

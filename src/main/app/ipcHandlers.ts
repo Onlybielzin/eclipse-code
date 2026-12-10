@@ -10,7 +10,13 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DomainError } from '@shared/domain'
 import { LEADER_MAX_ATTACHMENT_BYTES, type IpcCommandHandlers } from '@shared/ipc'
-import { readChanges, readDiff, readFile, readTree, type ReviewContext } from '../review/reviewService'
+import {
+  readChanges,
+  readDiff,
+  readFile,
+  readTree,
+  type ReviewContext,
+} from '../review/reviewService'
 import { buildRunningTasks, buildWallSnapshot, coalesced } from '../wall'
 import type { AppServices } from './services'
 
@@ -127,7 +133,10 @@ export function createIpcHandlers(
 
     'leader.ensure': (input) => coordinator.ensureLeader(input.taskId),
     'leader.send': async (input) => {
-      const buffers = input.attachments.map((a) => ({ ...a, bytes: Buffer.from(a.dataBase64, 'base64') }))
+      const buffers = input.attachments.map((a) => ({
+        ...a,
+        bytes: Buffer.from(a.dataBase64, 'base64'),
+      }))
       for (const a of buffers) {
         if (a.bytes.length > LEADER_MAX_ATTACHMENT_BYTES) {
           throw new DomainError('invalid_input', `o anexo "${a.name}" passa de 10 MB`)
@@ -143,6 +152,7 @@ export function createIpcHandlers(
       })
       coordinator.sendToLeader(input.taskId, input.text, saved)
     },
+    'leader.switchMode': (input) => coordinator.switchLeaderMode(input.taskId, input.mode),
     'leader.cancel': (input) => coordinator.cancelLeader(input.taskId),
     'leader.activity': async (input) =>
       tasks.listLeaderActivity(input.taskId, input.afterId ?? null, input.limit),

@@ -61,6 +61,7 @@ import type { TaskWaitInfo, TerminalAttachResult } from '@shared/ipc'
 import type { McpCaller, McpCliTaskInput, McpToolName, McpToolResult } from '@shared/mcp'
 import type {
   AgentLimits,
+  LeaderMode,
   LeaderNotice,
   LeaderNoticeAttachment,
   McpBridgeServer,
@@ -448,7 +449,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
    */
   async setTaskCustomStatus(taskId: TaskId, customStatusId: string): Promise<Task> {
     const task = this.tasks.getTask(taskId)
-    if (task.workflowStatus === 'personalizado' && task.customStatusId === customStatusId) return task
+    if (task.workflowStatus === 'personalizado' && task.customStatusId === customStatusId)
+      return task
     // Status que nao existe segue para o TaskService, que recusa com not_found.
     const behavior = this.tasks.listTaskStatuses().find((d) => d.id === customStatusId)?.behavior
     if (behavior === 'done') {
@@ -543,7 +545,10 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     if (before === activity || !this.deps.onLeaderActivity) return
     this.safely('avisar atividade do Líder', () => {
       const taskId = this.tasks.getSession(sessionId).taskId
-      this.deps.onLeaderActivity?.(taskId, activity === null ? 'none' : activity === 'working' ? 'working' : 'idle')
+      this.deps.onLeaderActivity?.(
+        taskId,
+        activity === null ? 'none' : activity === 'working' ? 'working' : 'idle',
+      )
     })
   }
 
@@ -557,7 +562,9 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   /** Turno em andamento (subtarefa, sessao ou Lider), ou pergunta aberta: nao mexer sozinho. */
   private isTaskBusy(task: Task): boolean {
     const working =
-      this.tasks.listSubtasks(task.id).some((s) => s.state === 'working' || s.state === 'submitted') ||
+      this.tasks
+        .listSubtasks(task.id)
+        .some((s) => s.state === 'working' || s.state === 'submitted') ||
       this.tasks.listSessions(task.id).some((s) => s.status !== 'exited' && s.activeTurnId !== null)
     if (working) return true
     // A tela de espera esconde a QuestionBox: a pergunta ficaria sem resposta.
@@ -587,7 +594,10 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
           await this.setTaskStatus(task.id, 'lancado')
           moved.push(task.id)
         } catch (error) {
-          this.log.warn('conclusão automática falhou', { taskId: task.id, error: errorMessage(error) })
+          this.log.warn('conclusão automática falhou', {
+            taskId: task.id,
+            error: errorMessage(error),
+          })
         }
       }
     }
@@ -652,7 +662,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
    */
   private releaseOne(taskId: TaskId): Promise<boolean> {
     const run = async (): Promise<boolean> => {
-      if (this.shuttingDown || this.releasing.has(taskId) || !this.isReleasable(taskId)) return false
+      if (this.shuttingDown || this.releasing.has(taskId) || !this.isReleasable(taskId))
+        return false
       this.releasing.add(taskId)
       try {
         const task = this.tasks.getTask(taskId)
@@ -724,7 +735,14 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       )
   }
 
-  private async openLeader(taskId: TaskId): Promise<Session> {
+  /**
+   * `mode` forca chat/terminal (troca de modo); `strict` nao aceita conversa nova no lugar da
+   * retomada: a troca nunca perde a conversa em silencio.
+   */
+  private async openLeader(
+    taskId: TaskId,
+    opts: { mode?: LeaderMode; strict?: boolean } = {},
+  ): Promise<Session> {
     this.assertRunning()
     this.assertNotClosing(taskId)
     const task = this.tasks.getTask(taskId)
@@ -759,17 +777,29 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const provider: Provider = role?.provider ?? task.soloProvider ?? 'claude'
     const latest = this.tasks.getLatestLeaderSession(taskId)
     let resumeId = latest?.provider === provider ? latest.providerSessionId : null
-    // So Lider Claude de tarefa com time vai para o ACP; sessao pty antiga segue no pty.
+    // So Lider Claude de tarefa com time vai para o ACP. Vale o modo da ultima sessao de Lider;
+    // sem sessao anterior, a configuracao leaderMode.
+    const wantsChat =
+      opts.mode !== undefined
+        ? opts.mode === 'chat'
+        : latest === null
+          ? this.tasks.getAgentLimitSettings().leaderMode === 'chat'
+          : latest.kind === 'leader-acp'
     const useAcp =
-      !!this.deps.leaderAgents &&
-      task.kind === 'team' &&
-      provider === 'claude' &&
-      (latest === null || latest.kind === 'leader-acp')
+      !!this.deps.leaderAgents && task.kind === 'team' && provider === 'claude' && wantsChat
     if (
       resumeId &&
       !useAcp &&
       !(await this.leader.canResume({ provider, providerSessionId: resumeId, cwd }))
     ) {
+      if (opts.strict)
+        throw new DomainError(
+          'unavailable',
+          'A conversa do Líder não está mais no disco para retomar.',
+          {
+            reason: 'leader_resume_failed',
+          },
+        )
       // Conversa sumiu (nunca gravada ou limpa pelo provedor): --resume so falharia.
       this.log.warn('Líder sem conversa para retomar; abrindo sessão nova', {
         taskId,
@@ -786,7 +816,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         'a tarefa foi fechada ou posta em espera durante a abertura',
       )
 
-    if (useAcp) return this.openAcpLeader({ task, role, cwd, resumeId })
+    if (useAcp) return this.openAcpLeader({ task, role, cwd, resumeId, strict: !!opts.strict })
 
     const session = this.tasks.openSession({
       taskId,
@@ -858,7 +888,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       if (this.shuttingDown) return current
       return this.tasks.getSession(session.id)
     }
-    if (launched.resumed) {
+    // Troca de modo (strict): retomada que falha nao abre conversa nova sozinha.
+    if (launched.resumed && !opts.strict) {
       this.resumedLeaders.set(session.id, { taskId, startedAt: this.now() })
     }
     this.log.info('Líder aberto', { taskId, sessionId: session.id, resumed: launched.resumed })
@@ -867,6 +898,97 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       status: 'running',
       ...(providerSessionId ? { providerSessionId } : {}),
     })
+  }
+
+  /**
+   * Troca o Lider Claude de tarefa 'team' entre chat (leader-acp) e terminal (leader-pty) na
+   * mesma conversa (mesmo providerSessionId). Nao troca com turno em andamento nem com a
+   * sessao abrindo. A sessao antiga fecha como 'closed' (sem "Lider caiu"); se a retomada na
+   * nova falha, volta ao modo anterior retomando de novo. Avisos pendentes ficam na fila
+   * duravel e a sessao nova os recebe (nada se perde; no pior caso repete).
+   */
+  async switchLeaderMode(taskId: TaskId, mode: LeaderMode): Promise<Session> {
+    this.assertRunning()
+    const task = this.tasks.getTask(taskId)
+    const role = this.findRole(task.leadRoleId)
+    const provider: Provider = role?.provider ?? task.soloProvider ?? 'claude'
+    if (task.kind !== 'team' || provider !== 'claude' || !this.deps.leaderAgents)
+      throw new DomainError(
+        'invalid_input',
+        'Só o Líder Claude de uma tarefa com time troca de modo.',
+        {
+          reason: 'leader_mode_unsupported',
+        },
+      )
+    const live = this.tasks.getLiveLeaderSession(taskId)
+    const latest = live ?? this.tasks.getLatestLeaderSession(taskId)
+    const current: LeaderMode = latest?.kind === 'leader-pty' ? 'terminal' : 'chat'
+    if (live && current === mode) return live
+    const busy = (reason: string) =>
+      new DomainError('conflict', 'Espere o Líder terminar o turno ou aperte Parar.', { reason })
+    if (this.leaderLocks.has(taskId) || (live && this.openingLeaders.has(live.id)))
+      throw busy('leader_opening')
+    if (this.leaderActivity(taskId) === 'working' || (live && this.leaderBusy.has(live.id)))
+      throw busy('leader_working')
+    const resumeId = latest?.provider === 'claude' ? latest.providerSessionId : null
+    if (live && !resumeId)
+      throw new DomainError('unavailable', 'O Líder ainda não tem conversa para retomar.', {
+        reason: 'leader_resume_failed',
+      })
+
+    const job = (async (): Promise<Session> => {
+      if (live) await this.closeLeaderForSwitch(live)
+      try {
+        return await this.openLeader(taskId, { mode, strict: true })
+      } catch (error) {
+        if (!live) throw error
+        this.log.warn('troca de modo do Líder falhou; voltando ao modo anterior', {
+          taskId,
+          mode,
+          error: errorMessage(error),
+        })
+        try {
+          await this.openLeader(taskId, { mode: current, strict: true })
+        } catch (rollback) {
+          this.log.error('Líder não voltou ao modo anterior', {
+            taskId,
+            error: errorMessage(rollback),
+          })
+        }
+        throw error instanceof DomainError
+          ? error
+          : new DomainError(
+              'unavailable',
+              `Não foi possível trocar o Líder: ${errorMessage(error)}`,
+              {
+                reason: 'leader_resume_failed',
+              },
+            )
+      }
+    })()
+    this.leaderLocks.set(taskId, job)
+    try {
+      return await job
+    } finally {
+      if (this.leaderLocks.get(taskId) === job) this.leaderLocks.delete(taskId)
+    }
+  }
+
+  /** Fecha o Lider vivo e espera o processo sair: a conversa so abre em outro modo depois. */
+  private async closeLeaderForSwitch(session: Session): Promise<void> {
+    const ptyId = this.leaderPtys.get(session.id)
+    this.stopLeader(session.id)
+    if (session.kind === 'leader-acp') {
+      await this.deps.leaderAgents?.close(session.id)
+      this.setActivity(session.id, null)
+      return
+    }
+    for (let i = 0; ptyId && this.ptyHost.isAlive(ptyId); i++) {
+      if (i === 40) this.ptyHost.kill(ptyId, 'SIGKILL')
+      if (i > 100) break
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    this.setActivity(session.id, null)
   }
 
   private stopLeader(sessionId: SessionId): void {
@@ -888,6 +1010,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     role: Role | null
     cwd: string
     resumeId: string | null
+    strict: boolean
   }): Promise<Session> {
     const { task, role, cwd, resumeId } = input
     const agents = this.deps.leaderAgents!
@@ -934,6 +1057,14 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
           handle = await agents.startSession({ ...request, resumeProviderSessionId: resumeId })
         } catch (error) {
           if (this.shuttingDown) throw error
+          if (input.strict)
+            throw new DomainError(
+              'unavailable',
+              'O chat não conseguiu retomar a conversa do Líder.',
+              {
+                reason: 'leader_resume_failed',
+              },
+            )
           this.log.warn('Líder não retomou a conversa; abrindo conversa nova', {
             taskId: task.id,
             providerSessionId: resumeId,
@@ -994,7 +1125,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         text,
         blocks: [{ type: 'text', text }, ...attachments],
       })
-      if (!this.shuttingDown && afterTurn) this.safely('fechar turno do Líder', () => afterTurn(result))
+      if (!this.shuttingDown && afterTurn)
+        this.safely('fechar turno do Líder', () => afterTurn(result))
     } catch (error) {
       this.log.warn('turno do Líder não rodou', { sessionId, error: errorMessage(error) })
     } finally {
@@ -1017,7 +1149,12 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     offered: readonly { id: number; text: string }[],
   ): Promise<{ id: number; text: string }[]> {
     const agents = this.deps.leaderAgents
-    if (!agents || this.shuttingDown || this.leaderBusy.has(sessionId) || !agents.isAlive(sessionId))
+    if (
+      !agents ||
+      this.shuttingDown ||
+      this.leaderBusy.has(sessionId) ||
+      !agents.isAlive(sessionId)
+    )
       return []
     const taskId = this.tasks.getSession(sessionId).taskId
     const ids = new Set(offered.map((n) => n.id))

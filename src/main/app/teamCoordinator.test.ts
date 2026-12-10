@@ -45,6 +45,8 @@ function setup(
   options: {
     transcripts?: Set<string>
     members?: MemberRuntime
+    /** Runtime ACP dos Lideres (chat). Sem ele todo Lider abre no pty. */
+    leaderAgents?: MemberRuntime
     limits?: () => AgentLimits
     taskProcesses?: { stopTask(taskId: string): void }
     /** Cria worktree falsa (padrao: o teste nao deveria criar). */
@@ -76,6 +78,7 @@ function setup(
     scrollback: () => '',
   } as unknown as PtyHost
 
+  let coordinatorRef: AppTeamCoordinator | null = null
   const launches: LeaderLaunchRequest[] = []
   let gate: Deferred<void> | null = null
   let resumeGate: Deferred<void> | null = null
@@ -100,6 +103,16 @@ function setup(
       locateProviderSessionId: async () => null,
     },
     relay: {
+      // Como o services.ts: com chat, o ACP recebe pela fila e o pty pela caixa do gancho (aqui
+      // a caixa nao entrega: o aviso segue pendente).
+      ...(options.leaderAgents
+        ? {
+            offer: async (sessionId: SessionId, notices: { id: number; text: string }[]) =>
+              tasks.getSession(sessionId).kind === 'leader-acp'
+                ? coordinatorRef!.offerLeaderNotices(sessionId, notices)
+                : [],
+          }
+        : {}),
       // Como o relay real (ptyLeaderRelay): cola o aviso e manda Enter direto no PtyHost.
       async deliver(sessionId: SessionId, text: string) {
         delivered.push({ sessionId, text })
@@ -174,6 +187,7 @@ function setup(
     ptyHost,
     leader,
     members,
+    ...(options.leaderAgents ? { leaderAgents: options.leaderAgents } : {}),
     worktrees,
     bridge,
     worktreesRoot: '/wt',
@@ -184,6 +198,7 @@ function setup(
     ...(options.limits ? { limits: options.limits } : {}),
   })
 
+  coordinatorRef = coordinator
   const exitLeader = (sessionId: SessionId, exitCode: number) => {
     const ptyId = launches.length > 0 ? `pty-${ptySeq}` : ''
     alive.delete(ptyId)
@@ -829,12 +844,19 @@ describe('status personalizado com behavior (agentes)', () => {
   it('standby: fecha Líder e membros, mantém aberta e sem arquivar', async () => {
     const closed: string[] = []
     const h = setup({ members: closingMembers(closed) })
-    const custom = h.tasks.createTaskStatus({ name: 'Pausada', color: '#ff0000', behavior: 'standby' })
+    const custom = h.tasks.createTaskStatus({
+      name: 'Pausada',
+      color: '#ff0000',
+      behavior: 'standby',
+    })
     await h.coordinator.ensureLeader(h.fx.task.id)
     const working = seedWorkingSubtask(h.tasks, h.fx)
     const task = await h.coordinator.setTaskCustomStatus(h.fx.task.id, custom.id)
     expect(task).toMatchObject({
-      status: 'open', archivedAt: null, workflowStatus: 'personalizado', customStatusId: custom.id,
+      status: 'open',
+      archivedAt: null,
+      workflowStatus: 'personalizado',
+      customStatusId: custom.id,
     })
     expect(closed).toEqual([working.session.id])
     expect(h.killed).toEqual(['pty-1'])
@@ -842,7 +864,8 @@ describe('status personalizado com behavior (agentes)', () => {
     expect(h.removedWorktrees).toEqual([])
     // work_started tira da espera: vai para em_andamento e zera o id.
     expect(h.tasks.markTaskWorkStarted(h.fx.task.id)).toMatchObject({
-      workflowStatus: 'em_andamento', customStatusId: null,
+      workflowStatus: 'em_andamento',
+      customStatusId: null,
     })
   })
 
@@ -859,7 +882,11 @@ describe('status personalizado com behavior (agentes)', () => {
 
   it('done: fecha os agentes, arquiva, deixa a worktree e libera a tarefa que espera', async () => {
     const h = setup({ withWorktrees: true })
-    const custom = h.tasks.createTaskStatus({ name: 'Entregue', color: '#00ff00', behavior: 'done' })
+    const custom = h.tasks.createTaskStatus({
+      name: 'Entregue',
+      color: '#00ff00',
+      behavior: 'done',
+    })
     const b = await h.coordinator.createTask({
       projectId: h.fx.project.id,
       title: 'B',
@@ -873,7 +900,9 @@ describe('status personalizado com behavior (agentes)', () => {
     const task = await h.coordinator.setTaskCustomStatus(h.fx.task.id, custom.id)
     await h.settle()
     expect(task).toMatchObject({
-      status: 'archived', workflowStatus: 'personalizado', customStatusId: custom.id,
+      status: 'archived',
+      workflowStatus: 'personalizado',
+      customStatusId: custom.id,
     })
     expect(h.killed).toEqual(['pty-1'])
     expect(h.removedWorktrees).toEqual([])
@@ -883,20 +912,35 @@ describe('status personalizado com behavior (agentes)', () => {
   it('sair de done segue a regra de lancado: sem a worktree no disco é recusado, e a tarefa fica em done', async () => {
     // O reabrir com a worktree no disco está em taskStatuses.test.ts (done -> em_revisao).
     const h = setup()
-    const custom = h.tasks.createTaskStatus({ name: 'Entregue', color: '#00ff00', behavior: 'done' })
+    const custom = h.tasks.createTaskStatus({
+      name: 'Entregue',
+      color: '#00ff00',
+      behavior: 'done',
+    })
     await h.coordinator.setTaskCustomStatus(h.fx.task.id, custom.id)
     await expect(h.coordinator.setTaskStatus(h.fx.task.id, 'em_revisao')).rejects.toMatchObject({
       code: 'unavailable',
     })
-    expect(h.tasks.getTask(h.fx.task.id)).toMatchObject({ status: 'archived', customStatusId: custom.id })
+    expect(h.tasks.getTask(h.fx.task.id)).toMatchObject({
+      status: 'archived',
+      customStatusId: custom.id,
+    })
   })
 
   it('standbyIdleTasks pula o personalizado active', async () => {
     const h = setup()
     h.tasks.saveAgentLimitSettings({
-      maxLiveAgents: null, maxLiveMembersPerTask: null, idleStandbyHours: 2, releasedDoneHours: 0,
+      maxLiveAgents: null,
+      maxLiveMembersPerTask: null,
+      idleStandbyHours: 2,
+      releasedDoneHours: 0,
+      leaderMode: 'chat',
     })
-    const custom = h.tasks.createTaskStatus({ name: 'Bloqueada', color: '#ff0000', behavior: 'active' })
+    const custom = h.tasks.createTaskStatus({
+      name: 'Bloqueada',
+      color: '#ff0000',
+      behavior: 'active',
+    })
     await h.coordinator.setTaskCustomStatus(h.fx.task.id, custom.id)
     h.clock.time += 100 * 3_600_000
     expect(await h.coordinator.standbyIdleTasks()).toEqual([])
@@ -912,7 +956,9 @@ describe('em espera automática por inatividade', () => {
     h.tasks.saveAgentLimitSettings({
       maxLiveAgents: null,
       maxLiveMembersPerTask: null,
-      idleStandbyHours: hours, releasedDoneHours: 24,
+      idleStandbyHours: hours,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
     })
     return h
   }
@@ -937,7 +983,9 @@ describe('em espera automática por inatividade', () => {
     h.tasks.saveAgentLimitSettings({
       maxLiveAgents: null,
       maxLiveMembersPerTask: null,
-      idleStandbyHours: 0, releasedDoneHours: 24,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
     })
     h.clock.time += 100 * HOUR
     expect(await h.coordinator.standbyIdleTasks()).toEqual([])
@@ -946,7 +994,9 @@ describe('em espera automática por inatividade', () => {
     h.tasks.saveAgentLimitSettings({
       maxLiveAgents: null,
       maxLiveMembersPerTask: null,
-      idleStandbyHours: 2, releasedDoneHours: 24,
+      idleStandbyHours: 2,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
     })
     await h.coordinator.setTaskStatus(h.fx.task.id, 'em_espera')
     const before = h.tasks.getTask(h.fx.task.id).updatedAt
@@ -1116,7 +1166,9 @@ describe('limites de agentes configuráveis', () => {
     h.tasks.saveAgentLimitSettings({
       maxLiveAgents: 1,
       maxLiveMembersPerTask: null,
-      idleStandbyHours: 0, releasedDoneHours: 24,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
     })
     await expect(h.coordinator.createSubtask(caller, input)).rejects.toMatchObject({
       code: 'unavailable',
@@ -1165,7 +1217,9 @@ describe('limites de agentes configuráveis', () => {
     h.tasks.saveAgentLimitSettings({
       maxLiveAgents: null,
       maxLiveMembersPerTask: 1,
-      idleStandbyHours: 0, releasedDoneHours: 24,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
     })
     await h.coordinator.createSubtask(caller, input)
     await expect(h.coordinator.createSubtask(caller, input)).rejects.toMatchObject({
@@ -1174,12 +1228,13 @@ describe('limites de agentes configuráveis', () => {
     h.tasks.saveAgentLimitSettings({
       maxLiveAgents: null,
       maxLiveMembersPerTask: null,
-      idleStandbyHours: 0, releasedDoneHours: 24,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
     })
     await expect(h.coordinator.createSubtask(caller, input)).resolves.toBeDefined()
   })
 })
-
 
 describe('Lançada (subiu) e tarefa que espera outra', () => {
   const HOUR = 3_600_000
@@ -1190,6 +1245,7 @@ describe('Lançada (subiu) e tarefa que espera outra', () => {
       maxLiveMembersPerTask: null,
       idleStandbyHours: idle,
       releasedDoneHours: released,
+      leaderMode: 'chat',
     })
   }
 
@@ -1276,7 +1332,11 @@ describe('Lançada (subiu) e tarefa que espera outra', () => {
 
   it('A cancelada vai para done: a B que esperava é liberada', async () => {
     const h = setup({ withWorktrees: true })
-    const custom = h.tasks.createTaskStatus({ name: 'Entregue', color: '#00ff00', behavior: 'done' })
+    const custom = h.tasks.createTaskStatus({
+      name: 'Entregue',
+      color: '#00ff00',
+      behavior: 'done',
+    })
     const b = await createB(h, h.fx.task.id)
     await h.coordinator.setTaskStatus(h.fx.task.id, 'cancelado')
     await h.settle()
@@ -1298,7 +1358,9 @@ describe('Lançada (subiu) e tarefa que espera outra', () => {
   it('o usuário tira a B da espera pelo menu e o Líder abre; esperando_outra não é escolha', async () => {
     const h = setup({ withWorktrees: true })
     const b = await createB(h, h.fx.task.id)
-    await expect(h.coordinator.setTaskStatus(h.fx.task.id, 'esperando_outra')).rejects.toMatchObject({
+    await expect(
+      h.coordinator.setTaskStatus(h.fx.task.id, 'esperando_outra'),
+    ).rejects.toMatchObject({
       code: 'invalid_input',
     })
     await h.coordinator.setTaskStatus(b.id, 'a_fazer')
@@ -1415,7 +1477,10 @@ describe('Lançada (subiu) e tarefa que espera outra', () => {
     expect(await h.coordinator.completeReleasedTasks()).toEqual([])
     h.clock.time += 2 * HOUR
     expect(await h.coordinator.completeReleasedTasks()).toEqual([h.fx.task.id])
-    expect(h.tasks.getTask(h.fx.task.id)).toMatchObject({ status: 'archived', workflowStatus: 'lancado' })
+    expect(h.tasks.getTask(h.fx.task.id)).toMatchObject({
+      status: 'archived',
+      workflowStatus: 'lancado',
+    })
     expect(h.tasks.getLiveLeaderSession(h.fx.task.id)).toBeNull()
     expect(h.removedWorktrees).toEqual([])
   })
@@ -1448,5 +1513,256 @@ describe('Lançada (subiu) e tarefa que espera outra', () => {
     h.clock.time += 100 * HOUR
     expect(await h.coordinator.standbyIdleTasks()).toEqual([])
     expect(h.tasks.getTask(h.fx.task.id).workflowStatus).toBe('subiu')
+  })
+})
+
+/** Runtime ACP falso do Lider: abre, retoma, prende o turno e falha a retomada sob comando. */
+function fakeLeaderAgents() {
+  const starts: MemberSessionStart[] = []
+  const prompts: { sessionId: string; text: string }[] = []
+  const alive = new Set<string>()
+  let held: Deferred<void> | null = null
+  const state = { loadFails: false }
+  const runtime = {
+    onActivity: () => () => undefined,
+    onSessionExit: () => () => undefined,
+    isAlive: (id: string) => alive.has(id),
+    liveCount: () => alive.size,
+    async startSession(request: MemberSessionStart) {
+      starts.push(request)
+      if (request.resumeProviderSessionId && state.loadFails) {
+        throw new DomainError('unavailable', 'session/load falhou')
+      }
+      alive.add(request.sessionId)
+      return {
+        sessionId: request.sessionId,
+        providerSessionId: request.resumeProviderSessionId ?? `conversa-${starts.length}`,
+        pid: 4242,
+      }
+    },
+    async prompt(sessionId: string, input: { turnId: string; text: string }): Promise<TurnResult> {
+      prompts.push({ sessionId, text: input.text })
+      if (held) await held.promise
+      return {
+        turnId: input.turnId,
+        sessionId,
+        outcome: { kind: 'stopped', stopReason: 'end_turn' },
+        finalText: '',
+        deliveries: [],
+        startedAt: 1,
+        endedAt: 2,
+      }
+    },
+    async close(id: string) {
+      alive.delete(id)
+    },
+    cancel: async () => undefined,
+    dispose: async () => undefined,
+  } as unknown as MemberRuntime
+  return {
+    runtime,
+    starts,
+    prompts,
+    state,
+    hold: () => {
+      held = deferred<void>()
+      return held
+    },
+  }
+}
+
+describe('troca do Líder entre chat e terminal', () => {
+  const saveMode = (h: ReturnType<typeof setup>, leaderMode: 'chat' | 'terminal') =>
+    h.tasks.saveAgentLimitSettings({
+      maxLiveAgents: null,
+      maxLiveMembersPerTask: null,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+      leaderMode,
+    })
+
+  it('chat -> terminal -> chat na mesma conversa, fechando a sessão antiga como closed', async () => {
+    const acp = fakeLeaderAgents()
+    const h = setup({ leaderAgents: acp.runtime })
+    const taskId = h.fx.task.id
+    const chat = await h.coordinator.ensureLeader(taskId)
+    await h.settle()
+    expect(chat.kind).toBe('leader-acp')
+    const conversation = h.tasks.getSession(chat.id).providerSessionId
+    expect(conversation).toBe('conversa-1')
+    h.transcripts.add(conversation!)
+
+    const terminal = await h.coordinator.switchLeaderMode(taskId, 'terminal')
+    expect(terminal.kind).toBe('leader-pty')
+    expect(h.launches.at(-1)?.resumeProviderSessionId).toBe(conversation)
+    expect(h.tasks.getSession(chat.id)).toMatchObject({ status: 'exited', endReason: 'closed' })
+    expect(h.tasks.getSession(terminal.id).providerSessionId).toBe(conversation)
+    expect(h.coordinator.leaderActivity(taskId)).toBe('idle')
+
+    const back = await h.coordinator.switchLeaderMode(taskId, 'chat')
+    expect(back.kind).toBe('leader-acp')
+    expect(acp.starts.at(-1)?.resumeProviderSessionId).toBe(conversation)
+    expect(h.tasks.getSession(terminal.id)).toMatchObject({ status: 'exited', endReason: 'closed' })
+    expect(h.killed).toHaveLength(1)
+    // Sem conversa nova: o chat não repete o primeiro turno.
+    expect(acp.prompts).toHaveLength(1)
+    // Mesmo modo: não faz nada.
+    expect((await h.coordinator.switchLeaderMode(taskId, 'chat')).id).toBe(back.id)
+    expect(acp.starts).toHaveLength(2)
+  })
+
+  it('recusa com o Líder trabalhando e deixa a sessão intacta', async () => {
+    const acp = fakeLeaderAgents()
+    const gate = acp.hold()
+    const h = setup({ leaderAgents: acp.runtime })
+    const taskId = h.fx.task.id
+    const chat = await h.coordinator.ensureLeader(taskId)
+    expect(h.coordinator.leaderActivity(taskId)).toBe('working')
+
+    await expect(h.coordinator.switchLeaderMode(taskId, 'terminal')).rejects.toMatchObject({
+      code: 'conflict',
+      message: 'Espere o Líder terminar o turno ou aperte Parar.',
+    })
+    expect(h.tasks.getLiveLeaderSession(taskId)?.id).toBe(chat.id)
+    expect(h.launches).toHaveLength(0)
+    gate.resolve()
+    await h.settle()
+  })
+
+  it('Líder Codex e tarefa solo recusam com code estável', async () => {
+    const acp = fakeLeaderAgents()
+    const h = setup({ leaderAgents: acp.runtime })
+    const codexTask = h.tasks.createTask({
+      projectId: h.fx.project.id,
+      title: 'Com Codex',
+      kind: 'team',
+      worktreePath: '/wt/codex',
+      branch: 'feat/codex',
+      baseBranch: 'main',
+      leadRoleId: h.fx.dev.id,
+      soloProvider: null,
+    })
+    await expect(h.coordinator.switchLeaderMode(codexTask.id, 'chat')).rejects.toMatchObject({
+      code: 'invalid_input',
+      details: { reason: 'leader_mode_unsupported' },
+    })
+    const solo = h.tasks.createTask({
+      projectId: h.fx.project.id,
+      title: 'Solo',
+      kind: 'solo',
+      worktreePath: '/wt/solo',
+      branch: 'feat/solo',
+      baseBranch: 'main',
+      leadRoleId: null,
+      soloProvider: 'claude',
+    })
+    await expect(h.coordinator.switchLeaderMode(solo.id, 'chat')).rejects.toMatchObject({
+      code: 'invalid_input',
+    })
+    expect(acp.starts).toHaveLength(0)
+    expect(h.launches).toHaveLength(0)
+  })
+
+  it('tarefa nova segue leaderMode; depois segue o último modo', async () => {
+    const acp = fakeLeaderAgents()
+    const h = setup({ leaderAgents: acp.runtime })
+    saveMode(h, 'terminal')
+    const terminal = await h.coordinator.ensureLeader(h.fx.task.id)
+    expect(terminal.kind).toBe('leader-pty')
+    expect(acp.starts).toHaveLength(0)
+
+    // Mudar a configuração não mexe em tarefa que já teve Líder.
+    saveMode(h, 'chat')
+    h.exitLeader(terminal.id, 0)
+    await h.settle()
+    const again = await h.coordinator.ensureLeader(h.fx.task.id)
+    expect(again.kind).toBe('leader-pty')
+
+    const other = h.tasks.createTask({
+      projectId: h.fx.project.id,
+      title: 'Outra',
+      kind: 'team',
+      worktreePath: '/wt/outra',
+      branch: 'feat/outra',
+      baseBranch: 'main',
+      leadRoleId: null,
+      soloProvider: null,
+    })
+    expect((await h.coordinator.ensureLeader(other.id)).kind).toBe('leader-acp')
+  })
+
+  it('reinício depois da troca reabre no último modo e retoma a conversa', async () => {
+    const acp = fakeLeaderAgents()
+    const h = setup({ leaderAgents: acp.runtime })
+    const taskId = h.fx.task.id
+    const chat = await h.coordinator.ensureLeader(taskId)
+    await h.settle()
+    const conversation = h.tasks.getSession(chat.id).providerSessionId!
+    h.transcripts.add(conversation)
+    const terminal = await h.coordinator.switchLeaderMode(taskId, 'terminal')
+
+    // O app fecha: a sessão do pty some do banco como no reinício.
+    h.exitLeader(terminal.id, 0)
+    await h.settle()
+    const reopened = await h.coordinator.ensureLeader(taskId)
+    expect(reopened.kind).toBe('leader-pty')
+    expect(h.launches.at(-1)?.resumeProviderSessionId).toBe(conversation)
+  })
+
+  it('aviso pendente sobrevive à troca sem duplicar', async () => {
+    const acp = fakeLeaderAgents()
+    const h = setup({ leaderAgents: acp.runtime })
+    const taskId = h.fx.task.id
+    const chat = await h.coordinator.ensureLeader(taskId)
+    await h.settle()
+    h.transcripts.add(h.tasks.getSession(chat.id).providerSessionId!)
+    const notice = h.tasks.enqueueLeaderNotice(taskId, 'avisa isto')
+
+    await h.coordinator.switchLeaderMode(taskId, 'terminal')
+    // O pty leva o aviso na abertura (caixa do gancho); sem notices-delivered ele segue pendente.
+    expect(h.launches.at(-1)?.initialNotices).toEqual([{ id: notice.id, text: 'avisa isto' }])
+    expect(h.tasks.listPendingLeaderNotices(taskId).map((n) => n.id)).toEqual([notice.id])
+
+    const back = await h.coordinator.switchLeaderMode(taskId, 'chat')
+    const offered = [{ id: notice.id, text: 'avisa isto' }]
+    expect(await h.coordinator.offerLeaderNotices(back.id, offered)).toEqual([])
+    await h.settle()
+    // Já entregue: a segunda oferta não repete.
+    expect(await h.coordinator.offerLeaderNotices(back.id, offered)).toEqual([])
+    await h.settle()
+    expect(acp.prompts.filter((p) => p.text.includes('avisa isto'))).toHaveLength(1)
+    expect(h.tasks.listPendingLeaderNotices(taskId)).toEqual([])
+  })
+
+  it('retomada que falha volta ao modo anterior sem abrir conversa nova', async () => {
+    const acp = fakeLeaderAgents()
+    const h = setup({ leaderAgents: acp.runtime })
+    const taskId = h.fx.task.id
+    const chat = await h.coordinator.ensureLeader(taskId)
+    await h.settle()
+    const conversation = h.tasks.getSession(chat.id).providerSessionId!
+
+    // chat -> terminal: a conversa não está no disco (canResume false).
+    await expect(h.coordinator.switchLeaderMode(taskId, 'terminal')).rejects.toMatchObject({
+      code: 'unavailable',
+      details: { reason: 'leader_resume_failed' },
+    })
+    const live = h.tasks.getLiveLeaderSession(taskId)
+    expect(live).toMatchObject({ kind: 'leader-acp', providerSessionId: conversation })
+    expect(h.launches).toHaveLength(0)
+
+    // terminal -> chat: session/load falha; o pty volta com --resume.
+    h.transcripts.add(conversation)
+    await h.coordinator.switchLeaderMode(taskId, 'terminal')
+    acp.state.loadFails = true
+    await expect(h.coordinator.switchLeaderMode(taskId, 'chat')).rejects.toMatchObject({
+      code: 'unavailable',
+    })
+    const back = h.tasks.getLiveLeaderSession(taskId)
+    expect(back).toMatchObject({ kind: 'leader-pty', providerSessionId: conversation })
+    expect(h.launches.at(-1)?.resumeProviderSessionId).toBe(conversation)
+    expect(acp.starts.every((s, i) => i === 0 || s.resumeProviderSessionId === conversation)).toBe(
+      true,
+    )
   })
 })

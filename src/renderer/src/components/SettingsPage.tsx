@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { BrainStatus } from '@shared/brain'
+import type { LeaderMode } from '@shared/ports'
 import { MOTIONS, STYLES } from '../brain/looks'
 import { SHAPES } from '../brain/shapes'
 import { useAppState, useStore } from '../store/context'
@@ -44,6 +45,8 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
   const [checking, setChecking] = useState(false)
   const [updateMsg, setUpdateMsg] = useState<{ text: string; bad: boolean } | null>(null)
   /** Texto dos limites como estão salvos no main: base do "Descartar" e do aviso de alteração. */
+  // A tela do modo do Lider vem na etapa 2; ate la o valor salvo passa intacto.
+  const [leaderMode, setLeaderMode] = useState<LeaderMode>('chat')
   const [saved, setSaved] = useState({ agents: '', members: '', idle: '0', released: '24' })
 
   useEffect(() => {
@@ -67,6 +70,7 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
         setMaxMembers(members)
         setIdleHours(String(limits.idleStandbyHours))
         setReleasedHours(String(limits.releasedDoneHours))
+        setLeaderMode(limits.leaderMode)
         setSaved({
           agents,
           members,
@@ -172,6 +176,7 @@ export function SettingsPage({ alone = false }: { alone?: boolean }) {
         maxLiveMembersPerTask,
         idleStandbyHours,
         releasedDoneHours,
+        leaderMode,
       })
       setSaved({
         agents: maxAgents.trim(),

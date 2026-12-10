@@ -463,6 +463,9 @@ export interface AgentLimits {
   maxLiveAgents: number
 }
 
+/** Como o Lider Claude de tarefa com time aparece: conversa (ACP) ou terminal (pty). */
+export type LeaderMode = 'chat' | 'terminal'
+
 /** AgentLimits na fronteira (IPC e banco): null = sem limite (Infinity nao passa por JSON). */
 export interface AgentLimitSettings {
   maxLiveMembersPerTask: number | null
@@ -471,6 +474,8 @@ export interface AgentLimitSettings {
   idleStandbyHours: number
   /** Horas em Lancada (subiu) para a tarefa ir sozinha a Concluida; 0 = nunca. */
   releasedDoneHours: number
+  /** Modo do Lider das tarefas novas (Claude, com time); tarefa que ja teve Lider segue o ultimo. */
+  leaderMode: LeaderMode
 }
 
 /**
@@ -499,6 +504,8 @@ export interface TeamCoordinator extends McpToolHandler {
   archiveTask(taskId: TaskId, options: { removeWorktree: boolean }): Promise<Task>
   /** Lider vivo da tarefa: devolve o atual, retoma com resume ou abre novo. */
   ensureLeader(taskId: TaskId): Promise<Session>
+  /** Troca o Lider Claude de tarefa 'team' entre chat e terminal, retomando a mesma conversa. */
+  switchLeaderMode(taskId: TaskId, mode: LeaderMode): Promise<Session>
   answerUserQuestion(questionId: QuestionId, answers: QuestionAnswer[]): Promise<UserQuestion>
   /**
    * Na partida: retoma Lideres com --resume/resume; subtarefas cujo membro nao volta ficam

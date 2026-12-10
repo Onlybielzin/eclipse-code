@@ -9,11 +9,28 @@ const project = (id: string, name: string) => ({ id, name, rootPath: `/r/${id}` 
 const role = { id: 'dev', name: 'Dev' } as Role
 const task = (id: string, p: string, extra: Partial<Task> = {}) =>
   ({
-    id, projectId: p, title: `t-${id}`, kind: 'team', worktreePath: `/wt/${id}`, branch: id,
-    baseBranch: 'main', status: 'open', workflowStatus: 'em_andamento', updatedAt: 5, ...extra,
+    id,
+    projectId: p,
+    title: `t-${id}`,
+    kind: 'team',
+    worktreePath: `/wt/${id}`,
+    branch: id,
+    baseBranch: 'main',
+    status: 'open',
+    workflowStatus: 'em_andamento',
+    updatedAt: 5,
+    ...extra,
   }) as Task
 const sub = (id: string, taskId: string, extra: Partial<Subtask> = {}) =>
-  ({ id, taskId, roleId: 'dev', title: id, state: 'working', finishedAt: null, ...extra }) as Subtask
+  ({
+    id,
+    taskId,
+    roleId: 'dev',
+    title: id,
+    state: 'working',
+    finishedAt: null,
+    ...extra,
+  }) as Subtask
 
 function source(tasks: Task[], subs: Subtask[], questions: UserQuestion[] = []): WallSource {
   return {
@@ -24,7 +41,13 @@ function source(tasks: Task[], subs: Subtask[], questions: UserQuestion[] = []):
     listOpenQuestions: (pid) =>
       questions.filter((q) => tasks.find((t) => t.id === q.taskId)?.projectId === pid),
     listTaskStatuses: () => [],
-    getAgentLimitSettings: () => ({ maxLiveAgents: 12, maxLiveMembersPerTask: null, idleStandbyHours: 0, releasedDoneHours: 24 }),
+    getAgentLimitSettings: () => ({
+      maxLiveAgents: 12,
+      maxLiveMembersPerTask: null,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+      leaderMode: 'chat',
+    }),
   }
 }
 
@@ -46,21 +69,46 @@ describe('buildWallSnapshot', () => {
     const snap = await buildWallSnapshot(source(tasks, subs, q), {
       now: () => NOW,
       readDiff: async (cwd) => ({
-        linesAdded: cwd === '/wt/a' ? 7 : 1, linesRemoved: 2, lastFile: 'x.ts', lastLines: ['+x'],
+        linesAdded: cwd === '/wt/a' ? 7 : 1,
+        linesRemoved: 2,
+        lastFile: 'x.ts',
+        lastLines: ['+x'],
       }),
     })
     expect(snap.tasks.map((t) => t.id).sort()).toEqual(['a', 'b', 'solo'])
     const a = snap.tasks.find((t) => t.id === 'a')!
-    expect(a).toMatchObject({ projectName: 'alfa', linesAdded: 7, linesRemoved: 2, openQuestions: 1 })
-    expect(a.members.map((m) => [m.role, m.state])).toEqual([['Dev', 'working'], ['Dev', 'completed']])
+    expect(a).toMatchObject({
+      projectName: 'alfa',
+      linesAdded: 7,
+      linesRemoved: 2,
+      openQuestions: 1,
+    })
+    expect(a.members.map((m) => [m.role, m.state])).toEqual([
+      ['Dev', 'working'],
+      ['Dev', 'completed'],
+    ])
     expect(snap).toMatchObject({
-      workingAgents: 1, maxLiveAgents: 12, doneToday: 2, inReview: 1, openQuestions: 1, at: NOW,
+      workingAgents: 1,
+      maxLiveAgents: 12,
+      doneToday: 2,
+      inReview: 1,
+      openQuestions: 1,
+      at: NOW,
     })
   })
 
   it('usa o nome e a cor resolvidos do status (renomeado ou personalizado)', async () => {
-    const def = (id: string, name: string, color: string | null) =>
-      ({ id, name, color, builtin: false, defaultName: null, taskCount: 0, selectable: true, behavior: 'active' as const, archives: false })
+    const def = (id: string, name: string, color: string | null) => ({
+      id,
+      name,
+      color,
+      builtin: false,
+      defaultName: null,
+      taskCount: 0,
+      selectable: true,
+      behavior: 'active' as const,
+      archives: false,
+    })
     const src = source(
       [
         task('a', 'p1', { workflowStatus: 'personalizado', customStatusId: 'c1' }),
@@ -69,8 +117,14 @@ describe('buildWallSnapshot', () => {
       ],
       [],
     )
-    src.listTaskStatuses = () => [def('c1', 'Bloqueada', '#ff0000'), def('em_revisao', 'Conferir', null)]
-    const snap = await buildWallSnapshot(src, { now: () => NOW, readDiff: async () => ({ linesAdded: 0, linesRemoved: 0, lastFile: null, lastLines: [] }) })
+    src.listTaskStatuses = () => [
+      def('c1', 'Bloqueada', '#ff0000'),
+      def('em_revisao', 'Conferir', null),
+    ]
+    const snap = await buildWallSnapshot(src, {
+      now: () => NOW,
+      readDiff: async () => ({ linesAdded: 0, linesRemoved: 0, lastFile: null, lastLines: [] }),
+    })
     const by = (id: string) => snap.tasks.find((t) => t.id === id)
     expect(by('a')).toMatchObject({ statusName: 'Bloqueada', statusColor: '#ff0000' })
     expect(by('b')).toMatchObject({ statusName: 'Conferir', statusColor: null })
@@ -82,7 +136,13 @@ describe('buildWallSnapshot', () => {
     const reads: string[] = []
     const snap = await buildWallSnapshot(
       source([task('t', 'p1', { worktreePath: null })], [sub('s1', 't')]),
-      { now: () => NOW, readDiff: async (cwd) => (reads.push(cwd), { linesAdded: 9, linesRemoved: 9, lastFile: null, lastLines: [] }) },
+      {
+        now: () => NOW,
+        readDiff: async (cwd) => (
+          reads.push(cwd),
+          { linesAdded: 9, linesRemoved: 9, lastFile: null, lastLines: [] }
+        ),
+      },
     )
     expect(snap.workingAgents).toBe(1)
     expect(snap.tasks).toHaveLength(1)
