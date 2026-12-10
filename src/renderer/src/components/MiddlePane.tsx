@@ -23,6 +23,7 @@ import { ReviewTab } from './ReviewTab'
 import { TaskTerminalsTab } from './TaskTerminalsTab'
 import { TaskStatusMenu } from './TaskStatusMenu'
 import { TaskWaiting } from './TaskWaiting'
+import { useTooltip } from './tooltip'
 
 const LEADER_TABS: { id: MidTab; label: string }[] = [
   { id: 'overview', label: 'Visão' },
@@ -90,6 +91,11 @@ function LeaderPane({
     task.leadRoleId ? s.roles[task.leadRoleId]?.provider === 'claude' : false,
   )
   const chatWorking = useAppState((s) => isLeaderWorking(s.leaderActivity[task.id] ?? []))
+  // Só o chat sabe se o Líder trabalha; no terminal o main recusa e a mensagem aparece na barra.
+  const blocked = session?.kind === 'leader-acp' && chatWorking
+  const blockedTip = useTooltip(
+    blocked && !switching ? 'Espere o Líder terminar o turno ou aperte Parar.' : null,
+  )
   useEffect(() => {
     let live = true
     setFailed(false)
@@ -119,8 +125,6 @@ function LeaderPane({
   }
   const chat = session.kind === 'leader-acp'
   const canSwitch = task.kind === 'team' && claudeLead && !isRemote()
-  // So o chat sabe se o Lider trabalha; no terminal o main recusa e a mensagem aparece aqui.
-  const blocked = chat && chatWorking
   const switchMode = async () => {
     setSwitching(true)
     setSwitchError(null)
@@ -134,17 +138,18 @@ function LeaderPane({
     slot &&
     createPortal(
       <div className="leader-bar">
-        <button
-          type="button"
-          className="ghost"
-          disabled={switching || blocked}
-          onClick={() => void switchMode()}
-        >
-          {switching ? 'Trocando...' : chat ? 'Abrir no terminal' : 'Voltar para o chat'}
-        </button>
-        {blocked && !switching && (
-          <span className="leader-bar-note">Espere o Líder terminar o turno ou aperte Parar.</span>
-        )}
+        {/* Botão desabilitado não recebe hover nem foco: a dica fica no span em volta. */}
+        <span className="leader-bar-switch" {...blockedTip.props}>
+          <button
+            type="button"
+            className="ghost"
+            disabled={switching || blocked}
+            onClick={() => void switchMode()}
+          >
+            {switching ? 'Trocando...' : chat ? 'Abrir no terminal' : 'Voltar para o chat'}
+          </button>
+          {blockedTip.tip}
+        </span>
         {switchError && (
           <span className="leader-bar-note bad" role="alert">
             {switchError}
