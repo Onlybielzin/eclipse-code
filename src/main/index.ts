@@ -34,6 +34,7 @@ import { autoUpdater } from 'electron-updater'
 import { createNotificationHolder } from './app/electronNotifier'
 import { createQuitGuard } from './app/quitGuard'
 import { attachExternalLinks } from './app/externalLinks'
+import { createBrowserPageDeps, openBrowserPage } from './app/browserPages'
 import { applyLoginShellPath } from './app/loginShellPath'
 import { DomainError } from '@shared/domain'
 import { parseCliArgs, runCliTask } from './cli/cliTask'
@@ -69,23 +70,27 @@ let releaseWindow: (id: number) => void = () => {}
 let updater: ReturnType<typeof createUpdater> | null = null
 
 /** Fechar o app pergunta antes: fechar sem querer para todos os agentes de uma vez. */
-const quitGuard = createQuitGuard(async () => {
-  const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-  const options = {
-    type: 'question' as const,
-    buttons: ['Cancelar', 'Fechar'],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true,
-    title: APP_PRODUCT_NAME,
-    message: 'Fechar o Eclipse Code?',
-    detail: 'Os agentes que estão trabalhando vão parar. Os Líderes voltam quando você abrir o app de novo.',
-  }
-  const { response } = parent
-    ? await dialog.showMessageBox(parent, options)
-    : await dialog.showMessageBox(options)
-  return response === 1
-}, () => app.quit())
+const quitGuard = createQuitGuard(
+  async () => {
+    const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const options = {
+      type: 'question' as const,
+      buttons: ['Cancelar', 'Fechar'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      title: APP_PRODUCT_NAME,
+      message: 'Fechar o Eclipse Code?',
+      detail:
+        'Os agentes que estão trabalhando vão parar. Os Líderes voltam quando você abrir o app de novo.',
+    }
+    const { response } = parent
+      ? await dialog.showMessageBox(parent, options)
+      : await dialog.showMessageBox(options)
+    return response === 1
+  },
+  () => app.quit(),
+)
 // Testes nunca abrem caixa de dialogo; instalar atualizacao ja foi um pedido explicito de sair.
 if (isTestRun) quitGuard.allow()
 nativeUpdater.on('before-quit-for-update', () => quitGuard.allow())
@@ -132,6 +137,11 @@ function createMainWindow(): BrowserWindow {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   attachExternalLinks(window.webContents, {
     openExternal: (url) => shell.openExternal(url),
+    openBrowserPage: (url) =>
+      openBrowserPage(
+        url,
+        createBrowserPageDeps((m) => console.warn(m)),
+      ),
     isAppUrl: (url) => url.startsWith('file:') || (!!devUrl && url.startsWith(devUrl)),
   })
   if (!isTestRun) window.once('ready-to-show', () => window.show())

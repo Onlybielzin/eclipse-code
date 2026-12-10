@@ -6,8 +6,8 @@ export interface FoundUrl {
   end: number
 }
 
-// shortcut: so http(s) em uma linha; URL quebrada em duas linhas nao e unida.
-const URL_RE = /https?:\/\/[^\s<>"'`]+/g
+// shortcut: so http(s) e paginas chrome/brave/edge em uma linha; URL quebrada em duas linhas nao e unida.
+const URL_RE = /(?:https?|chrome|brave|edge):\/\/[^\s<>"'`]+/g
 
 export function findUrls(line: string): FoundUrl[] {
   const found: FoundUrl[] = []
@@ -20,7 +20,7 @@ export function findUrls(line: string): FoundUrl[] {
       else if (last === ')' && !text.includes('(')) text = text.slice(0, -1)
       else break
     }
-    if (/^https?:\/\/$/.test(text)) continue
+    if (/^[a-z]+:\/\/$/.test(text)) continue
     found.push({ text, start: m.index, end: m.index + text.length })
   }
   return found
