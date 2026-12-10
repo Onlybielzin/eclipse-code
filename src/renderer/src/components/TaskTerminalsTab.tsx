@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import type { Task } from '@shared/domain'
 import type { TaskTerminal } from '@shared/ipc'
 import { useAppState, useStore } from '../store/context'
+import { ConfirmBar } from './ConfirmBar'
 import { PtyTerminal, type PtyOpened } from './PtyTerminal'
+import { nextTabId } from './tabNav'
 
 const NONE: TaskTerminal[] = []
 
@@ -72,13 +74,31 @@ export function TaskTerminalsTab({ task }: { task: Task }) {
   return (
     <div className="term-wrap" data-testid="shell-terminal">
       <div className="term-strip">
-        <div role="tablist" aria-label="Terminais da tarefa" className="term-tabs">
+        <div
+          role="tablist"
+          aria-label="Terminais da tarefa"
+          className="term-tabs"
+          onKeyDown={(e) => {
+            const next = nextTabId(
+              terminals.map((t) => t.id),
+              selectedId,
+              e.key,
+            )
+            if (!next) return
+            e.preventDefault()
+            store.selectTerminal(task.id, next)
+            requestAnimationFrame(() => document.getElementById(`term-tab-${next}`)?.focus())
+          }}
+        >
           {terminals.map((t) => (
             <span key={t.id} className="term-tab" data-active={t.id === selectedId}>
               <button
                 type="button"
                 role="tab"
+                id={`term-tab-${t.id}`}
+                aria-controls={`term-panel-${t.id}`}
                 aria-selected={t.id === selectedId}
+                tabIndex={t.id === (selectedId ?? terminals[0]?.id) ? 0 : -1}
                 onClick={() => store.selectTerminal(task.id, t.id)}
               >
                 <span className={`term-dot ${dotClass(t)}`} aria-hidden="true" />
@@ -106,25 +126,18 @@ export function TaskTerminalsTab({ task }: { task: Task }) {
         </button>
       </div>
       {closing && (
-        <div className="term-confirm" role="alertdialog" aria-label="Fechar terminal">
-          <span>
-            O terminal {closing.title} ainda roda <code>{closing.command ?? 'um shell'}</code>.
-            Fechar encerra o processo.
-          </span>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              void store.closeTerminal(task.id, closing.id)
-              setClosing(null)
-            }}
-          >
-            Fechar terminal
-          </button>
-          <button type="button" className="ghost" onClick={() => setClosing(null)}>
-            Cancelar
-          </button>
-        </div>
+        <ConfirmBar
+          label="Fechar terminal"
+          confirmLabel="Fechar terminal"
+          onConfirm={() => {
+            void store.closeTerminal(task.id, closing.id)
+            setClosing(null)
+          }}
+          onCancel={() => setClosing(null)}
+        >
+          O terminal {closing.title} ainda roda <code>{closing.command ?? 'um shell'}</code>. Fechar
+          encerra o processo.
+        </ConfirmBar>
       )}
       {terminals.length === 0 && (
         <div className="empty" role="status">
@@ -132,7 +145,14 @@ export function TaskTerminalsTab({ task }: { task: Task }) {
         </div>
       )}
       {terminals.map((t) => (
-        <div key={t.id} className="term-pane" hidden={t.id !== selectedId}>
+        <div
+          key={t.id}
+          id={`term-panel-${t.id}`}
+          role="tabpanel"
+          aria-labelledby={`term-tab-${t.id}`}
+          className="term-pane"
+          hidden={t.id !== selectedId}
+        >
           {t.status === 'exited' && (
             <div className="term-status" role="status">
               <span>

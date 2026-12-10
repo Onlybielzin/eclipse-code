@@ -5,6 +5,7 @@ import { orderFollowed, stopReason } from '../store/running'
 import { useAppState, useStore } from '../store/context'
 import { FollowMenu } from './FollowMenu'
 import { PinIcon } from './FollowStar'
+import { plural } from './plural'
 import { SidePanel } from './SidePanels'
 
 /** Membros rodando agora (working/submitted), como a lista de tarefas mostra. */
@@ -77,7 +78,7 @@ export function RunningPanel({
       id="running"
       title="Seguindo"
       count={stopped > 0 ? `${stopped} ${stopped === 1 ? 'parada' : 'paradas'}` : list.length}
-      countLabel={`${list.length} tarefas seguidas, ${stopped} paradas`}
+      countLabel={`${plural(list.length, 'tarefa seguida', 'tarefas seguidas')}, ${plural(stopped, 'parada', 'paradas')}`}
       collapsed={collapsed}
       onToggle={onToggle}
       action={<FollowMenu />}

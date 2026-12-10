@@ -78,6 +78,10 @@ export function FollowMenu() {
       close(true)
       return
     }
+    if (e.key === 'Tab') {
+      close(true)
+      return
+    }
     const active = document.activeElement as HTMLElement | null
     const inSub =
       active?.closest('.follow-sub') !== null && active?.closest('.follow-sub') !== undefined

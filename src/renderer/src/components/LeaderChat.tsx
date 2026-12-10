@@ -405,7 +405,10 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
   const addFiles = (list: FileList | File[]) => {
     const next = [...files, ...list]
     const big = next.find((f) => f.size > LEADER_MAX_ATTACHMENT_BYTES)
-    if (big) return setError(`O arquivo "${big.name}" passa de 10 MB.`)
+    if (big)
+      return setError(
+        `O arquivo "${big.name}" passa de ${Math.round(LEADER_MAX_ATTACHMENT_BYTES / 1_048_576)} MB.`,
+      )
     if (next.length > LEADER_MAX_ATTACHMENTS) {
       return setError(`Envie no máximo ${LEADER_MAX_ATTACHMENTS} arquivos por mensagem.`)
     }
@@ -557,6 +560,9 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
             value={text}
             aria-label="Escreva para o Líder"
             placeholder="Escreva para o Líder"
+            role="combobox"
+            aria-expanded={menuOpen}
+            aria-autocomplete="list"
             aria-controls={menuOpen ? 'lc-cmds' : undefined}
             aria-activedescendant={menuOpen ? `lc-cmd-${activeIndex}` : undefined}
             onChange={(e) => change(e.target.value)}

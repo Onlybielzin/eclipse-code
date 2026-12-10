@@ -2,6 +2,8 @@ import { useId, useState } from 'react'
 import type { Shortcut } from '@shared/domain'
 import type { TaskTerminal } from '@shared/ipc'
 import { useAppState, useStore } from '../store/context'
+import { plural } from './plural'
+import { ConfirmBar } from './ConfirmBar'
 import { SidePanel } from './SidePanels'
 import { ShortcutEditor } from './ShortcutEditor'
 
@@ -65,7 +67,7 @@ export function ShortcutsPanel() {
         id="shortcuts"
         title="Atalhos"
         count={list.length}
-        countLabel={`${list.length} atalhos`}
+        countLabel={plural(list.length, 'atalho', 'atalhos')}
         collapsed={collapsed}
         onToggle={toggle}
         action={
@@ -88,23 +90,16 @@ export function ShortcutsPanel() {
         }
       >
         {confirm && (
-          <div
-            className="term-confirm"
-            role="alertdialog"
-            aria-label={confirm.kind === 'stop' ? 'Parar atalho' : 'Apagar atalho'}
+          <ConfirmBar
+            label={confirm.kind === 'stop' ? 'Parar atalho' : 'Apagar atalho'}
+            confirmLabel={confirm.kind === 'stop' ? 'Parar terminal' : 'Apagar'}
+            onConfirm={accept}
+            onCancel={() => setConfirm(null)}
           >
-            <span>
-              {confirm.kind === 'stop'
-                ? `O atalho ${confirm.shortcut.name} ainda roda. Parar encerra o processo.`
-                : `Apagar o atalho ${confirm.shortcut.name}? Os terminais já abertos continuam.`}
-            </span>
-            <button type="button" className="primary" onClick={accept}>
-              {confirm.kind === 'stop' ? 'Parar terminal' : 'Apagar'}
-            </button>
-            <button type="button" className="ghost" onClick={() => setConfirm(null)}>
-              Cancelar
-            </button>
-          </div>
+            {confirm.kind === 'stop'
+              ? `O atalho ${confirm.shortcut.name} ainda roda. Parar encerra o processo.`
+              : `Apagar o atalho ${confirm.shortcut.name}? Os terminais já abertos continuam.`}
+          </ConfirmBar>
         )}
         {list.length === 0 ? (
           <p className="side-empty">Nenhum atalho. Use o + para salvar um comando.</p>

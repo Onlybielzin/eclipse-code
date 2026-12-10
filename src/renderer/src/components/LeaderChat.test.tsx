@@ -45,7 +45,7 @@ async function open(events: LeaderActivityEvent[], extra: Partial<FakeData> = {}
   return { api, store }
 }
 
-const box = () => screen.getByRole('textbox', { name: 'Escreva para o Líder' })
+const box = () => screen.getByRole('combobox', { name: 'Escreva para o Líder' })
 
 describe('LeaderChat: conversa', () => {
   it('mostra o prompt do usuário, o aviso [eclipse] e o texto do Líder', async () => {

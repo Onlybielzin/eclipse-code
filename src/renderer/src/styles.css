@@ -3714,6 +3714,11 @@ button[aria-pressed='true'] > .q-mark {
   gap: 6px;
   white-space: nowrap;
 }
+.term-tab [role='tab'] {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .term-tab button:focus-visible,
 .term-plus:focus-visible {
   outline: 2px solid var(--accent);
@@ -3888,6 +3893,12 @@ button[aria-pressed='true'] > .q-mark {
 .sc-row:focus-within .sc-acts {
   opacity: 1;
 }
+/* Sem mouse (celular) não existe hover: as ações ficam sempre visíveis. */
+@media (hover: none) {
+  .sc-acts {
+    opacity: 1;
+  }
+}
 .sc-acts button {
   background: none;
   border: 0;
@@ -3918,7 +3929,7 @@ button[aria-pressed='true'] > .q-mark {
   color: var(--muted);
   cursor: pointer;
 }
-.sc-seg button[aria-checked='true'] {
+.sc-seg button[aria-pressed='true'] {
   background: var(--hover);
   color: var(--fg);
 }

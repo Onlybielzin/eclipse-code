@@ -10,6 +10,7 @@ import {
 import { PROVIDER_LABELS } from '@shared/domain'
 import { sortTeamRoles } from '../store/format'
 import { useAppState } from '../store/context'
+import { plural } from './plural'
 import { RunningPanel } from './RunningPanel'
 
 /** Secoes do rodape da coluna esquerda. Estado recolhido salvo por secao. */
@@ -111,6 +112,11 @@ export function SidePanel({
   }
   // Alca no topo do corpo: o bloco fica embaixo da coluna, entao puxar para cima cresce.
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Home') {
+      e.preventDefault()
+      change(null)
+      return
+    }
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
     e.preventDefault()
     change((height ?? DEFAULT_H) + (e.key === 'ArrowUp' ? STEP_H : -STEP_H))
@@ -139,9 +145,10 @@ export function SidePanel({
             {collapsed ? '›' : '⌄'}
           </span>
           <span className="side-title">{title}</span>
-          <span className="side-count" aria-label={countLabel} data-testid={`panel-${id}-count`}>
+          <span className="side-count" aria-hidden="true" data-testid={`panel-${id}-count`}>
             {count}
           </span>
+          <span className="sr-only">{countLabel}</span>
         </button>
         {action}
       </div>
@@ -198,7 +205,7 @@ export function SidePanels() {
         id="team"
         title="Time"
         count={team.length}
-        countLabel={`${team.length} agentes`}
+        countLabel={plural(team.length, 'agente', 'agentes')}
         collapsed={collapsed.team === true}
         onToggle={() => toggle('team')}
       >

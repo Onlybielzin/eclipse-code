@@ -106,7 +106,7 @@ describe('bloco Atalhos', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Editar atalho Testes' }))
     const edit = screen.getByRole('dialog', { name: 'Editar atalho' })
-    fireEvent.click(within(edit).getByRole('radio', { name: 'Todos os projetos' }))
+    fireEvent.click(within(edit).getByRole('button', { name: 'Todos os projetos' }))
     fireEvent.click(within(edit).getByRole('button', { name: 'Salvar atalho' }))
     await waitFor(() => expect(api.shortcuts[0]?.projectId).toBeNull())
     expect(await within(panel()).findByText('todos os projetos')).toBeTruthy()
@@ -189,5 +189,49 @@ describe('altura dos blocos laterais', () => {
     )
     expect(within(screen.getByTestId('panel-running')).getByRole('separator')).toBeTruthy()
     expect(within(screen.getByTestId('panel-team')).queryByRole('separator')).toBeNull()
+  })
+
+  it('erro de campo é ligado ao campo e o foco vai ao primeiro inválido', async () => {
+    await setup([])
+    fireEvent.click(screen.getByRole('button', { name: 'Novo atalho' }))
+    const dialog = screen.getByRole('dialog', { name: 'Novo atalho' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar atalho' }))
+    const name = within(dialog).getByLabelText('Nome')
+    expect(name.getAttribute('aria-describedby')).toBe('sc-name-err')
+    expect(document.getElementById('sc-name-err')?.textContent).toBe('Informe um nome.')
+    expect(document.activeElement).toBe(name)
+  })
+
+  it('o escopo é um grupo de botões alternáveis e o foco volta ao abridor', async () => {
+    await setup([])
+    const opener = screen.getByRole('button', { name: 'Novo atalho' })
+    opener.focus()
+    fireEvent.click(opener)
+    const dialog = screen.getByRole('dialog', { name: 'Novo atalho' })
+    const own = within(dialog).getByRole('button', { name: 'Este projeto' })
+    expect(own.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('a confirmação de apagar recebe o foco em Cancelar e Esc cancela', async () => {
+    const { api } = await setup([sc('a', 'Build', 'p1')])
+    fireEvent.click(screen.getByRole('button', { name: 'Apagar atalho Build' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }))
+    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(api.shortcuts).toHaveLength(1)
+  })
+
+  it('o contador do bloco é lido por extenso e Home restaura a altura', async () => {
+    await setup([sc('a', 'Build', 'p1')])
+    const count = screen.getByTestId('panel-shortcuts-count')
+    expect(count.getAttribute('aria-hidden')).toBe('true')
+    expect(within(panel()).getByText('1 atalho')).toBeTruthy()
+    const grip = screen.getByRole('separator', { name: 'Altura do bloco Atalhos' })
+    fireEvent.keyDown(grip, { key: 'ArrowUp' })
+    expect(grip.getAttribute('aria-valuenow')).toBe('236')
+    fireEvent.keyDown(grip, { key: 'Home' })
+    expect(grip.getAttribute('aria-valuenow')).toBe('220')
   })
 })

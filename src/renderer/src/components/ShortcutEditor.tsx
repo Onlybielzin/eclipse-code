@@ -36,8 +36,14 @@ export function ShortcutEditor({
   const nameInput = useRef<HTMLInputElement>(null)
   const title = shortcut ? 'Editar atalho' : 'Novo atalho'
 
+  const commandInput = useRef<HTMLTextAreaElement>(null)
+  // Ao fechar, o foco volta para quem abriu o modal.
   useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
     nameInput.current?.focus()
+    return () => {
+      if (opener?.isConnected) opener.focus()
+    }
   }, [])
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -65,7 +71,10 @@ export function ShortcutEditor({
     const found = validate(name, command)
     setErrors(found)
     setFailure(null)
-    if (found.name || found.command) return
+    if (found.name || found.command) {
+      ;(found.name ? nameInput : commandInput).current?.focus()
+      return
+    }
     setBusy(true)
     const error = await store.saveShortcut({
       ...(shortcut ? { id: shortcut.id } : {}),
@@ -91,13 +100,13 @@ export function ShortcutEditor({
         className="modal"
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby="sc-title"
         noValidate
         onKeyDown={onKeyDown}
         onSubmit={(e) => void submit(e)}
       >
         <header className="modal-head">
-          <h2>{title}</h2>
+          <h2 id="sc-title">{title}</h2>
         </header>
 
         <div className="modal-field">
@@ -108,41 +117,42 @@ export function ShortcutEditor({
             className="field"
             value={name}
             aria-invalid={errors?.name ? true : undefined}
+            aria-describedby={errors?.name ? 'sc-name-err' : undefined}
             onChange={(e) => setName(e.target.value)}
           />
-          {errors?.name && <small className="sc-err">{errors.name}</small>}
+          {errors?.name && (
+            <small className="sc-err" id="sc-name-err">
+              {errors.name}
+            </small>
+          )}
         </div>
 
         <div className="modal-field">
           <label htmlFor="sc-command">Comando</label>
           <textarea
+            ref={commandInput}
             id="sc-command"
             className="field sc-cmd-field"
             rows={3}
             value={command}
             aria-invalid={errors?.command ? true : undefined}
+            aria-describedby={errors?.command ? 'sc-command-err' : undefined}
             onChange={(e) => setCommand(e.target.value)}
           />
-          {errors?.command && <small className="sc-err">{errors.command}</small>}
+          {errors?.command && (
+            <small className="sc-err" id="sc-command-err">
+              {errors.command}
+            </small>
+          )}
         </div>
 
         <div className="modal-field">
           <span id="sc-scope-label">Onde vale</span>
-          <div className="sc-seg" role="radiogroup" aria-labelledby="sc-scope-label">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!global}
-              onClick={() => setGlobal(false)}
-            >
+          <div className="sc-seg" role="group" aria-labelledby="sc-scope-label">
+            <button type="button" aria-pressed={!global} onClick={() => setGlobal(false)}>
               Este projeto
             </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={global}
-              onClick={() => setGlobal(true)}
-            >
+            <button type="button" aria-pressed={global} onClick={() => setGlobal(true)}>
               Todos os projetos
             </button>
           </div>
