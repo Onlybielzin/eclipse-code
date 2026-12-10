@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.37 - 2026-12-10
+
+- Chat do Líder e terminal em dia: quando o Líder volta do terminal para o chat (ou o app reinicia), o chat mostra também o que foi feito no terminal, com a marca "Feito no terminal". Não gasta token e não repete mensagens.
+
 ## 0.1.36 - 2026-12-10
 
 - Chat do Líder: colar uma imagem com Ctrl+V (um print copiado, por exemplo) já anexa a imagem à mensagem. Texto colado continua normal.
