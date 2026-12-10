@@ -157,7 +157,7 @@ function LeaderPane({
     return (
       <>
         {bar}
-        <LeaderChat task={task} />
+        <LeaderChat task={task} visible={slot !== null} />
       </>
     )
   return (

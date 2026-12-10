@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { SUBTASK_STATE_LABELS, type JsonValue, type Subtask, type Task } from '@shared/domain'
 import { LEADER_MAX_ATTACHMENTS, LEADER_MAX_ATTACHMENT_BYTES } from '@shared/ipc'
+import { isRemote } from '../remote'
 import { useAppState, useStore } from '../store/context'
 import { isLeaderWorking } from '../store/leaderChat'
 import {
@@ -65,11 +66,7 @@ function ChatTool({
   const raw = block.input ?? (block.title || block.kind || 'ferramenta')
   // ToolSearch e similares listam "Tool: mcp__..."; a linha fica curta.
   const label = given ?? (/^Tool: /.test(raw) ? 'Carregou ferramentas' : raw)
-  const state = block.failed
-    ? 'falhou'
-    : block.status === 'completed'
-      ? 'concluída'
-      : 'rodando'
+  const state = block.failed ? 'falhou' : block.status === 'completed' ? 'concluída' : 'rodando'
   return (
     <div className="lc-tool">
       <button
@@ -137,7 +134,15 @@ function waitSummary(output: string | null): string | null {
 }
 
 /** Ferramenta do Eclipse que não vira cartão: linha curta legível, detalhes ao clicar. */
-function McpLine({ block, taskId, worktree }: { block: ToolBlock; taskId: string; worktree: string | null }) {
+function McpLine({
+  block,
+  taskId,
+  worktree,
+}: {
+  block: ToolBlock
+  taskId: string
+  worktree: string | null
+}) {
   const tool = mcpName(block.title)?.replace('eclipse · ', '') ?? ''
   const mine = useAppState((s) => s.subtasks[taskId]) ?? EMPTY_SUBTASKS
   let label = MCP_LINES[tool] ?? tool
@@ -222,9 +227,7 @@ function Bubble({ text, at, queued }: { text: string; at?: number; queued?: bool
           ))}
         </div>
       )}
-      <span className="lc-you-meta">
-        {queued ? 'na fila' : at !== undefined ? clock(at) : ''}
-      </span>
+      <span className="lc-you-meta">{queued ? 'na fila' : at !== undefined ? clock(at) : ''}</span>
     </div>
   )
 }
@@ -247,7 +250,15 @@ function Thought({ text }: { text: string }) {
   )
 }
 
-function ChatItem({ item, taskId, worktree }: { item: Item; taskId: string; worktree: string | null }) {
+function ChatItem({
+  item,
+  taskId,
+  worktree,
+}: {
+  item: Item
+  taskId: string
+  worktree: string | null
+}) {
   if (item.type === 'reads') return <ReadsRow group={item} />
   if (item.type === 'tool') {
     const mcp = mcpName(item.title) ?? ''
@@ -300,14 +311,15 @@ function minutes(ms: number): string {
 }
 
 /** Tela de chat do Lider ACP: conversa ao vivo, caixa de escrever, menu / e anexos. */
-export function LeaderChat({ task }: { task: Task }) {
+export function LeaderChat({ task, visible = false }: { task: Task; visible?: boolean }) {
   const store = useStore()
   const events = useAppState((s) => s.leaderActivity[task.id]) ?? EMPTY
   const commands = useAppState((s) => s.leaderCommands[task.id]) ?? EMPTY
   const question = useAppState(
     (s) =>
-      s.questions.find((q) => q.taskId === task.id && q.subtaskId === null && q.status === 'open') ??
-      null,
+      s.questions.find(
+        (q) => q.taskId === task.id && q.subtaskId === null && q.status === 'open',
+      ) ?? null,
   )
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading')
   const [attempt, setAttempt] = useState(0)
@@ -322,6 +334,10 @@ export function LeaderChat({ task }: { task: Task }) {
   const threadRef = useRef<HTMLDivElement | null>(null)
   const stickRef = useRef(true)
   const areaRef = useRef<HTMLTextAreaElement | null>(null)
+  // Trocar de tarefa (ou voltar à aba Líder) já deixa a caixa pronta para digitar; no celular não, para o teclado não abrir sozinho.
+  useEffect(() => {
+    if (visible && !isRemote()) areaRef.current?.focus({ preventScroll: true })
+  }, [visible, task.id])
   const pickRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
@@ -410,7 +426,8 @@ export function LeaderChat({ task }: { task: Task }) {
       store.clearError()
       return
     }
-    if (working) setQueued((q) => [...q, { text: body || files.map((f) => f.name).join(', '), afterId }])
+    if (working)
+      setQueued((q) => [...q, { text: body || files.map((f) => f.name).join(', '), afterId }])
     setText('')
     setFiles([])
   }
@@ -451,7 +468,11 @@ export function LeaderChat({ task }: { task: Task }) {
         }}
       >
         <div className="lc-col">
-          {phase === 'loading' && <p className="lc-muted" role="status">Carregando a conversa...</p>}
+          {phase === 'loading' && (
+            <p className="lc-muted" role="status">
+              Carregando a conversa...
+            </p>
+          )}
           {phase === 'error' && (
             <p className="lc-error" role="alert">
               Não deu para carregar a conversa.{' '}
@@ -477,7 +498,11 @@ export function LeaderChat({ task }: { task: Task }) {
           <div className="lc-state" role="status">
             <span className="lc-dot" aria-hidden="true" />
             <span>Trabalhando há {minutes(now - startedAt)}</span>
-            <button type="button" className="lc-stop" onClick={() => void store.cancelLeader(task.id)}>
+            <button
+              type="button"
+              className="lc-stop"
+              onClick={() => void store.cancelLeader(task.id)}
+            >
               Parar
             </button>
           </div>
@@ -557,7 +582,9 @@ export function LeaderChat({ task }: { task: Task }) {
                 e.target.value = ''
               }}
             />
-            <span className="lc-hint">Enter envia. Shift+Enter quebra a linha. / mostra os comandos.</span>
+            <span className="lc-hint">
+              Enter envia. Shift+Enter quebra a linha. / mostra os comandos.
+            </span>
             <button type="button" className="lc-send" disabled={busy} onClick={() => void send()}>
               Enviar
             </button>

@@ -112,7 +112,12 @@ describe('LeaderChat: conversa', () => {
     expect(card.textContent).toContain('pronto')
   })
 
-  const call = (id: number, callId: string, titulo: string, status: 'completed' | 'failed' = 'completed') =>
+  const call = (
+    id: number,
+    callId: string,
+    titulo: string,
+    status: 'completed' | 'failed' = 'completed',
+  ) =>
     ev(id, {
       kind: 'tool_call',
       toolCallId: callId,
@@ -121,8 +126,12 @@ describe('LeaderChat: conversa', () => {
       status,
       input: { papel: 'Dev', titulo, instrucoes: 'x' },
     })
-  const result = (id: number, callId: string, output: string, status: 'completed' | 'failed' = 'completed') =>
-    ev(id, { kind: 'tool_result', toolCallId: callId, status, output })
+  const result = (
+    id: number,
+    callId: string,
+    output: string,
+    status: 'completed' | 'failed' = 'completed',
+  ) => ev(id, { kind: 'tool_result', toolCallId: callId, status, output })
 
   it('acha a subtarefa pelo id do resultado, só na tarefa atual', async () => {
     const data = mockupData()
@@ -160,7 +169,12 @@ describe('LeaderChat: conversa', () => {
         result(4, 'c2', 'Subtarefa ok-1 criada para Dev'),
         end(5),
       ],
-      { subtasks: [...data.subtasks, makeSubtask('ok-1', 't1', { title: 'Deu certo', createdAt: Date.UTC(2030, 0, 1) })] },
+      {
+        subtasks: [
+          ...data.subtasks,
+          makeSubtask('ok-1', 't1', { title: 'Deu certo', createdAt: Date.UTC(2030, 0, 1) }),
+        ],
+      },
     )
     const cards = await screen.findAllByTestId('mcp-subtask')
     expect(cards[0]!.textContent).toContain('não abriu')
@@ -169,7 +183,14 @@ describe('LeaderChat: conversa', () => {
 
   // Payloads reais gravados em leader_activity: o tool_call vem com input vazio.
   const real = (id: number, callId: string, name: string) =>
-    ev(id, { kind: 'tool_call', toolCallId: callId, title: `mcp__eclipse__${name}`, toolKind: 'other', status: 'pending', input: {} })
+    ev(id, {
+      kind: 'tool_call',
+      toolCallId: callId,
+      title: `mcp__eclipse__${name}`,
+      toolKind: 'other',
+      status: 'pending',
+      input: {},
+    })
   const realOut = (id: number, callId: string, output: string) =>
     ev(id, { kind: 'tool_result', toolCallId: callId, status: 'completed', output })
   const SUB = 'f59f6631-0000-4000-8000-000000000001'
@@ -179,10 +200,29 @@ describe('LeaderChat: conversa', () => {
     await open(
       [
         real(1, 'toolu_018B', 'subtarefa_criar'),
-        realOut(2, 'toolu_018B', JSON.stringify({ id: SUB, titulo: 'Criar src/calc.js e src/calc.test.js', papel: 'Dev', estado: 'na fila', resumo: null, origem: [] })),
+        realOut(
+          2,
+          'toolu_018B',
+          JSON.stringify({
+            id: SUB,
+            titulo: 'Criar src/calc.js e src/calc.test.js',
+            papel: 'Dev',
+            estado: 'na fila',
+            resumo: null,
+            origem: [],
+          }),
+        ),
         end(3),
       ],
-      { subtasks: [...data.subtasks, makeSubtask(SUB, 't1', { title: 'Criar src/calc.js e src/calc.test.js', state: 'submitted' })] },
+      {
+        subtasks: [
+          ...data.subtasks,
+          makeSubtask(SUB, 't1', {
+            title: 'Criar src/calc.js e src/calc.test.js',
+            state: 'submitted',
+          }),
+        ],
+      },
     )
     const card = await screen.findByTestId('mcp-subtask')
     expect(card.textContent).toContain('para Dev: Criar src/calc.js e src/calc.test.js')
@@ -203,7 +243,11 @@ describe('LeaderChat: conversa', () => {
   it('subtarefas_esperar vira linha curta com o resultado resumido, sem o nome técnico', async () => {
     await open([
       real(1, 'c1', 'subtarefas_esperar'),
-      realOut(2, 'c1', JSON.stringify({ prazo_acabou: false, subtarefas: [{ id: SUB, estado: 'pronto' }] })),
+      realOut(
+        2,
+        'c1',
+        JSON.stringify({ prazo_acabou: false, subtarefas: [{ id: SUB, estado: 'pronto' }] }),
+      ),
       end(3),
     ])
     const row = await screen.findByRole('button', { name: /Esperou os membros/ })
@@ -230,14 +274,24 @@ describe('LeaderChat: conversa', () => {
     await open(
       [
         real(1, 'c1', 'subtarefa_responder'),
-        realOut(2, 'c1', JSON.stringify({ id: SUB, titulo: 'x', papel: 'Dev', estado: 'trabalhando' })),
+        realOut(
+          2,
+          'c1',
+          JSON.stringify({ id: SUB, titulo: 'x', papel: 'Dev', estado: 'trabalhando' }),
+        ),
         real(3, 'c2', 'subtarefa_cancelar'),
-        realOut(4, 'c2', JSON.stringify({ id: SUB, titulo: 'x', papel: 'Dev', estado: 'cancelada' })),
+        realOut(
+          4,
+          'c2',
+          JSON.stringify({ id: SUB, titulo: 'x', papel: 'Dev', estado: 'cancelada' }),
+        ),
         end(5),
       ],
       { subtasks: [...data.subtasks, makeSubtask(SUB, 't1', { title: 'x' })] },
     )
-    expect(await screen.findByRole('button', { name: new RegExp(`Respondeu a parte ${n}`) })).toBeTruthy()
+    expect(
+      await screen.findByRole('button', { name: new RegExp(`Respondeu a parte ${n}`) }),
+    ).toBeTruthy()
     expect(screen.getByRole('button', { name: new RegExp(`Cancelou a parte ${n}`) })).toBeTruthy()
   })
 
@@ -248,7 +302,14 @@ describe('LeaderChat: conversa', () => {
 
   it('ToolSearch com título "Tool: mcp__..." vira linha curta', async () => {
     await open([
-      ev(1, { kind: 'tool_call', toolCallId: 'c1', title: 'Tool: mcp__eclipse__subtarefa_criar, mcp__eclipse__avisar', toolKind: 'other', status: 'completed', input: {} }),
+      ev(1, {
+        kind: 'tool_call',
+        toolCallId: 'c1',
+        title: 'Tool: mcp__eclipse__subtarefa_criar, mcp__eclipse__avisar',
+        toolKind: 'other',
+        status: 'completed',
+        input: {},
+      }),
       end(2),
     ])
     const row = await screen.findByRole('button', { name: /Carregou ferramentas/ })
@@ -424,3 +485,24 @@ describe('LeaderChat: menu /', () => {
   })
 })
 
+describe('LeaderChat: foco', () => {
+  it('com a aba Líder à vista, a caixa de escrever já fica com o foco', async () => {
+    const api = new FakeApi({ ...mockupData(), leaderActivity: [] })
+    const store = new AppStore(api)
+    await store.start()
+    await store.openProject('p1')
+    const task = store.getState().tasks.find((t) => t.id === 't1')!
+    const { rerender } = render(
+      <StoreProvider store={store}>
+        <LeaderChat task={task} visible={false} />
+      </StoreProvider>,
+    )
+    expect(document.activeElement).not.toBe(box())
+    rerender(
+      <StoreProvider store={store}>
+        <LeaderChat task={task} visible />
+      </StoreProvider>,
+    )
+    expect(document.activeElement).toBe(box())
+  })
+})
