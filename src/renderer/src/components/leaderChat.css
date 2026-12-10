@@ -11,8 +11,9 @@
   overflow: auto;
   padding: 24px 0 16px;
 }
+/* A coluna acompanha o painel até 1100 px; só o texto do Líder tem largura de leitura. */
 .lc-col {
-  max-width: 760px;
+  max-width: 1100px;
   margin: 0 auto;
   padding: 0 28px;
   display: flex;
@@ -33,6 +34,13 @@
 }
 .lc button {
   font: inherit;
+  color: inherit;
+}
+.lc-tool-line,
+.lc-chip button {
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
 .lc button:focus-visible,
 .lc textarea:focus-visible {
@@ -100,7 +108,7 @@
 }
 .lc-text {
   line-height: 1.6;
-  max-width: 66ch;
+  max-width: 75ch;
   overflow-wrap: anywhere;
 }
 .lc-text p {
@@ -143,6 +151,10 @@
   padding: 3px 0;
   text-align: left;
 }
+.lc-tool-line:hover,
+.lc-tool-line[aria-expanded='true'] {
+  color: var(--fg);
+}
 .lc-tool-name {
   min-width: 0;
   overflow: hidden;
@@ -150,7 +162,11 @@
   white-space: nowrap;
   font-family: var(--f-mono, monospace);
 }
+.lc-tool-name.plain {
+  font-family: inherit;
+}
 .lc-tool-state {
+  flex: none;
   margin-left: auto;
   color: var(--faint);
   font-size: 12px;
@@ -178,17 +194,20 @@
 }
 .lc-card-state {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   color: var(--muted);
 }
-.lc-card-state.st-completed {
+.lc-card-state.is-completed {
   color: var(--st-green);
 }
-.lc-card-state.st-failed,
-.lc-card-state.st-canceled {
+.lc-card-state.is-failed,
+.lc-card-state.is-canceled {
   color: var(--bad);
 }
-.lc-card-state.st-input_required {
+.lc-card-state.is-input_required {
   color: var(--st-pink);
 }
 .lc-notice {
@@ -206,7 +225,7 @@
   padding: 10px 28px 14px;
 }
 .lc-state {
-  max-width: 760px;
+  max-width: 1100px;
   margin: 0 auto 8px;
   display: flex;
   align-items: center;
@@ -236,7 +255,7 @@
 }
 .lc-box {
   position: relative;
-  max-width: 760px;
+  max-width: 1100px;
   margin: 0 auto;
   border: 1px solid var(--line-2);
   border-radius: var(--r-lg);
@@ -283,7 +302,7 @@
   opacity: 0.6;
 }
 .lc-composer > .lc-error {
-  max-width: 760px;
+  max-width: 1100px;
   margin: 8px auto 0;
 }
 /* Menu de comandos ao digitar /. */

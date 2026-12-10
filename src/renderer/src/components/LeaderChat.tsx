@@ -50,9 +50,21 @@ function Notice({ children }: { children: React.ReactNode }) {
 }
 
 /** Ferramenta comum: uma linha recolhida; o clique mostra a linha completa com a saida. */
-function ChatTool({ block, worktree }: { block: ToolBlock; worktree: string | null }) {
+function ChatTool({
+  block,
+  worktree,
+  label: given,
+  summary,
+}: {
+  block: ToolBlock
+  worktree: string | null
+  label?: string
+  summary?: string | null
+}) {
   const [open, setOpen] = useState(false)
-  const label = block.input ?? (block.title || block.kind || 'ferramenta')
+  const raw = block.input ?? (block.title || block.kind || 'ferramenta')
+  // ToolSearch e similares listam "Tool: mcp__..."; a linha fica curta.
+  const label = given ?? (/^Tool: /.test(raw) ? 'Carregou ferramentas' : raw)
   const state = block.failed
     ? 'falhou'
     : block.status === 'completed'
@@ -67,8 +79,10 @@ function ChatTool({ block, worktree }: { block: ToolBlock; worktree: string | nu
         onClick={() => setOpen((o) => !o)}
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
-        <span className="lc-tool-name">{label}</span>
-        <span className={`lc-tool-state${block.failed ? ' bad' : ''}`}>{state}</span>
+        <span className={given ? 'lc-tool-name plain' : 'lc-tool-name'}>{label}</span>
+        <span className={`lc-tool-state${block.failed ? ' bad' : ''}`}>
+          {summary && !block.failed ? summary : state}
+        </span>
       </button>
       {open && <ToolRow block={block} worktree={worktree} onSelect={noop} />}
     </div>
@@ -89,10 +103,68 @@ function createdId(output: string | null): string | null {
   return UUID.exec(output)?.[0] ?? null
 }
 
+function resultField(output: string | null, key: string): string | null {
+  try {
+    return output ? field(JSON.parse(output) as JsonValue, key) : null
+  } catch {
+    return null
+  }
+}
+
+const MCP_LINES: Record<string, string> = {
+  subtarefas_esperar: 'Esperou os membros',
+  subtarefas_ver: 'Consultou as subtarefas',
+  subtarefa_responder: 'Respondeu a parte',
+  subtarefa_cancelar: 'Cancelou a parte',
+  tarefa_renomear: 'Renomeou a tarefa',
+  avisar: 'Avisou você',
+  pergunta_repassar: 'Perguntou a você',
+  tarefa_iniciar: 'Iniciou outra tarefa',
+}
+const MCP_CARDS = /^eclipse · (subtarefa_criar|tarefa_concluir)$/
+const MCP_SHORT = new RegExp(`^eclipse · (${Object.keys(MCP_LINES).join('|')})$`)
+
+/** "1 pronta" a partir do JSON de subtarefas_esperar. */
+function waitSummary(output: string | null): string | null {
+  try {
+    const list = (JSON.parse(output ?? '') as { subtarefas?: { estado?: string }[] }).subtarefas
+    if (!Array.isArray(list)) return null
+    const ready = list.filter((x) => x.estado === 'pronto').length
+    return ready === 1 ? '1 pronta' : `${ready} prontas`
+  } catch {
+    return null
+  }
+}
+
+/** Ferramenta do Eclipse que não vira cartão: linha curta legível, detalhes ao clicar. */
+function McpLine({ block, taskId, worktree }: { block: ToolBlock; taskId: string; worktree: string | null }) {
+  const tool = mcpName(block.title)?.replace('eclipse · ', '') ?? ''
+  const mine = useAppState((s) => s.subtasks[taskId]) ?? EMPTY_SUBTASKS
+  let label = MCP_LINES[tool] ?? tool
+  if (tool === 'subtarefa_responder' || tool === 'subtarefa_cancelar') {
+    const id = createdId(block.output) ?? field(block.raw, 'subtarefa_id')
+    const part = id ? partNumbers(mine).get(id) : undefined
+    if (part) label = `${label} ${part}`
+  }
+  const summary = tool === 'subtarefas_esperar' ? waitSummary(block.output) : null
+  return <ChatTool block={block} worktree={worktree} label={label} summary={summary} />
+}
+
+/** Selo de estado: um ícone (.ic desenha o fundo) e o texto. */
+function CardState({ cls, text }: { cls: string; text: string }) {
+  return (
+    <span className={`lc-card-state ${cls.replace('st-', 'is-')}`}>
+      <i className={`ic ${cls}`} aria-hidden="true" />
+      {text}
+    </span>
+  )
+}
+
 function McpCard({ block, taskId }: { block: ToolBlock; taskId: string }) {
   const tool = mcpName(block.title)?.replace('eclipse · ', '') ?? ''
-  const role = field(block.raw, 'papel')
-  const title = field(block.raw, 'titulo')
+  // O agente do Claude manda o input vazio; o resultado traz titulo e papel.
+  const role = field(block.raw, 'papel') ?? resultField(block.output, 'papel')
+  const title = field(block.raw, 'titulo') ?? resultField(block.output, 'titulo')
   const mine = useAppState((s) => s.subtasks[taskId]) ?? EMPTY_SUBTASKS
   const roles = useAppState((s) => s.roles)
   const failed = block.failed
@@ -111,15 +183,17 @@ function McpCard({ block, taskId }: { block: ToolBlock; taskId: string }) {
   if (tool === 'subtarefa_criar') {
     return (
       <div className="lc-card" data-testid="mcp-subtask">
-        <span>
-          {failed ? 'Não abriu a parte' : `Abriu a parte${part ? ` ${part}` : ''}`} para{' '}
-          <b>{role ?? 'membro'}</b>: {title ?? 'sem título'}
-        </span>
-        {failed && <span className="lc-card-state st-failed">não abriu</span>}
-        {subtask && (
-          <span className={`lc-card-state st-${subtask.state}`}>
-            {SUBTASK_STATE_LABELS[subtask.state]}
+        {!failed && !role && !title ? (
+          <span>Abrindo uma parte...</span>
+        ) : (
+          <span>
+            {failed ? 'Não abriu a parte' : `Abriu a parte${part ? ` ${part}` : ''}`} para{' '}
+            <b>{role ?? 'membro'}</b>: {title ?? 'sem título'}
           </span>
+        )}
+        {failed && <CardState cls="st-failed" text="não abriu" />}
+        {subtask && (
+          <CardState cls={`st-${subtask.state}`} text={SUBTASK_STATE_LABELS[subtask.state]} />
         )}
       </div>
     )
@@ -131,7 +205,7 @@ function McpCard({ block, taskId }: { block: ToolBlock; taskId: string }) {
       </div>
     )
   }
-  return <Notice>O Líder repassou uma pergunta para você.</Notice>
+  return null
 }
 
 function Bubble({ text, at, queued }: { text: string; at?: number; queued?: boolean }) {
@@ -177,9 +251,8 @@ function ChatItem({ item, taskId, worktree }: { item: Item; taskId: string; work
   if (item.type === 'reads') return <ReadsRow group={item} />
   if (item.type === 'tool') {
     const mcp = mcpName(item.title) ?? ''
-    if (/^eclipse · (subtarefa_criar|pergunta_repassar|tarefa_concluir)$/.test(mcp)) {
-      return <McpCard block={item} taskId={taskId} />
-    }
+    if (MCP_CARDS.test(mcp)) return <McpCard block={item} taskId={taskId} />
+    if (MCP_SHORT.test(mcp)) return <McpLine block={item} taskId={taskId} worktree={worktree} />
     return <ChatTool block={item} worktree={worktree} />
   }
   const p = item.ev.payload

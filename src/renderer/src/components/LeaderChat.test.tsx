@@ -167,6 +167,94 @@ describe('LeaderChat: conversa', () => {
     expect(cards[1]!.textContent).toContain(`Abriu a parte ${mine + 1} para`)
   })
 
+  // Payloads reais gravados em leader_activity: o tool_call vem com input vazio.
+  const real = (id: number, callId: string, name: string) =>
+    ev(id, { kind: 'tool_call', toolCallId: callId, title: `mcp__eclipse__${name}`, toolKind: 'other', status: 'pending', input: {} })
+  const realOut = (id: number, callId: string, output: string) =>
+    ev(id, { kind: 'tool_result', toolCallId: callId, status: 'completed', output })
+  const SUB = 'f59f6631-0000-4000-8000-000000000001'
+
+  it('subtarefa_criar com input vazio lê id, titulo e papel do resultado e mostra um só ícone', async () => {
+    const data = mockupData()
+    await open(
+      [
+        real(1, 'toolu_018B', 'subtarefa_criar'),
+        realOut(2, 'toolu_018B', JSON.stringify({ id: SUB, titulo: 'Criar src/calc.js e src/calc.test.js', papel: 'Dev', estado: 'na fila', resumo: null, origem: [] })),
+        end(3),
+      ],
+      { subtasks: [...data.subtasks, makeSubtask(SUB, 't1', { title: 'Criar src/calc.js e src/calc.test.js', state: 'submitted' })] },
+    )
+    const card = await screen.findByTestId('mcp-subtask')
+    expect(card.textContent).toContain('para Dev: Criar src/calc.js e src/calc.test.js')
+    expect(card.textContent).not.toContain('sem título')
+    const badge = card.querySelector('.lc-card-state')!
+    expect(badge.textContent?.trim()).toBe('na fila')
+    expect(badge.querySelectorAll('.ic')).toHaveLength(1)
+    expect(badge.classList.contains('st-submitted')).toBe(false)
+  })
+
+  it('subtarefa_criar sem resultado ainda mostra "Abrindo uma parte..."', async () => {
+    await open([real(1, 'c1', 'subtarefa_criar')])
+    const card = await screen.findByTestId('mcp-subtask')
+    expect(card.textContent).toContain('Abrindo uma parte...')
+    expect(card.textContent).not.toContain('sem título')
+  })
+
+  it('subtarefas_esperar vira linha curta com o resultado resumido, sem o nome técnico', async () => {
+    await open([
+      real(1, 'c1', 'subtarefas_esperar'),
+      realOut(2, 'c1', JSON.stringify({ prazo_acabou: false, subtarefas: [{ id: SUB, estado: 'pronto' }] })),
+      end(3),
+    ])
+    const row = await screen.findByRole('button', { name: /Esperou os membros/ })
+    expect(row.textContent).toContain('1 pronta')
+    expect(screen.queryByText(/subtarefas_esperar/)).toBeNull()
+    expect(row.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it.each([
+    ['subtarefas_ver', 'Consultou as subtarefas'],
+    ['tarefa_renomear', 'Renomeou a tarefa'],
+    ['avisar', 'Avisou você'],
+    ['pergunta_repassar', 'Perguntou a você'],
+    ['tarefa_iniciar', 'Iniciou outra tarefa'],
+  ])('%s vira a linha "%s"', async (name, label) => {
+    await open([real(1, 'c1', name), end(2)])
+    expect(await screen.findByRole('button', { name: new RegExp(label) })).toBeTruthy()
+    expect(screen.queryByText(new RegExp(name))).toBeNull()
+  })
+
+  it('subtarefa_responder e subtarefa_cancelar citam o número da parte', async () => {
+    const data = mockupData()
+    const n = data.subtasks.filter((s) => s.taskId === 't1').length + 1
+    await open(
+      [
+        real(1, 'c1', 'subtarefa_responder'),
+        realOut(2, 'c1', JSON.stringify({ id: SUB, titulo: 'x', papel: 'Dev', estado: 'trabalhando' })),
+        real(3, 'c2', 'subtarefa_cancelar'),
+        realOut(4, 'c2', JSON.stringify({ id: SUB, titulo: 'x', papel: 'Dev', estado: 'cancelada' })),
+        end(5),
+      ],
+      { subtasks: [...data.subtasks, makeSubtask(SUB, 't1', { title: 'x' })] },
+    )
+    expect(await screen.findByRole('button', { name: new RegExp(`Respondeu a parte ${n}`) })).toBeTruthy()
+    expect(screen.getByRole('button', { name: new RegExp(`Cancelou a parte ${n}`) })).toBeTruthy()
+  })
+
+  it('tarefa_concluir vira cartão "Concluiu a tarefa"', async () => {
+    await open([real(1, 'c1', 'tarefa_concluir'), end(2)])
+    expect((await screen.findByTestId('mcp-done')).textContent).toContain('Concluiu a tarefa')
+  })
+
+  it('ToolSearch com título "Tool: mcp__..." vira linha curta', async () => {
+    await open([
+      ev(1, { kind: 'tool_call', toolCallId: 'c1', title: 'Tool: mcp__eclipse__subtarefa_criar, mcp__eclipse__avisar', toolKind: 'other', status: 'completed', input: {} }),
+      end(2),
+    ])
+    const row = await screen.findByRole('button', { name: /Carregou ferramentas/ })
+    expect(row.textContent).not.toContain('mcp__')
+  })
+
   it('turn_end com erro e com app_restarted viram linhas legíveis', async () => {
     await open([
       prompt(1, 'a'),
