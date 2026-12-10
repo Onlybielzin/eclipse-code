@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.36 - 2026-12-10
+
+- Chat do Líder: colar uma imagem com Ctrl+V (um print copiado, por exemplo) já anexa a imagem à mensagem. Texto colado continua normal.
+
 ## 0.1.35 - 2026-12-10
 
 - Topo da tarefa novo: nome, status, alfinete de seguir e as abas Visão, Líder, Terminal e Revisão, com ícone. A aba "Iniciar" saiu.
