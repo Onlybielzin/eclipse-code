@@ -2,6 +2,16 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.41 - 2026-12-10
+
+- Time: o botão "Time" no topo abre a página do time. Ela mostra quem está trabalhando agora (e quem espera o Líder) e a ficha de cada agente, para ler, editar, criar e remover. O Líder não pode ser removido. O bloco Time saiu da lateral.
+- Configurações refeitas: as seções ficam num menu à esquerda, uma por vez. O botão Salvar aparece só quando você muda um texto ou número; os interruptores valem na hora. Sair com alteração não salva pergunta antes.
+- Blocos laterais: Tarefas, Subtarefas, Seguindo, Atalhos e Cérebro agora são blocos iguais. Pelo botão de três pontos no cabeçalho, mude o bloco de lado, suba ou desça. Coluna sem bloco some e o meio fica maior.
+- Chat do Líder: Parar fica ao lado de Enviar, e a mensagem enviada com o Líder trabalhando aparece "Na fila", presa na caixa. A resposta do Líder não se parte mais em vários balões, e o texto em *itálico* aparece formatado.
+- Visão: o mais novo aparece primeiro e, com espaço, o resumo e o plano ficam numa coluna à esquerda.
+- "Precisa de você" não conta mais pergunta de tarefa em espera (aparecia "1 precisa de você" sem nada para responder).
+- O motivo de "Abrir no terminal" desabilitado agora aparece ao passar o mouse.
+
 ## 0.1.40 - 2026-12-10
 
 - Altura dos blocos Seguindo e Time: arrastar a alça para cima agora aumenta o bloco. Antes o bloco encolhia e o layout quebrava. Se o bloco ficou pequeno, dê duplo clique na alça para voltar ao tamanho padrão.
