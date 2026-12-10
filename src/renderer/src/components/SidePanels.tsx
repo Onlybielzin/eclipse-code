@@ -1,4 +1,12 @@
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import { PROVIDER_LABELS } from '@shared/domain'
 import { sortTeamRoles } from '../store/format'
 import { useAppState } from '../store/context'
@@ -33,6 +41,38 @@ function saveCollapsed(state: Partial<Record<SidePanelId, boolean>>): void {
   }
 }
 
+const HEIGHTS_KEY = 'eclipse.sidePanels.height'
+const MIN_H = 80
+const DEFAULT_H = 220
+const STEP_H = 16
+
+/** Alturas salvas por bloco; leitura tolerante (lixo e fora da faixa sao ignorados). */
+function readHeights(): Record<string, number> {
+  try {
+    const raw = globalThis.localStorage?.getItem(HEIGHTS_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : null
+    if (typeof parsed !== 'object' || parsed === null) return {}
+    const out: Record<string, number> = {}
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= MIN_H) out[k] = v
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+function saveHeight(id: string, height: number | null): void {
+  try {
+    const all = readHeights()
+    if (height === null) delete all[id]
+    else all[id] = height
+    globalThis.localStorage?.setItem(HEIGHTS_KEY, JSON.stringify(all))
+  } catch {
+    // armazenamento indisponivel: so perde a lembranca da altura
+  }
+}
+
 /** Secao recolhivel no estilo Outline/Timeline do VS Code: cabecalho pequeno e corpo compacto. */
 export function SidePanel({
   id,
@@ -55,8 +95,38 @@ export function SidePanel({
   children: ReactNode
 }) {
   const bodyId = useId()
+  const rootRef = useRef<HTMLElement>(null)
+  const drag = useRef<{ y: number; h: number } | null>(null)
+  const [height, setHeight] = useState<number | null>(() => readHeights()[id] ?? null)
+  // Maximo: 60% da coluna onde o bloco mora.
+  const maxH = () =>
+    Math.max(
+      MIN_H,
+      Math.round((rootRef.current?.parentElement?.clientHeight || window.innerHeight) * 0.6),
+    )
+  const change = (next: number | null) => {
+    const value = next === null ? null : Math.min(maxH(), Math.max(MIN_H, Math.round(next)))
+    setHeight(value)
+    saveHeight(id, value)
+  }
+  // Alca no topo do corpo: o bloco fica embaixo da coluna, entao puxar para cima cresce.
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    e.preventDefault()
+    change((height ?? DEFAULT_H) + (e.key === 'ArrowUp' ? STEP_H : -STEP_H))
+  }
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+    drag.current = {
+      y: e.clientY,
+      h: height ?? e.currentTarget.nextElementSibling?.clientHeight ?? DEFAULT_H,
+    }
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+  }
+  const onMove = (e: PointerEvent) => {
+    if (drag.current) change(drag.current.h + drag.current.y - e.clientY)
+  }
   return (
-    <section className="side-panel" aria-label={title} data-testid={`panel-${id}`}>
+    <section ref={rootRef} className="side-panel" aria-label={title} data-testid={`panel-${id}`}>
       <div className="side-headrow">
         <button
           type="button"
@@ -76,9 +146,31 @@ export function SidePanel({
         {action}
       </div>
       {!collapsed && (
-        <div className="side-body" id={bodyId}>
-          {children}
-        </div>
+        <>
+          <div
+            className="side-resize"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label={`Altura do bloco ${title}`}
+            aria-valuenow={height ?? DEFAULT_H}
+            aria-valuemin={MIN_H}
+            aria-valuemax={maxH()}
+            tabIndex={0}
+            onKeyDown={onKey}
+            onDoubleClick={() => change(null)}
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={() => (drag.current = null)}
+            onPointerCancel={() => (drag.current = null)}
+          />
+          <div
+            className="side-body"
+            id={bodyId}
+            style={height === null ? undefined : { height, maxHeight: height }}
+          >
+            {children}
+          </div>
+        </>
       )}
     </section>
   )

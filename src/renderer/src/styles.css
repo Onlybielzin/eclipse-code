@@ -3774,3 +3774,171 @@ button[aria-pressed='true'] > .q-mark {
       opacity 0.12s;
   }
 }
+
+/* ===== alca de altura dos blocos laterais ===== */
+.side-resize {
+  flex: none;
+  height: 6px;
+  margin-bottom: -3px;
+  position: relative;
+  z-index: 1;
+  cursor: row-resize;
+  touch-action: none;
+}
+.side-resize::after {
+  content: '';
+  position: absolute;
+  inset: 2px 0 auto;
+  height: 2px;
+  background: transparent;
+}
+.side-resize:hover::after,
+.side-resize:focus-visible::after {
+  background: var(--accent, #7c9cff);
+}
+.side-resize:focus-visible {
+  outline: 2px solid var(--accent, #7c9cff);
+  outline-offset: -2px;
+}
+
+/* ===== bloco Atalhos ===== */
+.sc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sc-row {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+}
+.sc-row:hover {
+  background: var(--hover);
+}
+.sc-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: 0;
+  padding: 4px 6px 4px 14px;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+.sc-main:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.sc-play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--code-bg);
+  color: var(--fg);
+}
+.sc-main.run .sc-play {
+  color: var(--bad, #f87171);
+  border-color: currentColor;
+}
+.sc-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 12.5px;
+  line-height: 17px;
+}
+.sc-name {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.sc-cmd {
+  font-family: var(--f-mono);
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-live {
+  font-size: 10.5px;
+  color: var(--ok, #4ade80);
+}
+.sc-scope {
+  font-size: 10px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 0 5px;
+}
+.sc-acts {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+}
+.sc-row:hover .sc-acts,
+.sc-row:focus-within .sc-acts {
+  opacity: 1;
+}
+.sc-acts button {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.sc-acts button:hover {
+  color: var(--fg);
+}
+.sc-main:focus-visible,
+.sc-acts button:focus-visible {
+  outline: 2px solid var(--accent, #7c9cff);
+  outline-offset: -2px;
+}
+.sc-seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sc-seg button {
+  background: none;
+  border: 0;
+  padding: 5px 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sc-seg button[aria-checked='true'] {
+  background: var(--hover);
+  color: var(--fg);
+}
+.sc-seg button:focus-visible {
+  outline: 2px solid var(--accent, #7c9cff);
+  outline-offset: -2px;
+}
+.sc-err {
+  color: var(--bad, #f87171);
+  font-size: 12px;
+}
+.sc-cmd-field {
+  font-family: var(--f-mono);
+  resize: vertical;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sc-acts,
+  .sc-row {
+    transition:
+      opacity 0.12s,
+      background 0.12s;
+  }
+}

@@ -18,6 +18,7 @@ import type {
   Project,
   Role,
   Session,
+  Shortcut,
   Subtask,
   Task,
   TaskStatusDefinition,
@@ -108,6 +109,8 @@ export interface AppState {
   midTab: MidTab
   /** Terminais da aba Terminal por tarefa; o main manda a lista inteira a cada mudanca. */
   terminals: Record<string, TaskTerminal[]>
+  /** Atalhos por projeto carregado: os do projeto mais os globais, na ordem de position. */
+  shortcuts: Record<string, Shortcut[]>
   /** Terminal em foco na faixa interna, por tarefa (id). */
   selectedTerminal: Record<string, string | null>
   /** Coluna visivel no celular; no desktop nao muda nada. */
@@ -153,6 +156,7 @@ export const initialState: AppState = {
   selectedSubtaskId: null,
   midTab: 'leader',
   terminals: {},
+  shortcuts: {},
   selectedTerminal: {},
   mobileCol: 'tasks',
   brainOpen: false,
@@ -473,11 +477,12 @@ export class AppStore {
     })
     if (projectId === null) return
     await this.guard(async () => {
-      const [roles, tasks, questions] = await Promise.all([
+      const [roles, tasks, questions, shortcuts] = await Promise.all([
         this.call('roles.list', { projectId }),
         // Arquivadas entram para o grupo "Lançado" (recolhido por padrao na lista).
         this.call('tasks.list', { projectId, includeArchived: true }),
         this.call('questions.list', { projectId }),
+        this.call('shortcuts.list', { projectId }),
       ])
       const subtaskLists = await Promise.all(
         tasks.map((t) => this.call('subtasks.list', { taskId: t.id })),
@@ -497,6 +502,7 @@ export class AppStore {
         tasks,
         subtasks,
         questions,
+        shortcuts: { ...s.shortcuts, [projectId]: shortcuts },
         selectedTaskId: s.selectedTaskId ?? chosen?.id ?? null,
         expanded: chosen ? { ...s.expanded, [chosen.id]: true } : s.expanded,
       }))
@@ -745,6 +751,32 @@ export class AppStore {
       taskId,
       (this.state.terminals[taskId] ?? []).filter((t) => t.id !== terminalId),
     )
+  }
+
+  /** Cria (sem id) ou edita um atalho. Devolve a mensagem de erro do main, ou null se salvou. */
+  async saveShortcut(input: {
+    id?: string
+    projectId: string | null
+    name: string
+    command: string
+  }): Promise<string | null> {
+    try {
+      const sc = await this.call('shortcuts.save', input)
+      this.set((s) => ({ shortcuts: mergeShortcut(s.shortcuts, sc) }))
+      return null
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  /** Apaga o atalho; o evento shortcut.removed tira dos blocos. */
+  async deleteShortcut(id: string): Promise<void> {
+    await this.guard(() => this.call('shortcuts.delete', { id }))
+    this.set((s) => ({
+      shortcuts: Object.fromEntries(
+        Object.entries(s.shortcuts).map(([k, list]) => [k, list.filter((x) => x.id !== id)]),
+      ),
+    }))
   }
 
   selectTerminal(taskId: string, terminalId: string): void {
@@ -1010,6 +1042,21 @@ export class AppStore {
         if (event.role.projectId !== s.projectId) return
         this.set({ roles: { ...s.roles, [event.role.id]: event.role } })
         return
+      case 'shortcut.upserted': {
+        const sc = event.shortcut
+        this.set({ shortcuts: mergeShortcut(s.shortcuts, sc) })
+        return
+      }
+      case 'shortcut.removed':
+        this.set({
+          shortcuts: Object.fromEntries(
+            Object.entries(s.shortcuts).map(([k, list]) => [
+              k,
+              list.filter((x) => x.id !== event.shortcutId),
+            ]),
+          ),
+        })
+        return
       case 'role.deleted': {
         const roles = { ...s.roles }
         delete roles[event.roleId]
@@ -1076,4 +1123,18 @@ export class AppStore {
 /** Subtarefa que ja tem algo para ler na entrega (pronta, bloqueada, cancelada ou em duvida). */
 function isFinalOrWaiting(state: Subtask['state']): boolean {
   return state !== 'submitted' && state !== 'working'
+}
+
+/** Poe o atalho em cada lista que ele vale (global em todas; do projeto so na dele) e reordena. */
+function mergeShortcut(all: Record<string, Shortcut[]>, sc: Shortcut): Record<string, Shortcut[]> {
+  return Object.fromEntries(
+    Object.entries(all).map(([projectId, list]) => {
+      const without = list.filter((x) => x.id !== sc.id)
+      if (sc.projectId !== null && sc.projectId !== projectId) return [projectId, without]
+      return [
+        projectId,
+        [...without, sc].sort((a, b) => a.position - b.position || a.createdAt - b.createdAt),
+      ]
+    }),
+  )
 }

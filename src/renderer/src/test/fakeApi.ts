@@ -12,6 +12,7 @@ import type {
   Role,
   Session,
   SessionKind,
+  Shortcut,
   Subtask,
   Task,
   TaskStatusDefinition,
@@ -215,6 +216,10 @@ export class FakeApi implements EclipseApi {
     openQuestions: 0,
   }
 
+  /** Atalhos guardados (shortcuts.*); a lista filtra por projeto mais globais. */
+  shortcuts: Shortcut[] = []
+  private shortcutSeq = 0
+
   /** Lista devolvida por tasks.running. */
   running: RunningTask[] = []
 
@@ -350,6 +355,28 @@ export class FakeApi implements EclipseApi {
         }
       case 'roles.list':
         return d.roles
+      case 'shortcuts.list':
+        return this.shortcuts.filter((x) => x.projectId === null || x.projectId === input.projectId)
+      case 'shortcuts.save': {
+        const id = (input.id as string | undefined) ?? `sc-${++this.shortcutSeq}`
+        const old = this.shortcuts.find((x) => x.id === id)
+        const sc: Shortcut = {
+          id,
+          projectId: input.projectId as string | null,
+          name: String(input.name),
+          command: String(input.command),
+          position: old?.position ?? this.shortcuts.length,
+          createdAt: old?.createdAt ?? T0,
+          updatedAt: T0,
+        }
+        this.shortcuts = old
+          ? this.shortcuts.map((x) => (x.id === id ? sc : x))
+          : [...this.shortcuts, sc]
+        return sc
+      }
+      case 'shortcuts.delete':
+        this.shortcuts = this.shortcuts.filter((x) => x.id !== input.id)
+        return undefined
       case 'tasks.list':
         return d.tasks.filter((t) => t.projectId === input.projectId)
       case 'questions.list': {

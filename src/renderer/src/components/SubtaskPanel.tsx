@@ -10,6 +10,7 @@ import {
 import { useNow } from '../store/useNow'
 import { useAppState, useStore } from '../store/context'
 import { BrainSection } from '../brain/BrainSection'
+import { ShortcutsPanel } from './ShortcutsPanel'
 
 const EMPTY: Subtask[] = []
 
@@ -106,6 +107,7 @@ export function SubtaskPanel() {
           </div>
         )}
       </div>
+      <ShortcutsPanel />
       <BrainSection />
     </section>
   )
