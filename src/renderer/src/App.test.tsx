@@ -118,7 +118,12 @@ describe('Configurações', () => {
 
   it('abre com os limites atuais e salva vazio como sem limite, sem fechar a página', async () => {
     await renderApp()
-    api.agentLimits = { maxLiveAgents: 12, maxLiveMembersPerTask: null, idleStandbyHours: 0, releasedDoneHours: 24 }
+    api.agentLimits = {
+      maxLiveAgents: 12,
+      maxLiveMembersPerTask: null,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+    }
     openSettings()
     const agents = await agentsField()
     await waitFor(() => expect(agents).toHaveProperty('value', '12'))
@@ -155,7 +160,12 @@ describe('Configurações', () => {
     fireEvent.click(save)
     await waitFor(() =>
       expect(api.callsTo('settings.save')).toEqual([
-        { maxLiveAgents: null, maxLiveMembersPerTask: null, idleStandbyHours: 24, releasedDoneHours: 24 },
+        {
+          maxLiveAgents: null,
+          maxLiveMembersPerTask: null,
+          idleStandbyHours: 24,
+          releasedDoneHours: 24,
+        },
       ]),
     )
   })
@@ -171,14 +181,24 @@ describe('Configurações', () => {
     fireEvent.click(within(page()).getByRole('button', { name: 'Salvar limites' }))
     await waitFor(() =>
       expect(api.callsTo('settings.save')).toEqual([
-        { maxLiveAgents: null, maxLiveMembersPerTask: null, idleStandbyHours: 0, releasedDoneHours: 0 },
+        {
+          maxLiveAgents: null,
+          maxLiveMembersPerTask: null,
+          idleStandbyHours: 0,
+          releasedDoneHours: 0,
+        },
       ]),
     )
   })
 
   it('Descartar volta aos valores carregados', async () => {
     await renderApp()
-    api.agentLimits = { maxLiveAgents: 12, maxLiveMembersPerTask: 4, idleStandbyHours: 0, releasedDoneHours: 24 }
+    api.agentLimits = {
+      maxLiveAgents: 12,
+      maxLiveMembersPerTask: 4,
+      idleStandbyHours: 0,
+      releasedDoneHours: 24,
+    }
     openSettings()
     const agents = await agentsField()
     await waitFor(() => expect(agents).toHaveProperty('value', '12'))
@@ -1725,7 +1745,15 @@ describe('abas Iniciar e Terminal', () => {
     expect(names()).toEqual(['Visão', 'Líder', 'Iniciar', 'Terminal', 'Revisão'])
     fireEvent.click(screen.getByTestId('subtask-d1'))
     await within(middle()).findByTestId('delivery')
-    expect(names()).toEqual(['Entrega', 'Atividade', 'Visão', 'Líder', 'Iniciar', 'Terminal', 'Revisão'])
+    expect(names()).toEqual([
+      'Entrega',
+      'Atividade',
+      'Visão',
+      'Líder',
+      'Iniciar',
+      'Terminal',
+      'Revisão',
+    ])
   })
 
   it('o terminal do Líder continua montado ao trocar de aba', async () => {

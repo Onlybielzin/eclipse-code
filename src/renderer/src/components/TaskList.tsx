@@ -1,18 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
-import {
-  isTerminalTask,
-  taskStatusKey,
-  PROVIDER_LABELS,
-  type Task,
-} from '@shared/domain'
+import { isTerminalTask, taskStatusKey, PROVIDER_LABELS, type Task } from '@shared/domain'
 import { formatShortElapsed, groupOpenTasks, splitTasks, STATE_ICON_CLASS } from '../store/format'
 import { useNow } from '../store/useNow'
-import {
-  clearTaskFilters,
-  filterTasks,
-  isDoneSubtask,
-  orderSubtasks,
-} from '../store/taskFilters'
+import { clearTaskFilters, filterTasks, isDoneSubtask, orderSubtasks } from '../store/taskFilters'
 import { useAppState, useStore } from '../store/context'
 import { NewTaskModal } from './NewTaskModal'
 import { SidePanels } from './SidePanels'
