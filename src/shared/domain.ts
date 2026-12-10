@@ -741,6 +741,12 @@ export interface ActivityEvent {
 /** O que o runtime emite; o TaskService atribui seq e grava. */
 export type ActivityEventDraft = Omit<ActivityEvent, 'seq'>
 
+/**
+ * Payload do chat do Lider: o do membro, mais `origin: 'terminal'` no que foi importado do
+ * historico da conversa (session/load) e aconteceu no terminal. Ausente = veio pelo chat.
+ */
+export type LeaderActivityPayload = ActivityPayload & { origin?: 'terminal' }
+
 /** Atividade do Lider ACP (tela de chat). Mesmo payload do membro; chave por tarefa. */
 export interface LeaderActivityEvent {
   /** Id crescente global (AUTOINCREMENT). Chave de paginacao. */
@@ -749,7 +755,7 @@ export interface LeaderActivityEvent {
   sessionId: SessionId
   turnId: TurnId
   at: EpochMs
-  payload: ActivityPayload
+  payload: LeaderActivityPayload
 }
 
 /** O que o coordenador emite; o TaskService atribui id e grava. */

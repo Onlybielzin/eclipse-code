@@ -45,6 +45,11 @@ async function open(events: LeaderActivityEvent[], extra: Partial<FakeData> = {}
   return { api, store }
 }
 
+const fromTerminal = (e: LeaderActivityEvent): LeaderActivityEvent => ({
+  ...e,
+  payload: { ...e.payload, origin: 'terminal' },
+})
+
 const box = () => screen.getByRole('combobox', { name: 'Escreva para o Líder' })
 
 describe('LeaderChat: conversa', () => {
@@ -62,6 +67,32 @@ describe('LeaderChat: conversa', () => {
     expect(screen.getByText('código').tagName).toBe('STRONG')
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByText('dois').tagName).toBe('CODE')
+  })
+
+  it('trecho feito no terminal começa com a divisória "Feito no terminal", uma vez só', async () => {
+    await open([
+      prompt(1, 'pelo chat'),
+      text(2, 'resposta no chat'),
+      end(3),
+      fromTerminal(prompt(4, 'pelo terminal')),
+      fromTerminal(text(5, 'resposta do terminal')),
+      fromTerminal(end(6)),
+      prompt(7, 'de volta ao chat'),
+    ])
+    expect(await screen.findByText('pelo terminal')).toBeTruthy()
+    const dividers = screen.getAllByText('Feito no terminal')
+    expect(dividers).toHaveLength(1)
+    const order = [
+      screen.getByText('resposta no chat'),
+      dividers[0]!,
+      screen.getByText('pelo terminal'),
+      screen.getByText('de volta ao chat'),
+    ]
+    for (let i = 1; i < order.length; i += 1) {
+      expect(
+        order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    }
   })
 
   it('recolhe a ferramenta comum e abre a saída com clique', async () => {

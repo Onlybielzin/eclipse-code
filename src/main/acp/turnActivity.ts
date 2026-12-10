@@ -29,7 +29,7 @@ export interface TurnActivityContext {
   turnId: TurnId
 }
 
-type TextKind = 'text' | 'thought'
+type TextKind = 'text' | 'thought' | 'prompt'
 
 interface ToolState {
   title: string
@@ -110,6 +110,8 @@ export class TurnActivity {
     private readonly clock: Clock,
     private readonly emit: (draft: MemberActivityDraft) => void,
     private readonly textFlushMs: number,
+    /** Replay do session/load: as mensagens do usuario viram 'prompt' (no turno ao vivo nao chegam). */
+    private readonly includeUser = false,
   ) {}
 
   /** Evento fora dos session/update (prompt, erro, fim de turno). */
@@ -127,6 +129,11 @@ export class TurnActivity {
         if (update.content.type !== 'text') return
         const kind: TextKind = update.sessionUpdate === 'agent_message_chunk' ? 'text' : 'thought'
         this.appendText(kind, update.messageId ?? null, update.content.text)
+        return
+      }
+      case 'user_message_chunk': {
+        if (!this.includeUser || update.content.type !== 'text') return
+        this.appendText('prompt', update.messageId ?? null, update.content.text)
         return
       }
       case 'tool_call': {

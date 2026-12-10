@@ -6,8 +6,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Session } from '@shared/domain'
-import type { LeaderNoticeAttachment, McpBridgeServer, MemberRuntime, PtyHost, WorktreeService } from '@shared/ports'
+import type { LeaderActivityEvent, Session } from '@shared/domain'
+import type {
+  LeaderNoticeAttachment,
+  McpBridgeServer,
+  MemberRuntime,
+  PtyHost,
+  WorktreeService,
+} from '@shared/ports'
 import { startAppServices, type AppServices } from '../../src/main/app'
 import { AppTeamCoordinator } from '../../src/main/app/teamCoordinator'
 import type { LeaderModule } from '../../src/main/leader'
@@ -190,7 +196,9 @@ describe('Líder ACP (agente ACP falso)', () => {
     const { services } = await boot()
     const { task } = await newTask(services)
     await waitFor('turno de abertura', () =>
-      services.tasks.listLeaderActivity(task.id, null, 100).events.some((e) => e.payload.kind === 'turn_end'),
+      services.tasks
+        .listLeaderActivity(task.id, null, 100)
+        .events.some((e) => e.payload.kind === 'turn_end'),
     )
     await services.idle()
 
@@ -228,7 +236,9 @@ describe('Líder ACP (agente ACP falso)', () => {
     await services.idle()
     const [subtask] = services.tasks.listSubtasks(task.id)
     expect(subtask!.title).toBe('Primeira parte')
-    expect(services.tasks.listSessions(task.id).filter((s) => s.kind === 'member-acp')).toHaveLength(1)
+    expect(
+      services.tasks.listSessions(task.id).filter((s) => s.kind === 'member-acp'),
+    ).toHaveLength(1)
   }, 60_000)
 
   it('fim de turno de membro com o Líder ocupado fica pendente e vira o próximo prompt', async () => {
@@ -237,7 +247,10 @@ describe('Líder ACP (agente ACP falso)', () => {
     const { task, dev } = await newTask(services)
     const leader = await waitFor('Líder aberto', () => runningLeader(services, task.id))
     // Item 8: o turno de abertura comecou e a tarefa esta em andamento.
-    await waitFor('em andamento', () => services.tasks.getTask(task.id).workflowStatus === 'em_andamento')
+    await waitFor(
+      'em andamento',
+      () => services.tasks.getTask(task.id).workflowStatus === 'em_andamento',
+    )
 
     await services.coordinator.createSubtask(
       { role: 'leader', sessionId: leader.id, taskId: task.id, subtaskId: null },
@@ -246,7 +259,10 @@ describe('Líder ACP (agente ACP falso)', () => {
     await waitFor('membro terminou', () =>
       services.tasks.listSubtasks(task.id).every((s) => s.state === 'completed'),
     )
-    await waitFor('aviso na fila', () => services.tasks.listPendingLeaderNotices(task.id).length === 1)
+    await waitFor(
+      'aviso na fila',
+      () => services.tasks.listPendingLeaderNotices(task.id).length === 1,
+    )
     await pause()
     // Líder ocupado: o aviso espera na fila, nenhum segundo prompt saiu.
     expect(services.tasks.listPendingLeaderNotices(task.id)).toHaveLength(1)
@@ -254,7 +270,10 @@ describe('Líder ACP (agente ACP falso)', () => {
     expect(promptsOf(providerId)).toHaveLength(1)
 
     writeFileSync(release, '')
-    await waitFor('aviso entregue', () => services.tasks.listPendingLeaderNotices(task.id).length === 0)
+    await waitFor(
+      'aviso entregue',
+      () => services.tasks.listPendingLeaderNotices(task.id).length === 0,
+    )
     await services.idle()
     const prompts = promptsOf(providerId)
     expect(prompts).toHaveLength(2)
@@ -285,7 +304,10 @@ describe('Líder ACP (agente ACP falso)', () => {
     expect(pending[0]).toMatchObject({ text: 'Olhe esta tela', subtaskId: null, attachments })
 
     writeFileSync(release, '')
-    await waitFor('mensagem entregue', () => services.tasks.listPendingLeaderNotices(task.id).length === 0)
+    await waitFor(
+      'mensagem entregue',
+      () => services.tasks.listPendingLeaderNotices(task.id).length === 0,
+    )
     await services.idle()
     const prompts = promptsOf(providerId)
     expect(prompts).toHaveLength(2)
@@ -311,7 +333,9 @@ describe('Líder ACP (agente ACP falso)', () => {
     const question = services.tasks.createQuestion({
       taskId: task.id,
       subtaskId: null,
-      items: [{ id: 'i1', prompt: 'Qual banco?', options: [], multiSelect: false, allowFreeText: true }],
+      items: [
+        { id: 'i1', prompt: 'Qual banco?', options: [], multiSelect: false, allowFreeText: true },
+      ],
     })
     services.coordinator.sendToLeader(task.id, 'Use SQLite.')
     expect(services.tasks.getQuestion(question.id).status).toBe('answered_in_terminal')
@@ -323,7 +347,9 @@ describe('Líder ACP (agente ACP falso)', () => {
     const first = await boot()
     const { task } = await newTask(first.services)
     await waitFor('turno de abertura', () =>
-      first.services.tasks.listLeaderActivity(task.id, null, 100).events.some((e) => e.payload.kind === 'turn_end'),
+      first.services.tasks
+        .listLeaderActivity(task.id, null, 100)
+        .events.some((e) => e.payload.kind === 'turn_end'),
     )
     await first.services.idle()
     const old = leaderOf(first.services, task.id)
@@ -346,14 +372,169 @@ describe('Líder ACP (agente ACP falso)', () => {
 
     // Partida 3: agente sem loadSession abre sessão nova; nada de aviso de "retomada".
     const third = await boot({ FAKE_ACP_NO_LOAD: '1' })
-    await waitFor('sessão nova', () => recorded().filter((r) => r.method === 'session/new').length === 2)
+    await waitFor(
+      'sessão nova',
+      () => recorded().filter((r) => r.method === 'session/new').length === 2,
+    )
     const fresh = await waitFor('Líder da partida 3', () => runningLeader(third.services, task.id))
     await third.services.idle()
     expect(fresh.providerSessionId).not.toBe(old.providerSessionId)
-    const texts = promptsOf(fresh.providerSessionId).flat().map((b) => b.text ?? '')
+    const texts = promptsOf(fresh.providerSessionId)
+      .flat()
+      .map((b) => b.text ?? '')
     expect(texts.join('\n')).not.toContain('foi retomada')
     expect(texts[0]).toContain('Tarefa: Abrir Líder pelo ACP')
   }, 90_000)
+})
+
+/** O historico do .jsonl no formato do replaySessionHistory (o que o chat tem, em session/update). */
+function toUpdates(events: LeaderActivityEvent[]): Record<string, unknown>[] {
+  return events.flatMap((e): Record<string, unknown>[] => {
+    const p = e.payload
+    const messageId = `m${e.id}`
+    switch (p.kind) {
+      case 'prompt':
+        return [
+          {
+            sessionUpdate: 'user_message_chunk',
+            messageId,
+            content: { type: 'text', text: p.text },
+          },
+        ]
+      case 'text':
+        return [
+          {
+            sessionUpdate: 'agent_message_chunk',
+            messageId,
+            content: { type: 'text', text: p.text },
+          },
+        ]
+      case 'thought':
+        return [
+          {
+            sessionUpdate: 'agent_thought_chunk',
+            messageId,
+            content: { type: 'text', text: p.text },
+          },
+        ]
+      case 'tool_call':
+        return [
+          {
+            sessionUpdate: 'tool_call',
+            toolCallId: p.toolCallId,
+            title: p.title,
+            kind: p.toolKind ?? 'other',
+            status: 'pending',
+          },
+        ]
+      case 'tool_result':
+        return [
+          {
+            sessionUpdate: 'tool_call_update',
+            toolCallId: p.toolCallId,
+            status: p.status,
+            content: [{ type: 'content', content: { type: 'text', text: p.output ?? '' } }],
+          },
+        ]
+      default:
+        return []
+    }
+  })
+}
+
+/** O que o terminal acrescentou: uma mensagem do usuario, uma ferramenta e a resposta. */
+const TERMINAL_UPDATES: Record<string, unknown>[] = [
+  {
+    sessionUpdate: 'user_message_chunk',
+    messageId: 'u-term',
+    content: { type: 'text', text: 'rode os testes no terminal' },
+  },
+  {
+    sessionUpdate: 'tool_call',
+    toolCallId: 'toolu_term',
+    title: 'pnpm test',
+    kind: 'execute',
+    status: 'pending',
+  },
+  {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'toolu_term',
+    status: 'completed',
+    content: [{ type: 'content', content: { type: 'text', text: '14 passaram' } }],
+  },
+  {
+    sessionUpdate: 'agent_message_chunk',
+    messageId: 'a-term',
+    content: { type: 'text', text: 'Testes ok pelo terminal.' },
+  },
+]
+
+describe('Líder ACP: o que foi feito no terminal entra no chat (replay do session/load)', () => {
+  it('importa só o trecho novo, marcado; o segundo load não duplica; replay menor não apaga', async () => {
+    const history = join(dir, 'history.json')
+    const listAll = (s: AppServices, taskId: string) =>
+      s.tasks.listLeaderActivity(taskId, null, 1_000).events
+
+    // Partida 1: conversa pelo chat (o agente falso gera atividade ao vivo).
+    const first = await boot()
+    const { task } = await newTask(first.services)
+    await waitFor('turno de abertura', () =>
+      listAll(first.services, task.id).some((e) => e.payload.kind === 'turn_end'),
+    )
+    await first.services.idle()
+    const old = leaderOf(first.services, task.id)
+    const chatEvents = listAll(first.services, task.id)
+    await first.dispose()
+
+    // Partida 2: o terminal acrescentou mensagens ao historico; o chat volta por session/load.
+    writeFileSync(history, JSON.stringify([...toUpdates(chatEvents), ...TERMINAL_UPDATES]))
+    const second = await boot({ FAKE_ACP_HISTORY: history })
+    await waitFor('Líder de volta', () => {
+      const live = runningLeader(second.services, task.id)
+      return live && live.id !== old.id ? live : null
+    })
+    await second.services.idle()
+    const afterSecond = listAll(second.services, task.id)
+    const imported = afterSecond.filter((e) => e.payload.origin === 'terminal')
+    expect(imported.map((e) => e.payload.kind)).toEqual([
+      'prompt',
+      'tool_call',
+      'tool_result',
+      'text',
+      'turn_end',
+    ])
+    expect(imported.map((e) => (e.payload.kind === 'text' ? e.payload.text : null))).toContain(
+      'Testes ok pelo terminal.',
+    )
+    expect(new Set(imported.map((e) => e.turnId)).size).toBe(1)
+    expect(imported[0]!.turnId).not.toBe(chatEvents[0]!.turnId)
+    expect(afterSecond.slice(0, chatEvents.length).map((e) => e.id)).toEqual(
+      chatEvents.map((e) => e.id),
+    )
+    // Sem modelo: nenhum prompt novo, nenhum aviso na fila.
+    expect(promptsOf(old.providerSessionId)).toHaveLength(1)
+    expect(second.services.tasks.listPendingLeaderNotices(task.id)).toEqual([])
+    expect(second.services.coordinator.leaderActivity(task.id)).not.toBe('working')
+    await second.dispose()
+
+    // Partida 3: mesmo historico, nada novo.
+    writeFileSync(history, JSON.stringify([...toUpdates(chatEvents), ...TERMINAL_UPDATES]))
+    const third = await boot({ FAKE_ACP_HISTORY: history })
+    await waitFor('Líder da partida 3', () => {
+      const live = runningLeader(third.services, task.id)
+      return live && live.id !== old.id ? live : null
+    })
+    await third.services.idle()
+    expect(listAll(third.services, task.id)).toHaveLength(afterSecond.length)
+    await third.dispose()
+
+    // Partida 4: historico menor (conversa compactada): nada some, nada entra.
+    writeFileSync(history, JSON.stringify(TERMINAL_UPDATES.slice(0, 1)))
+    const fourth = await boot({ FAKE_ACP_HISTORY: history })
+    await waitFor('Líder da partida 4', () => runningLeader(fourth.services, task.id))
+    await fourth.services.idle()
+    expect(listAll(fourth.services, task.id)).toHaveLength(afterSecond.length)
+  }, 120_000)
 })
 
 describe('Líder que continua no pty', () => {
@@ -387,12 +568,21 @@ describe('Líder que continua no pty', () => {
       revokeSession: () => undefined,
       launchSpec: () => ({ name: 'eclipse', command: process.execPath, args: [], env: {} }),
     } as unknown as McpBridgeServer
-    const turnRelay = startTeamTurnRelay({ tasks, relay: leader.relay, notices: tasks, retryIntervalMs: 0 })
+    const turnRelay = startTeamTurnRelay({
+      tasks,
+      relay: leader.relay,
+      notices: tasks,
+      retryIntervalMs: 0,
+    })
     const coordinator = new AppTeamCoordinator({
       tasks,
       ptyHost: { isAlive: () => true, kill: () => undefined } as unknown as PtyHost,
       leader,
-      members: { onActivity: noop, onSessionExit: noop, dispose: async () => undefined } as unknown as MemberRuntime,
+      members: {
+        onActivity: noop,
+        onSessionExit: noop,
+        dispose: async () => undefined,
+      } as unknown as MemberRuntime,
       leaderAgents,
       worktrees: {} as WorktreeService,
       bridge,

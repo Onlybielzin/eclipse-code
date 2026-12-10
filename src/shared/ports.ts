@@ -21,6 +21,7 @@
 import type {
   ActivityEvent,
   ActivityEventDraft,
+  ActivityPayload,
   LeaderActivityEvent,
   LeaderActivityEventDraft,
   Artifact,
@@ -410,6 +411,14 @@ export interface TaskService {
   /** Grava (cortando textos longos) e emite 'leader_activity.appended' depois do commit. */
   appendLeaderActivity(drafts: LeaderActivityEventDraft[]): LeaderActivityEvent[]
   listLeaderActivity(taskId: TaskId, afterId: number | null, limit: number): LeaderActivityPage
+  /**
+   * Historico que o session/load repetiu: grava so o que a tarefa ainda nao tem, num turno
+   * proprio marcado origin 'terminal'. Repetir o mesmo historico nao grava nada.
+   */
+  importLeaderReplay(
+    sessionId: SessionId,
+    replay: readonly ActivityPayload[],
+  ): LeaderActivityEvent[]
 
   listOpenQuestions(projectId: ProjectId): UserQuestion[]
   createQuestion(input: {

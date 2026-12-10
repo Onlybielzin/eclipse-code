@@ -40,6 +40,7 @@ import { ENV } from '@shared/app'
 import {
   DomainError,
   STOP_REASONS,
+  type ActivityPayload,
   type SessionId,
   type StopReason,
   type TurnError,
@@ -93,6 +94,11 @@ export interface AcpMemberRuntimeOptions {
   accountStamp?: () => string | null
   /** Lista de comandos (/compact, /review...) anunciada pelo agente; chega com ou sem turno aberto. */
   onCommands?: (sessionId: SessionId, commands: readonly AvailableCommand[]) => void
+  /**
+   * So no runtime do Lider: o historico que o session/load repete (a conversa inteira, sem
+   * chamar modelo) chega aqui ja convertido em atividade. Sem isto o historico e descartado.
+   */
+  onReplay?: (sessionId: SessionId, payloads: readonly ActivityPayload[]) => void
   logger?: AcpRuntimeLogger
 }
 
@@ -137,6 +143,8 @@ interface MemberSession {
   account: string | null
   /** Reaberto para trocar de conta: a saida deste processo nao e avisada aos ouvintes. */
   replaced: boolean
+  /** Historico do session/load em captura (so com onReplay). */
+  replay: { activity: TurnActivity; payloads: ActivityPayload[] } | null
 }
 
 const STDERR_TAIL_CHARS = 4_000
@@ -195,6 +203,7 @@ export class AcpMemberRuntime implements MemberRuntime {
   private readonly extraAllowedRoots: readonly string[]
   private readonly accountStamp: () => string | null
   private readonly onCommands: AcpMemberRuntimeOptions['onCommands']
+  private readonly onReplay: AcpMemberRuntimeOptions['onReplay']
   private readonly commands = new Map<SessionId, readonly AvailableCommand[]>()
   private readonly rotating = new Set<SessionId>()
   /** close() chegou no meio da troca de conta: fecha o membro novo assim que ele abrir. */
@@ -213,6 +222,7 @@ export class AcpMemberRuntime implements MemberRuntime {
     this.extraAllowedRoots = options.extraAllowedRoots ?? []
     this.accountStamp = options.accountStamp ?? rodizioAccountStamp
     this.onCommands = options.onCommands
+    this.onReplay = options.onReplay
     this.logger = options.logger ?? noopLogger
   }
 
@@ -290,6 +300,7 @@ export class AcpMemberRuntime implements MemberRuntime {
       reaping: null,
       account: request.provider === 'claude' ? this.accountStamp() : null,
       replaced: false,
+      replay: null,
     }
     this.sessions.set(request.sessionId, session)
 
@@ -346,6 +357,19 @@ export class AcpMemberRuntime implements MemberRuntime {
                 'Este agente não sabe retomar sessão (session/load).',
               )
             }
+            if (this.onReplay) {
+              const payloads: ActivityPayload[] = []
+              session.replay = {
+                payloads,
+                activity: new TurnActivity(
+                  { sessionId: session.id, subtaskId: null, turnId: 'replay' },
+                  this.deps.clock,
+                  (draft) => payloads.push(draft.payload),
+                  this.textFlushMs,
+                  true,
+                ),
+              }
+            }
             await connection.loadSession({
               sessionId: request.resumeProviderSessionId,
               cwd: request.cwd,
@@ -364,6 +388,7 @@ export class AcpMemberRuntime implements MemberRuntime {
         () => spawnError,
       )
       session.providerSessionId = providerSessionId
+      this.deliverReplay(session)
       this.logger.info('acp: membro aberto', {
         sessionId: session.id,
         provider: request.provider,
@@ -371,6 +396,7 @@ export class AcpMemberRuntime implements MemberRuntime {
       })
       return { sessionId: session.id, providerSessionId, pid: child.pid ?? null }
     } catch (error) {
+      session.replay = null
       await this.terminate(session)
       this.sessions.delete(session.id)
       this.commands.delete(session.id)
@@ -382,6 +408,18 @@ export class AcpMemberRuntime implements MemberRuntime {
           stderr: session.stderrTail.slice(-1_000),
         },
       )
+    }
+  }
+
+  private deliverReplay(session: MemberSession): void {
+    const replay = session.replay
+    if (!replay) return
+    session.replay = null
+    replay.activity.flush()
+    try {
+      this.onReplay?.(session.id, replay.payloads)
+    } catch (error) {
+      this.logger.warn('acp: ouvinte de histórico falhou', { error: errorMessage(error) })
     }
   }
 
@@ -677,8 +715,19 @@ export class AcpMemberRuntime implements MemberRuntime {
         this.logger.warn('acp: ouvinte de comandos falhou', { error: errorMessage(error) })
       }
     }
+    if (session.replay) {
+      // Historico repetido pelo session/load (so Lider): vira rascunho, nunca evento ao vivo.
+      if (params.sessionId === session.request.resumeProviderSessionId) {
+        try {
+          session.replay.activity.update(params.update)
+        } catch (error) {
+          this.logger.warn('acp: session/update inválido', { error: errorMessage(error) })
+        }
+      }
+      return
+    }
     const turn = session.active
-    // Fora de turno (ex.: historico repetido pelo session/load) nao vira atividade.
+    // Fora de turno (ex.: historico repetido pelo session/load de um membro) nao vira atividade.
     if (!turn || turn.settled) return
     if (session.providerSessionId && params.sessionId !== session.providerSessionId) return
     this.touch(session, turn)

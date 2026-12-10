@@ -24,12 +24,18 @@
 //
 // FAKE_ACP_NO_LOAD=1: anuncia loadSession false (agente que nao sabe retomar conversa).
 //
+// FAKE_ACP_HISTORY=<arquivo>: JSON com uma lista de session/update que o session/load reenvia
+// (no lugar do "historico antigo"), no formato do replaySessionHistory do claude-agent-acp:
+// user_message_chunk / agent_message_chunk / agent_thought_chunk com messageId, tool_call
+// (pending) e tool_call_update (completed). O teste reescreve o arquivo entre as partidas para
+// simular o que o terminal acrescentou a conversa.
+//
 // Todo session/prompt grava 'prompt-blocks' com a lista de blocos recebida (imagem sem o base64).
 //
 // FAKE_ACP_RECORD=<arquivo>: grava uma linha JSON por chamada de partida (initialize,
 // session/new, session/load) com cwd e algumas variaveis de ambiente.
 import { spawn } from 'node:child_process'
-import { appendFileSync, existsSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { AgentSideConnection, PROTOCOL_VERSION, ndJsonStream } from '@agentclientprotocol/sdk'
@@ -99,8 +105,14 @@ class FakeAgent {
 
   async loadSession(params) {
     record('session/load', params)
-    // Historico repetido: o runtime nao deve transformar isto em atividade.
-    await this.say(params.sessionId, 'historico antigo')
+    if (process.env.FAKE_ACP_HISTORY) {
+      const history = JSON.parse(readFileSync(process.env.FAKE_ACP_HISTORY, 'utf8'))
+      for (const update of history)
+        await this.connection.sessionUpdate({ sessionId: params.sessionId, update })
+    } else {
+      // Historico repetido: o runtime de membro nao deve transformar isto em atividade.
+      await this.say(params.sessionId, 'historico antigo')
+    }
     this.mcpServers.set(params.sessionId, params.mcpServers ?? [])
     this.announceCommands(params.sessionId)
     return {}

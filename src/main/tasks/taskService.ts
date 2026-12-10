@@ -76,6 +76,7 @@ import {
 } from '@shared/domain'
 import { agentLimitSettingsSchema } from '@shared/ipc'
 import { isAbsolutePath } from '@shared/paths'
+import { newReplaySuffix } from './leaderReplay'
 import type { ActivityPage, LeaderActivityPage, ProjectSummary, SubtaskDetail } from '@shared/ipc'
 import type {
   AgentLimitSettings,
@@ -1547,6 +1548,38 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
 
   listLeaderActivity(taskId: TaskId, afterId: number | null, limit: number): LeaderActivityPage {
     return this.store.listLeaderActivity(taskId, afterId, Math.max(1, Math.min(limit, 1_000)))
+  }
+
+  importLeaderReplay(
+    sessionId: SessionId,
+    replay: readonly ActivityPayload[],
+  ): LeaderActivityEvent[] {
+    if (replay.length === 0) return []
+    return this.write(() => {
+      const { taskId } = this.getSession(sessionId)
+      const existing: ActivityPayload[] = []
+      for (let after: number | null = null; ;) {
+        const page = this.store.listLeaderActivity(taskId, after, 1_000)
+        existing.push(...page.events.map((e) => e.payload))
+        if (!page.hasMore) break
+        after = page.lastId
+      }
+      const fresh = newReplaySuffix(existing, replay)
+      if (fresh.length === 0) return []
+      const turnId = this.ids.newId()
+      const at = this.clock.now()
+      // turn_end fecha o turno sintetico: sem ele a tela acharia o Lider trabalhando.
+      const closing: ActivityPayload = { kind: 'turn_end', stopReason: null, error: null }
+      return this.appendLeaderActivityInWrite(
+        [...fresh, closing].map((payload) => ({
+          taskId,
+          sessionId,
+          turnId,
+          at,
+          payload: { ...payload, origin: 'terminal' as const },
+        })),
+      )
+    })
   }
 
   // -------------------------------------------------------------------------

@@ -9,6 +9,7 @@ import type {
   ActivityPayload,
   LeaderActivityEvent,
   LeaderActivityEventDraft,
+  LeaderActivityPayload,
   Artifact,
   ArtifactFormat,
   Delivery,
@@ -266,7 +267,7 @@ function toLeaderActivity(r: Row): LeaderActivityEvent {
     sessionId: str(r['session_id']),
     turnId: str(r['turn_id']),
     at: num(r['at']),
-    payload: json<ActivityPayload>(r['payload_json']),
+    payload: json<LeaderActivityPayload>(r['payload_json']),
   }
 }
 

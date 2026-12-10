@@ -40,6 +40,7 @@ import {
   taskStatusName,
   isFinalSubtaskState,
   isTerminalTask,
+  type ActivityPayload,
   type Provider,
   type QuestionAnswer,
   type QuestionId,
@@ -1203,6 +1204,21 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     this.safely('guardar comandos do Líder', () =>
       this.leaderCommands.set(this.tasks.getSession(sessionId).taskId, commands),
     )
+  }
+
+  /** Historico do session/load do Lider: o que veio do terminal entra no chat. Nao abre turno nem aviso. */
+  importLeaderReplay(sessionId: SessionId, replay: readonly ActivityPayload[]): void {
+    this.safely('importar o histórico do Líder', () => {
+      const added = this.tasks.importLeaderReplay(sessionId, replay)
+      if (added.length > 0)
+        this.log.info('Líder: trecho do terminal importado', { sessionId, events: added.length })
+      // Sem trecho novo: igual ao banco ou sem casar (o import pula por segurança); o log ajuda a achar o caso.
+      else if (replay.length > 0)
+        this.log.info('Líder: histórico do session/load sem trecho novo', {
+          sessionId,
+          replay: replay.length,
+        })
+    })
   }
 
   getLeaderCommands(taskId: TaskId): readonly AvailableCommand[] {

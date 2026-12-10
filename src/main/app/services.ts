@@ -180,6 +180,7 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
       ...options.acp,
       onCommands: (sessionId, commands) =>
         coordinatorRef?.recordLeaderCommands(sessionId, commands),
+      onReplay: (sessionId, payloads) => coordinatorRef?.importLeaderReplay(sessionId, payloads),
     },
   )
   const isAcpLeader = (sessionId: string): boolean => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { SUBTASK_STATE_LABELS, type JsonValue, type Subtask, type Task } from '@shared/domain'
 import { LEADER_MAX_ATTACHMENTS, LEADER_MAX_ATTACHMENT_BYTES } from '@shared/ipc'
 import { isRemote } from '../remote'
@@ -384,6 +384,15 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
   }, [events, now])
 
   const items = useMemo(() => groupItems(buildBlocks(events)), [events])
+  // Chaves dos blocos que abrem um trecho feito no terminal (a chave do bloco e a do 1o evento).
+  const terminalStarts = useMemo(() => {
+    const starts = new Set<string>()
+    events.forEach((e, i) => {
+      if (e.payload.origin === 'terminal' && events[i - 1]?.payload.origin !== 'terminal')
+        starts.add(`${e.sessionId}:${e.id}`)
+    })
+    return starts
+  }, [events])
   // A mensagem na fila some quando o prompt dela chega na lista.
   const pending = queued.filter(
     (q) =>
@@ -511,7 +520,15 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
             <p className="lc-muted">O Líder ainda não começou.</p>
           )}
           {items.map((it) => (
-            <ChatItem key={it.key} item={it} taskId={task.id} worktree={task.worktreePath} />
+            <Fragment key={it.key}>
+              {(terminalStarts.has(it.key) ||
+                (it.type === 'reads' && it.tools.some((t) => terminalStarts.has(t.key)))) && (
+                <div className="lc-origin" role="separator">
+                  <span>Feito no terminal</span>
+                </div>
+              )}
+              <ChatItem item={it} taskId={task.id} worktree={task.worktreePath} />
+            </Fragment>
           ))}
           {pending.map((q, i) => (
             <Bubble key={i} text={q.text} queued />
