@@ -18,6 +18,7 @@ import type {
   UserQuestion,
 } from '@shared/domain'
 import type { WallSnapshot } from '@shared/wall'
+import type { RunningTask } from '@shared/running'
 import { isArchivedWorkflowStatus, taskStatusKey, type CustomStatusBehavior } from '@shared/domain'
 import { DEFAULT_STATUS_DEFS } from '../store/statusDefs'
 import { describeTaskWait } from '@shared/taskWorkflow'
@@ -212,6 +213,9 @@ export class FakeApi implements EclipseApi {
     openQuestions: 0,
   }
 
+  /** Lista devolvida por tasks.running. */
+  running: RunningTask[] = []
+
   /** Processos das abas Iniciar e Terminal, por `${taskId}:${kind}`. */
   readonly processes = new Map<string, TaskProcessState>()
   private processSeq = 0
@@ -311,6 +315,8 @@ export class FakeApi implements EclipseApi {
         }
       case 'wall.snapshot':
         return this.wallSnapshot
+      case 'tasks.running':
+        return this.running
       case 'brain.graph':
         return this.brainGraph
       case 'brain.memory':
@@ -361,7 +367,9 @@ export class FakeApi implements EclipseApi {
       }
       case 'leader.activity': {
         const after = (input.afterId as number | undefined) ?? 0
-        const all = (d.leaderActivity ?? []).filter((e) => e.taskId === input.taskId && e.id > after)
+        const all = (d.leaderActivity ?? []).filter(
+          (e) => e.taskId === input.taskId && e.id > after,
+        )
         const events = all.slice(0, input.limit as number)
         return { events, lastId: events.at(-1)?.id ?? null, hasMore: all.length > events.length }
       }
@@ -485,7 +493,8 @@ export class FakeApi implements EclipseApi {
       case 'taskStatuses.update': {
         const current = this.statusDefs.find((x) => x.id === input.id)
         if (!current) throw new Error('status inexistente no fake')
-        if ('name' in input) current.name = (input.name as string | null) ?? current.defaultName ?? current.name
+        if ('name' in input)
+          current.name = (input.name as string | null) ?? current.defaultName ?? current.name
         if ('color' in input) current.color = input.color as string | null
         if (input.behavior !== undefined) {
           const n = d.tasks.filter((t) => taskStatusKey(t) === current.id).length
@@ -504,7 +513,8 @@ export class FakeApi implements EclipseApi {
         const current = d.tasks.find((t) => t.id === input.taskId)
         if (!current) throw new Error('tarefa inexistente no fake')
         if (typeof input.customStatusId === 'string') {
-          const archives = this.statusDefs.find((x) => x.id === input.customStatusId)?.archives === true
+          const archives =
+            this.statusDefs.find((x) => x.id === input.customStatusId)?.archives === true
           const next: Task = {
             ...current,
             workflowStatus: 'personalizado',

@@ -45,6 +45,8 @@ import type {
   WhatsNew,
 } from '@shared/ipc'
 import { upsertById } from './format'
+import { stopReason, stopTransitions } from './running'
+import type { RunningTask } from '@shared/running'
 import { mergeLeaderEvents, prepareLeaderAttachments, reduceImageWithCanvas } from './leaderChat'
 import { isRemote } from '../remote'
 import { DEFAULT_STATUS_DEFS } from './statusDefs'
@@ -84,7 +86,8 @@ function readBrainLook(): BrainLook {
 /** Coluna visivel no layout de celular. */
 export type MobileCol = 'tasks' | 'middle' | 'subtasks'
 
-export type MidTab = 'overview' | 'leader' | 'delivery' | 'activity' | 'start' | 'terminal' | 'review'
+export type MidTab =
+  'overview' | 'leader' | 'delivery' | 'activity' | 'start' | 'terminal' | 'review'
 
 export interface AppState {
   status: 'loading' | 'ready'
@@ -113,6 +116,10 @@ export interface AppState {
   whatsNew: WhatsNew | null
   /** Avisos na tela (toast), do mais antigo ao mais novo. */
   notices: UserNotice[]
+  /** "Rodando agora": tarefas ativas de todos os projetos (vem do main). */
+  running: RunningTask[]
+  /** Ids das tarefas com estrela; so neste aparelho. */
+  watched: string[]
   brainLook: BrainLook
   expanded: Record<string, boolean>
   details: Record<string, SubtaskDetail>
@@ -144,6 +151,8 @@ export const initialState: AppState = {
   update: { status: 'idle', version: null },
   whatsNew: null,
   notices: [],
+  running: [],
+  watched: [],
   brainLook: defaultBrainLook,
   expanded: {},
   details: {},
@@ -154,6 +163,25 @@ export const initialState: AppState = {
 }
 
 const PROJECT_KEY = 'eclipse.projectId'
+const WATCHED_KEY = 'eclipse.watchedTasks'
+const RUNNING_DEBOUNCE_MS = 300
+
+function readWatched(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(globalThis.localStorage?.getItem(WATCHED_KEY) ?? 'null')
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function saveWatched(ids: string[]): void {
+  try {
+    globalThis.localStorage?.setItem(WATCHED_KEY, JSON.stringify(ids))
+  } catch {
+    // armazenamento indisponivel: so perde a lembranca das estrelas
+  }
+}
 const ACTIVITY_PAGE = 500
 
 function readSavedProject(): string | null {
@@ -219,9 +247,12 @@ export class AppStore {
   private unsubscribe: (() => void) | null = null
   private unsubscribeUpdate: (() => void) | null = null
   private unsubscribeNotices: (() => void)[] = []
+  private runningTimer: ReturnType<typeof setTimeout> | null = null
+  /** null ate a primeira carga: ela nao gera aviso. */
+  private runningPrev: RunningTask[] | null = null
 
   constructor(readonly api: EclipseApi) {
-    this.state = { ...initialState, brainLook: readBrainLook() }
+    this.state = { ...initialState, brainLook: readBrainLook(), watched: readWatched() }
   }
 
   // -- assinatura (useSyncExternalStore) -------------------------------------
@@ -281,11 +312,13 @@ export class AppStore {
           })),
         ),
         this.api.on('notice.open', ({ taskId, projectId }) => {
-          void this.openTaskIn(projectId, taskId)
+          void this.goToTask(projectId, taskId)
         }),
+        this.api.on('leader.activity', () => this.scheduleRunning()),
       ]
     }
     void this.reloadStatusDefs()
+    void this.loadRunning()
     // Aviso de versao nao pode travar a partida: falha aqui so some em silencio.
     void Promise.all([this.call('update.state', {}), this.call('app.whatsNew', {})])
       .then(([update, whatsNew]) => this.set({ update, whatsNew }))
@@ -307,6 +340,8 @@ export class AppStore {
     this.unsubscribeUpdate = null
     for (const off of this.unsubscribeNotices) off()
     this.unsubscribeNotices = []
+    if (this.runningTimer !== null) clearTimeout(this.runningTimer)
+    this.runningTimer = null
   }
 
   dismissNotice(id: string): void {
@@ -316,12 +351,55 @@ export class AppStore {
   /** Clique no aviso: fecha o toast e abre a tarefa (troca de projeto se precisar). */
   async openNotice(notice: UserNotice): Promise<void> {
     this.dismissNotice(notice.id)
-    await this.openTaskIn(notice.projectId, notice.taskId)
+    await this.goToTask(notice.projectId, notice.taskId)
   }
 
-  private async openTaskIn(projectId: string, taskId: string): Promise<void> {
+  /** Abre a tarefa no projeto certo (troca de projeto se precisar). */
+  async goToTask(projectId: string, taskId: string): Promise<void> {
     if (this.state.projectId !== projectId) await this.openProject(projectId)
     if (this.state.tasks.some((t) => t.id === taskId)) this.selectTask(taskId, false)
+  }
+
+  /** Carrega "Rodando agora". Falha mantem a lista anterior em silencio. */
+  async loadRunning(): Promise<void> {
+    try {
+      const watched = this.state.watched
+      const running = await this.call('tasks.running', { watchedIds: watched })
+      const prev = this.runningPrev
+      this.runningPrev = running
+      this.set({ running })
+      for (const t of stopTransitions(prev, running, this.state.watched)) {
+        const notice: UserNotice = {
+          id: `running:${t.taskId}:${Date.now()}`,
+          taskId: t.taskId,
+          taskName: t.taskName,
+          projectId: t.projectId,
+          projectName: t.projectName,
+          text: stopReason(t) ?? '',
+          createdAt: Date.now(),
+        }
+        this.set((s) => ({ notices: [...s.notices, notice].slice(-MAX_TOASTS) }))
+      }
+    } catch {
+      // o proximo evento tenta de novo
+    }
+  }
+
+  private scheduleRunning(): void {
+    if (this.runningTimer !== null) clearTimeout(this.runningTimer)
+    this.runningTimer = setTimeout(() => {
+      this.runningTimer = null
+      void this.loadRunning()
+    }, RUNNING_DEBOUNCE_MS)
+  }
+
+  /** Liga ou desliga a estrela da tarefa e recarrega a lista com os ids novos. */
+  toggleWatch(taskId: string): void {
+    const cur = this.state.watched
+    const watched = cur.includes(taskId) ? cur.filter((id) => id !== taskId) : [...cur, taskId]
+    saveWatched(watched)
+    this.set({ watched })
+    void this.loadRunning()
   }
 
   /** Fecha o app e instala a versao baixada (quem confirma com o usuario e a tela). */
@@ -707,7 +785,10 @@ export class AppStore {
     color: string,
     behavior?: CustomStatusBehavior,
   ): Promise<TaskStatusDefinition> {
-    const def = await this.call('taskStatuses.create', behavior ? { name, color, behavior } : { name, color })
+    const def = await this.call(
+      'taskStatuses.create',
+      behavior ? { name, color, behavior } : { name, color },
+    )
     await this.reloadStatusDefs()
     return def
   }
@@ -757,6 +838,10 @@ export class AppStore {
   applyEnvelope(envelope: DomainEventEnvelope): void {
     if (envelope.revision <= this.state.lastRevision) return // S2
     this.set({ lastRevision: envelope.revision })
+    const t = envelope.event.type
+    if (t === 'task.upserted' || t === 'subtask.upserted' || t === 'question.upserted') {
+      this.scheduleRunning()
+    }
     this.applyEvent(envelope.event)
   }
 

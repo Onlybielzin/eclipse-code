@@ -1433,6 +1433,127 @@ button:disabled {
 .side-row.static {
   cursor: default;
 }
+/* Rodando agora */
+.rt {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 0 4px;
+  align-items: start;
+  padding: 4px 8px 4px 10px;
+}
+.rt:hover {
+  background: var(--hover);
+}
+.rt.stopped {
+  background: rgb(242 184 75 / 7%);
+  box-shadow: inset 2px 0 var(--warn);
+}
+.rt.cur {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.rt-star,
+.rt-main {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.rt-star {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--faint);
+  font-size: 14px;
+  line-height: 1;
+}
+.rt-star.on {
+  color: var(--warn);
+}
+.rt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.rt-star:focus-visible,
+.rt-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.rt-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.rt-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rt-st {
+  margin-left: auto;
+  flex: none;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.rt-proj {
+  color: var(--faint);
+  font-size: 11px;
+}
+.rt-agents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--muted);
+}
+.ag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.ag.work i {
+  background: var(--accent);
+  animation: rt-blink 1.4s infinite;
+}
+.ag.lead.work i {
+  background: var(--fg);
+}
+.ag.q i {
+  background: var(--st-pink);
+}
+.rt-why {
+  font-size: 11px;
+  color: var(--warn);
+}
+@keyframes rt-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag.work i {
+    animation: none;
+  }
+}
 .side-name {
   white-space: nowrap;
   overflow: hidden;

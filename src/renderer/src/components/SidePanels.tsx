@@ -2,9 +2,10 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { PROVIDER_LABELS } from '@shared/domain'
 import { sortTeamRoles } from '../store/format'
 import { useAppState } from '../store/context'
+import { RunningPanel } from './RunningPanel'
 
 /** Secoes do rodape da coluna esquerda. Estado recolhido salvo por secao. */
-export type SidePanelId = 'team'
+export type SidePanelId = 'running' | 'team'
 
 const PANELS_KEY = 'eclipse.sidePanels.collapsed'
 
@@ -14,7 +15,7 @@ function readCollapsed(): Partial<Record<SidePanelId, boolean>> {
     const parsed: unknown = raw ? JSON.parse(raw) : null
     if (typeof parsed !== 'object' || parsed === null) return {}
     const out: Partial<Record<SidePanelId, boolean>> = {}
-    for (const id of ['team'] as const) {
+    for (const id of ['running', 'team'] as const) {
       const v = (parsed as Record<string, unknown>)[id]
       if (typeof v === 'boolean') out[id] = v
     }
@@ -78,8 +79,7 @@ export function SidePanel({
 }
 
 /**
- * Rodape da coluna esquerda: "Status" (contagem dos 6 status) e "Time" (papeis do projeto).
- * So leitura; clicar num status pede a lista para mostrar o grupo.
+ * Rodape da coluna esquerda: "Rodando agora" (tarefas ativas de todos os projetos) e "Time" (papeis do projeto).
  */
 export function SidePanels() {
   const roles = useAppState((s) => s.roles)
@@ -95,6 +95,7 @@ export function SidePanels() {
 
   return (
     <div className="side-panels">
+      <RunningPanel collapsed={collapsed.running === true} onToggle={() => toggle('running')} />
       <SidePanel
         id="team"
         title="Time"
