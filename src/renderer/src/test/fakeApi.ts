@@ -355,6 +355,28 @@ export class FakeApi implements EclipseApi {
         }
       case 'roles.list':
         return d.roles
+      case 'roles.save': {
+        const old = d.roles.find((r) => r.id === input.roleId)
+        const fields: Record<string, unknown> = { ...input }
+        delete fields.roleId // o id vem do papel, não do campo
+        delete fields.projectId
+        const access = (input.access as Role['access'] | undefined) ?? old?.access ?? 'full'
+        // Como o main (taskService.saveRole): o Líder só aceita acesso total.
+        if (input.isLead && access !== 'full') {
+          throw new Error('invalid_input: o Líder precisa de acesso total')
+        }
+        const role: Role = {
+          ...(old ?? makeRole(`role-${d.roles.length + 1}`, String(input.name))),
+          ...(fields as Partial<Role>),
+          id: old?.id ?? `role-${d.roles.length + 1}`,
+          access,
+        }
+        d.roles = old ? d.roles.map((r) => (r.id === role.id ? role : r)) : [...d.roles, role]
+        return role
+      }
+      case 'roles.delete':
+        d.roles = d.roles.filter((r) => r.id !== input.roleId)
+        return undefined
       case 'shortcuts.list':
         return this.shortcuts.filter((x) => x.projectId === null || x.projectId === input.projectId)
       case 'shortcuts.save': {

@@ -16,6 +16,8 @@ export function TitleBar() {
   const update = useAppState((s) => s.update)
   const whatsNew = useAppState((s) => s.whatsNew)
   const wallOpen = useAppState((s) => s.wallOpen)
+  const teamOpen = useAppState((s) => s.teamOpen)
+  const hasProject = useAppState((s) => s.projectId !== null)
   const remote = isRemote()
 
   const goToQuestion = () => {
@@ -83,10 +85,23 @@ export function TitleBar() {
           <rect x="9" y="9" width="5" height="5" rx="1" />
         </svg>
       </button>
+      {hasProject && (
+        <button
+          type="button"
+          id="top-time"
+          className="top-time"
+          aria-pressed={teamOpen}
+          onClick={() => store.setTeamOpen(!teamOpen)}
+        >
+          Time
+        </button>
+      )}
+
       {!remote && (
         <button
           type="button"
           className="icon-btn"
+          id="top-settings"
           aria-label="Configurações"
           title="Configurações"
           onClick={() => store.setSettingsOpen(true)}

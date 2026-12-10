@@ -61,13 +61,6 @@ describe('Seguindo', () => {
     expect(screen.getByTestId('panel-running-count').textContent).toBe('0')
   })
 
-  it('fica acima de Time', async () => {
-    await setup([item('a')], ['a'])
-    const running = screen.getByTestId('panel-running')
-    const team = screen.getByTestId('panel-team')
-    expect(running.compareDocumentPosition(team) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
   it('só seguidas aparecem; parada vem antes; mostra estado, motivo e quem roda', async () => {
     await setup([item('a'), item('b', { leader: 'idle', members: [] }), item('c')], ['a', 'b'])
     const rows = screen.getAllByTestId(/^running-row-/)

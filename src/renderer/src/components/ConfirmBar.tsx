@@ -16,7 +16,11 @@ export function ConfirmBar({
 }) {
   const cancel = useRef<HTMLButtonElement>(null)
   useEffect(() => {
+    const from = document.activeElement as HTMLElement | null
     cancel.current?.focus()
+    return () => {
+      if (from?.isConnected) from.focus()
+    }
   }, [])
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return

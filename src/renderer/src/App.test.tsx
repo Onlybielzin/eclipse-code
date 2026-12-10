@@ -56,6 +56,14 @@ function openAddProject() {
 describe('Configurações', () => {
   const openSettings = () => fireEvent.click(screen.getByRole('button', { name: 'Configurações' }))
   const page = () => screen.getByRole('main', { name: 'Configurações' })
+  /** Troca de seção pelo menu da página. */
+  const goto = (name: string) =>
+    fireEvent.click(
+      within(within(page()).getByRole('navigation', { name: 'Seções' })).getByRole('button', {
+        name,
+      }),
+    )
+  const save = () => within(page()).getByRole('button', { name: 'Salvar' })
   const agentsField = async () => {
     const field = await within(page()).findByLabelText(/Máximo de agentes vivos no app/)
     await waitFor(() => expect(field).toHaveProperty('disabled', false))
@@ -130,12 +138,13 @@ describe('Configurações', () => {
     await waitFor(() => expect(agents).toHaveProperty('value', '12'))
     const members = within(page()).getByLabelText(/Máximo de membros vivos por tarefa/)
     expect(members).toHaveProperty('value', '')
-    const save = within(page()).getByRole('button', { name: 'Salvar limites' })
-    expect(save).toHaveProperty('disabled', true)
+    expect(within(page()).queryByRole('button', { name: 'Salvar' })).toBeNull()
     fireEvent.change(agents, { target: { value: '' } })
     fireEvent.change(members, { target: { value: '3' } })
-    expect(within(page()).getByText('Alterações não salvas')).toBeTruthy()
-    fireEvent.click(save)
+    expect(within(page()).getByText('2 alterações não salvas nesta seção')).toBeTruthy()
+    expect(within(page()).getByText('Alterado: era 12')).toBeTruthy()
+    expect(within(page()).getByText('Alterado: era sem limite')).toBeTruthy()
+    fireEvent.click(save())
     expect(
       await within(page()).findByText(/Limites salvos: sem limite de agentes, 3 por tarefa/),
     ).toBeTruthy()
@@ -149,7 +158,7 @@ describe('Configurações', () => {
       },
     ])
     expect(page()).toBeTruthy()
-    expect(save).toHaveProperty('disabled', true)
+    expect(within(page()).queryByRole('button', { name: 'Salvar' })).toBeNull()
   })
 
   it('salva as horas de espera automática e recusa valor inválido', async () => {
@@ -157,14 +166,13 @@ describe('Configurações', () => {
     openSettings()
     const hours = await within(page()).findByLabelText(/Horas sem atividade para colocar em espera/)
     await waitFor(() => expect(hours).toHaveProperty('disabled', false))
-    expect(within(page()).getByText('0 desliga.')).toBeTruthy()
-    const save = within(page()).getByRole('button', { name: 'Salvar limites' })
+    expect(within(page()).getByText(/Zero desliga/)).toBeTruthy()
     fireEvent.change(hours, { target: { value: '-1' } })
-    fireEvent.click(save)
+    fireEvent.click(save())
     expect((await within(page()).findByRole('alert')).textContent).toContain('0 a 720')
     expect(api.callsTo('settings.save')).toEqual([])
     fireEvent.change(hours, { target: { value: '24' } })
-    fireEvent.click(save)
+    fireEvent.click(save())
     await waitFor(() =>
       expect(api.callsTo('settings.save')).toEqual([
         {
@@ -184,9 +192,9 @@ describe('Configurações', () => {
     const hours = await within(page()).findByLabelText(/Horas em Lançada para concluir a tarefa/)
     await waitFor(() => expect(hours).toHaveProperty('disabled', false))
     expect(hours).toHaveProperty('value', '24')
-    expect(within(page()).getByText('0 nunca conclui.')).toBeTruthy()
+    expect(within(page()).getByText(/Zero nunca conclui/)).toBeTruthy()
     fireEvent.change(hours, { target: { value: '0' } })
-    fireEvent.click(within(page()).getByRole('button', { name: 'Salvar limites' }))
+    fireEvent.click(save())
     await waitFor(() =>
       expect(api.callsTo('settings.save')).toEqual([
         {
@@ -200,23 +208,22 @@ describe('Configurações', () => {
     )
   })
 
-  it('salva o modo do Líder das tarefas novas', async () => {
+  it('o modo do Líder das tarefas novas vale na hora, sem Salvar', async () => {
     await renderApp()
     openSettings()
-    const terminal = await within(page()).findByRole('button', { name: 'Terminal' })
+    const terminal = await within(page()).findByRole('radio', { name: 'Terminal' })
     await waitFor(() => expect(terminal).toHaveProperty('disabled', false))
-    expect(within(page()).getByRole('button', { name: 'Chat' }).getAttribute('aria-pressed')).toBe(
+    expect(within(page()).getByRole('radio', { name: 'Chat' }).getAttribute('aria-checked')).toBe(
       'true',
     )
-    expect(within(page()).getByText(/Cada tarefa pode trocar pelo botão na aba Líder/)).toBeTruthy()
     fireEvent.click(terminal)
-    expect(terminal.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(within(page()).getByRole('button', { name: 'Salvar limites' }))
     await waitFor(() =>
       expect(api.callsTo('settings.save')).toEqual([
         expect.objectContaining({ leaderMode: 'terminal' }),
       ]),
     )
+    expect(terminal.getAttribute('aria-checked')).toBe('true')
+    expect(within(page()).queryByRole('button', { name: 'Salvar' })).toBeNull()
   })
 
   it('Descartar volta aos valores carregados', async () => {
@@ -242,7 +249,7 @@ describe('Configurações', () => {
     openSettings()
     const agents = await agentsField()
     fireEvent.change(agents, { target: { value: '101' } })
-    fireEvent.click(within(page()).getByRole('button', { name: 'Salvar limites' }))
+    fireEvent.click(save())
     expect((await within(page()).findByRole('alert')).textContent).toContain('1 a 100')
     expect(api.callsTo('settings.save')).toEqual([])
   })
@@ -256,13 +263,14 @@ describe('Configurações', () => {
     openSettings()
     const agents = await agentsField()
     fireEvent.change(agents, { target: { value: '5' } })
-    fireEvent.click(within(page()).getByRole('button', { name: 'Salvar limites' }))
+    fireEvent.click(save())
     expect((await within(page()).findByRole('alert')).textContent).toContain('recusado pelo main')
   })
 
   it('Atualização: verifica, mostra o resultado e o erro', async () => {
     await renderApp()
     openSettings()
+    goto('Atualização')
     const btn = await within(page()).findByRole('button', { name: 'Verificar atualização' })
     fireEvent.click(btn)
     expect(
@@ -281,17 +289,20 @@ describe('Configurações', () => {
   })
 
   it('Atualização: com versão pronta, Reiniciar e atualizar usa update.install', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     await renderApp()
     act(() => api.emit('update.state', { status: 'ready', version: '0.2.0' }))
     openSettings()
+    goto('Atualização')
     fireEvent.click(await within(page()).findByRole('button', { name: 'Reiniciar e atualizar' }))
+    expect(api.callsTo('update.install')).toHaveLength(0)
+    fireEvent.click(within(page()).getByRole('button', { name: 'Fechar e instalar' }))
     await waitFor(() => expect(api.callsTo('update.install')).toHaveLength(1))
   })
 
   it('Second Brain: salva a chave, mostra só o final e remove', async () => {
     await renderApp()
     openSettings()
+    goto('Second Brain')
     const field = await within(page()).findByLabelText(/Chave de acesso/)
     fireEvent.change(field, { target: { value: 'sbk_segredo5678' } })
     fireEvent.click(within(page()).getByRole('button', { name: 'Salvar chave' }))
@@ -300,6 +311,7 @@ describe('Configurações', () => {
     expect(page().textContent).not.toContain('segredo')
     expect(field).toHaveProperty('value', '')
     fireEvent.click(within(page()).getByRole('button', { name: 'Remover chave' }))
+    fireEvent.click(within(page()).getByRole('button', { name: 'Remover agora' }))
     await waitFor(() => expect(within(page()).getByText(/Nenhuma chave salva/)).toBeTruthy())
     expect(api.callsTo('brain.setKey')).toEqual([{ key: 'sbk_segredo5678' }, { key: null }])
   })
@@ -307,6 +319,7 @@ describe('Configurações', () => {
   it('Second Brain: texto sem sbk_ não vai ao main', async () => {
     await renderApp()
     openSettings()
+    goto('Second Brain')
     fireEvent.change(await within(page()).findByLabelText(/Chave de acesso/), {
       target: { value: 'qualquer' },
     })
@@ -1099,25 +1112,6 @@ describe('pergunta fechada sem resposta no card', () => {
 })
 
 describe('painéis do rodape da coluna esquerda', () => {
-  it('recolhe e expande a seção Time e lembra no localStorage', async () => {
-    const { view } = await renderApp()
-    const timeHead = () =>
-      within(screen.getByRole('region', { name: 'Time' })).getByRole('button', { name: /Time/ })
-    expect(timeHead().getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(timeHead())
-    expect(timeHead().getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByTestId('team-row-lead')).toBeNull()
-    expect(JSON.parse(localStorage.getItem('eclipse.sidePanels.collapsed') ?? '{}')).toEqual({
-      team: true,
-    })
-
-    view.unmount()
-    await renderApp()
-    expect(screen.queryByTestId('team-row-lead')).toBeNull()
-    fireEvent.click(timeHead())
-    expect(screen.getByTestId('team-row-lead')).toBeTruthy()
-  })
-
   it('a coluna esquerda não tem mais a seção Status', async () => {
     await renderApp()
     expect(screen.queryByRole('region', { name: 'Status' })).toBeNull()
@@ -1132,8 +1126,8 @@ describe('painéis do rodape da coluna esquerda', () => {
     })
     try {
       await renderApp()
-      const head = within(screen.getByRole('region', { name: 'Time' })).getByRole('button', {
-        name: /Time/,
+      const head = within(screen.getByRole('region', { name: 'Seguindo' })).getByRole('button', {
+        name: /Seguindo/,
       })
       fireEvent.click(head)
       expect(head.getAttribute('aria-expanded')).toBe('false')
@@ -1143,38 +1137,10 @@ describe('painéis do rodape da coluna esquerda', () => {
     }
   })
 
-  it('Time: Líder primeiro com etiqueta, depois membros em ordem alfabética', async () => {
-    const data = mockupData()
-    data.roles = [
-      { ...data.roles[2]!, name: 'Testes', description: 'escreve testes' },
-      { ...data.roles[1]!, name: 'Back' },
-      { ...data.roles[0]!, name: 'Coordenador' },
-    ]
-    await renderApp(data)
-    const panel = screen.getByRole('region', { name: 'Time' })
-    const rows = within(panel).getAllByRole('listitem')
-    expect(rows.map((r) => r.querySelector('.side-name')?.textContent)).toEqual([
-      'Coordenador',
-      'Back',
-      'Testes',
-    ])
-    expect(rows[0]?.querySelector('.side-tag')?.textContent).toBe('Líder')
-    expect(rows[1]?.querySelector('.side-tag')).toBeNull()
-    expect(rows[0]?.querySelector('.side-meta')?.textContent).toBe('Claude · opus')
-    expect(rows[2]?.querySelector('.side-meta')?.textContent).toBe('Codex')
-    expect(rows[2]?.getAttribute('title')).toBeNull()
-    fireEvent.focus(rows[2]!)
-    expect(within(panel).getByRole('tooltip').textContent).toBe('escreve testes')
-    expect(screen.getByTestId('panel-team-count').textContent).toBe('3')
-  })
-
-  it('Time sem papéis mostra o aviso curto', async () => {
-    const data = mockupData()
-    data.roles = []
-    await renderApp(data)
-    const panel = screen.getByRole('region', { name: 'Time' })
-    expect(within(panel).getByText('Nenhum agente neste projeto.')).toBeTruthy()
-    expect(screen.getByTestId('panel-team-count').textContent).toBe('0')
+  it('o bloco Time saiu da lateral', async () => {
+    await renderApp()
+    expect(screen.queryByRole('region', { name: 'Time' })).toBeNull()
+    expect(screen.queryByTestId('team-row-lead')).toBeNull()
   })
 })
 

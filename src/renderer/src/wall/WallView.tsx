@@ -3,7 +3,15 @@ import { useStore } from '../store/context'
 import { Odometer } from './Odometer'
 import { Sparkline } from './Sparkline'
 import { WallCard } from './WallCard'
-import { advanceSession, heatOf, hiddenCards, newSession, sortCards, totalLines, type Session } from './wallLogic'
+import {
+  advanceSession,
+  heatOf,
+  hiddenCards,
+  newSession,
+  sortCards,
+  totalLines,
+  type Session,
+} from './wallLogic'
 import './wall.css'
 
 const POLL_MS = 3000
@@ -31,9 +39,20 @@ export function WallView() {
     // Esc fecha, a menos que um menu, modal ou campo (inclui o terminal) ja use a tecla.
     const onKey = (e: KeyboardEvent) => {
       // As Configuracoes (pagina por cima) usam o mesmo Esc; captura roda antes delas fecharem.
-      if (e.key !== 'Escape' || e.defaultPrevented || store.getState().settingsOpen) return
+      if (
+        e.key !== 'Escape' ||
+        e.defaultPrevented ||
+        store.getState().settingsOpen ||
+        store.getState().teamOpen
+      )
+        return
       if (document.querySelector('[aria-modal="true"], .proj-pop')) return
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .xterm')) return
+      if (
+        (e.target as HTMLElement | null)?.closest?.(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .xterm',
+        )
+      )
+        return
       store.setWallOpen(false)
     }
     window.addEventListener('keydown', onKey, true)
@@ -51,7 +70,11 @@ export function WallView() {
   const heat = heatOf(session.rate.lpm)
 
   return (
-    <div className="mid-layer wall" data-testid="wall-view" style={{ '--heat': heat } as React.CSSProperties}>
+    <div
+      className="mid-layer wall"
+      data-testid="wall-view"
+      style={{ '--heat': heat } as React.CSSProperties}
+    >
       <div className="wall-scroll">
         <section className="wall-panel wall-hero" aria-label="Linhas nas tarefas abertas">
           <div>
@@ -82,26 +105,43 @@ export function WallView() {
         </section>
 
         <section className="wall-stats" aria-label="Resumo">
-          <Stat label="agentes trabalhando" value={snap?.workingAgents ?? 0}
+          <Stat
+            label="agentes trabalhando"
+            value={snap?.workingAgents ?? 0}
             small={snap?.maxLiveAgents != null ? `/${snap.maxLiveAgents}` : ''}
-            sub={snap?.maxLiveAgents != null ? `limite do app: ${snap.maxLiveAgents}` : 'sem limite'} />
-          <Stat label="subtarefas prontas hoje" value={snap?.doneToday ?? 0} sub="desde a meia-noite" />
+            sub={
+              snap?.maxLiveAgents != null ? `limite do app: ${snap.maxLiveAgents}` : 'sem limite'
+            }
+          />
+          <Stat
+            label="subtarefas prontas hoje"
+            value={snap?.doneToday ?? 0}
+            sub="desde a meia-noite"
+          />
           <Stat label="tarefas em revisão" value={snap?.inReview ?? 0} sub="esperando o Revisor" />
-          <Stat label="perguntas abertas" value={snap?.openQuestions ?? 0} ask
-            sub={snap?.openQuestions ? 'esperam resposta sua' : 'nenhuma esperando'} />
+          <Stat
+            label="perguntas abertas"
+            value={snap?.openQuestions ?? 0}
+            ask
+            sub={snap?.openQuestions ? 'esperam resposta sua' : 'nenhuma esperando'}
+          />
         </section>
 
         <div className="wall-sec">
           <b>Tarefas abertas</b>
           <span>
-            {snap ? `${snap.tasks.length} em ${projects} projeto${projects === 1 ? '' : 's'}` : 'carregando...'}
+            {snap
+              ? `${snap.tasks.length} em ${projects} projeto${projects === 1 ? '' : 's'}`
+              : 'carregando...'}
           </span>
         </div>
         <section className="wall-grid">
           {cards.map((t) => (
             <WallCard key={t.id} task={t} flash={session.flash[t.id] ?? 0} />
           ))}
-          {snap && cards.length === 0 && <p className="wall-empty">Nenhuma tarefa aberta com worktree.</p>}
+          {snap && cards.length === 0 && (
+            <p className="wall-empty">Nenhuma tarefa aberta com worktree.</p>
+          )}
         </section>
         {snap && hiddenCards(snap.tasks.length) > 0 && (
           <p className="wall-empty" data-testid="wall-hidden">
@@ -132,7 +172,9 @@ export function WallView() {
         </>
       )}
       <div className="wall-sr" role="status">
-        {session.milestone ? `Marco: ${fmt(session.milestone.value)} linhas nas tarefas abertas` : ''}
+        {session.milestone
+          ? `Marco: ${fmt(session.milestone.value)} linhas nas tarefas abertas`
+          : ''}
       </div>
     </div>
   )

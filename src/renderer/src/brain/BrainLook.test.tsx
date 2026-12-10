@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MiddlePane } from '../components/MiddlePane'
 import { SettingsPage } from '../components/SettingsPage'
@@ -29,6 +29,23 @@ vi.mock('./engineLoader', () => ({
   },
 }))
 
+/** Abre a seção Cérebro pelo menu e escolhe uma opção da lista própria. */
+function goBrain() {
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: 'Seções' })).getByRole('button', {
+      name: 'Cérebro',
+    }),
+  )
+}
+function pick(label: string, option: string) {
+  fireEvent.click(screen.getByRole('combobox', { name: label }))
+  fireEvent.click(
+    within(screen.getByRole('listbox', { name: label })).getByRole('option', {
+      name: new RegExp(`^${option}`),
+    }),
+  )
+}
+
 function setup() {
   const api = new FakeApi(mockupData())
   api.brainKey = 'sbk_abcd1234'
@@ -52,9 +69,10 @@ afterEach(cleanup)
 describe('Efeito do Cérebro nas Configurações', () => {
   it('mudar a Forma na página chama setShape no motor aberto e grava a escolha', async () => {
     setup()
+    goBrain()
     await waitFor(() => expect(engines).toHaveLength(1))
     await waitFor(() => expect(engines[0]!.setShape).toHaveBeenCalledWith('rodizio'))
-    fireEvent.change(screen.getByLabelText('Forma'), { target: { value: 'nuvem' } })
+    pick('Forma', 'Nuvem')
     expect(engines[0]!.setShape).toHaveBeenLastCalledWith('nuvem')
     expect(localStorage.getItem('eclipse.brain.shape')).toBe('nuvem')
     expect(engines).toHaveLength(1) // sem recriar o motor nem recarregar o grafo
@@ -62,9 +80,10 @@ describe('Efeito do Cérebro nas Configurações', () => {
 
   it('Movimento, Cor e Cintilar chegam ao motor', async () => {
     setup()
+    goBrain()
     await waitFor(() => expect(engines).toHaveLength(1))
-    fireEvent.change(screen.getByLabelText('Movimento'), { target: { value: 'onda' } })
-    fireEvent.change(screen.getByLabelText('Cor'), { target: { value: 'idade' } })
+    pick('Movimento', 'Onda')
+    pick('Cor', 'Idade')
     fireEvent.click(screen.getByRole('switch', { name: 'Cintilar' }))
     expect(engines[0]!.setMotion).toHaveBeenLastCalledWith('onda')
     expect(engines[0]!.setStyle).toHaveBeenLastCalledWith('idade')

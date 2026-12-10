@@ -39,15 +39,10 @@ describe('RemoteSettings', () => {
     const toggle = await screen.findByRole('switch', { name: 'Ligar acesso pelo celular' })
     await waitFor(() => expect((toggle as HTMLInputElement).disabled).toBe(false))
     fireEvent.click(toggle)
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar celular' }))
+    // O interruptor grava na hora, sem o Salvar da seção.
     await screen.findByText('Ligado em 127.0.0.1:47821')
-    expect(invoke).toHaveBeenCalledWith('remote.save', {
-      enabled: true,
-      port: 47821,
-      ntfyEnabled: false,
-      ntfyServer: 'https://ntfy.vings.dev',
-      publicUrl: null,
-    })
+    expect(invoke).toHaveBeenCalledWith('remote.save', { enabled: true, port: 47821 })
+    expect(screen.queryByRole('button', { name: 'Salvar' })).toBeNull()
     expect(screen.getByText('tailscale serve --bg 47821')).toBeTruthy()
     expect(screen.getByText(/\/pair\?token=abc/)).toBeTruthy()
   })
@@ -61,6 +56,8 @@ describe('RemoteSettings', () => {
     render(<RemoteSettings api={api} />)
     await screen.findByText('A porta 47821 já está em uso.')
     fireEvent.click(screen.getByRole('button', { name: 'Trocar token' }))
+    expect(invoke).not.toHaveBeenCalledWith('remote.rotateToken', {})
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar agora' }))
     await screen.findByText(/token=novo/)
     expect(invoke).toHaveBeenCalledWith('remote.rotateToken', {})
   })
@@ -71,11 +68,21 @@ describe('RemoteSettings', () => {
     await screen.findByText('eclipse-abc')
     expect(screen.getByText(/assine este tópico no servidor acima/)).toBeTruthy()
     fireEvent.click(screen.getByRole('switch', { name: 'Ligar aviso no celular' }))
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('remote.save', {
+        enabled: false,
+        port: 47821,
+        ntfyEnabled: true,
+      }),
+    )
     fireEvent.change(screen.getByLabelText('Token do ntfy'), { target: { value: 'tk_1' } })
     fireEvent.change(screen.getByLabelText('Endereço público'), {
       target: { value: 'https://pc.tail.ts.net' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar celular' }))
+    expect(screen.getByText('Alterado')).toBeTruthy()
+    expect(screen.getByText('Alterado: era vazio')).toBeTruthy()
+    expect(screen.getByText('Salve as alterações desta seção antes de testar.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith('remote.save', {
         enabled: false,

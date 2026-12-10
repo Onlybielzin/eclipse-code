@@ -246,3 +246,16 @@ describe('tasks.running', () => {
     }
   })
 })
+
+describe('roles.delete', () => {
+  it('recusa remover o Líder e remove os outros papéis', async () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    const handlers = handlersFor(service)
+    const result = await handlers['roles.delete']({ roleId: fx.lead.id }).catch((e: unknown) => e)
+    expect(result).toMatchObject({ code: 'invalid_input' })
+    expect(service.listRoles(fx.project.id).map((r) => r.id)).toContain(fx.lead.id)
+    await handlers['roles.delete']({ roleId: fx.dev.id })
+    expect(service.listRoles(fx.project.id).map((r) => r.id)).not.toContain(fx.dev.id)
+  })
+})

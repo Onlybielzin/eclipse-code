@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
+import { Confirm } from './components/Confirm'
 import { MiddlePane } from './components/MiddlePane'
 import { NoticeToasts } from './components/NoticeToasts'
 import { SettingsPage } from './components/SettingsPage'
+import { TeamPage } from './components/TeamPage'
 import { SubtaskPanel } from './components/SubtaskPanel'
 import { TaskList } from './components/TaskList'
 import { TitleBar } from './components/TitleBar'
@@ -24,10 +26,29 @@ function ErrorBar() {
   )
 }
 
+/** Pergunta única de sair de Time ou Configurações com alteração não salva. */
+function LeaveConfirm() {
+  const store = useStore()
+  const ask = useAppState((s) => s.leaveAsk)
+  if (!ask) return null
+  return (
+    <Confirm
+      fixed
+      title="Descartar alterações?"
+      body="Há alterações não salvas nesta página. Se você sair agora, elas serão perdidas."
+      confirmLabel="Descartar"
+      cancelLabel="Continuar editando"
+      onConfirm={() => store.confirmLeave()}
+      onCancel={() => store.cancelLeave()}
+    />
+  )
+}
+
 function Shell() {
   const status = useAppState((s) => s.status)
   const hasProject = useAppState((s) => s.projectId !== null)
   const settingsOpen = useAppState((s) => s.settingsOpen)
+  const teamOpen = useAppState((s) => s.teamOpen)
   const mobileCol = useAppState((s) => s.mobileCol)
   const phone = useIsPhone()
   return (
@@ -48,14 +69,19 @@ function Shell() {
         </div>
       ) : (
         // Com Configurações aberta, o meio e a direita só ficam escondidos: o xterm do Líder continua montado.
-        <div className={`cols ${settingsOpen ? 'settings-open' : ''}`} data-col={mobileCol}>
+        <div
+          className={`cols ${settingsOpen ? 'settings-open' : ''} ${teamOpen ? 'team-open' : ''}`}
+          data-col={mobileCol}
+        >
           <TaskList />
           <MiddlePane />
           <SubtaskPanel />
           {settingsOpen && <SettingsPage />}
+          {teamOpen && <TeamPage />}
         </div>
       )}
       {phone && status === 'ready' && hasProject && <MobileNav />}
+      <LeaveConfirm />
       <NoticeToasts />
     </div>
   )

@@ -178,7 +178,7 @@ describe('altura dos blocos laterais', () => {
     expect(handle.getAttribute('aria-valuenow')).toBe('80')
   })
 
-  it('Seguindo e Time também têm a alça, sem quebrar o estado recolhido', async () => {
+  it('Seguindo tem a alça, mesmo com estado antigo de Time salvo', async () => {
     localStorage.setItem('eclipse.sidePanels.collapsed', JSON.stringify({ team: true }))
     const store = new AppStore(new FakeApi(mockupData()))
     await store.start()
@@ -188,7 +188,7 @@ describe('altura dos blocos laterais', () => {
       </StoreProvider>,
     )
     expect(within(screen.getByTestId('panel-running')).getByRole('separator')).toBeTruthy()
-    expect(within(screen.getByTestId('panel-team')).queryByRole('separator')).toBeNull()
+    expect(screen.queryByTestId('panel-team')).toBeNull()
   })
 
   it('erro de campo é ligado ao campo e o foco vai ao primeiro inválido', async () => {
@@ -246,24 +246,5 @@ describe('altura dos blocos laterais', () => {
     fireEvent.change(within(dialog).getByLabelText('Nome'), { target: { value: '' } })
     fireEvent.mouseDown(backdrop)
     expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
-  it('o bloco Time usa dica própria no lugar do title', async () => {
-    const data = mockupData()
-    const role = Object.values(data.roles)[0]!
-    role.description = 'Escreve o código das partes'
-    const api = new FakeApi(data)
-    const store = new AppStore(api)
-    await store.start()
-    await store.openProject('p1')
-    render(
-      <StoreProvider store={store}>
-        <SidePanels />
-      </StoreProvider>,
-    )
-    const row = screen.getByTestId(`team-row-${role.id}`)
-    expect(row.getAttribute('title')).toBeNull()
-    fireEvent.focus(row)
-    expect(screen.getByRole('tooltip').textContent).toBe('Escreve o código das partes')
   })
 })

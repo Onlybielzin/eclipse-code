@@ -6,6 +6,7 @@ import {
   type TaskStatusDefinition,
 } from '@shared/domain'
 import { useAppState, useStore } from '../store/context'
+import { Dropdown } from './settingsParts'
 import { TaskStatusIcon } from './TaskStatusMenu'
 
 /** Cópia do registro sem a chave. */
@@ -15,7 +16,8 @@ function without(record: Record<string, string>, key: string): Record<string, st
 
 const NEW_KEY = '__novo'
 const NAME_ERROR = `O nome precisa ter de 1 a ${TASK_STATUS_NAME_MAX} letras.`
-const nameInvalid = (name: string) => name.trim().length < 1 || name.trim().length > TASK_STATUS_NAME_MAX
+const nameInvalid = (name: string) =>
+  name.trim().length < 1 || name.trim().length > TASK_STATUS_NAME_MAX
 const DEFAULT_COLOR = '#8891a1'
 const BEHAVIOR_LABELS: Record<CustomStatusBehavior, string> = {
   active: 'Continuam trabalhando',
@@ -44,8 +46,7 @@ export function StatusSettings() {
 
   const fail = (key: string, err: unknown) =>
     setErrors((e) => ({ ...e, [key]: err instanceof Error ? err.message : String(err) }))
-  const clearError = (key: string) =>
-    setErrors((e) => without(e, key))
+  const clearError = (key: string) => setErrors((e) => without(e, key))
 
   /** Salva uma mudança de uma linha; o erro do main fica na linha. */
   const save = async (
@@ -295,7 +296,6 @@ function ColorField({
       className={`status-color ${isDefault ? 'is-default' : ''}`}
       type="color"
       aria-label={label}
-      title={isDefault ? 'Cor padrão do ícone. Escolha para trocar.' : label}
       // Sem onChange do React: o evento nativo acima grava ao fechar. defaultValue segue o main.
       key={value} // remonta quando o main troca a cor; o efeito acima religa o evento
       defaultValue={value}
@@ -317,21 +317,15 @@ function BehaviorField({
   onChange: (behavior: CustomStatusBehavior) => void
 }) {
   return (
-    <label className="status-behavior">
-      <span>Agentes</span>
-      <select
-        className="field"
-        aria-label={`Agentes do status ${name}`}
+    <span className="status-behavior">
+      <span aria-hidden="true">Agentes</span>
+      <Dropdown
+        label={`Agentes do status ${name}`}
+        options={CUSTOM_STATUS_BEHAVIORS.map((b) => ({ id: b, label: BEHAVIOR_LABELS[b] }))}
         value={value}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value as CustomStatusBehavior)}
-      >
-        {CUSTOM_STATUS_BEHAVIORS.map((b) => (
-          <option key={b} value={b}>
-            {BEHAVIOR_LABELS[b]}
-          </option>
-        ))}
-      </select>
-    </label>
+        onChange={onChange}
+      />
+    </span>
   )
 }

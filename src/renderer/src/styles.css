@@ -1423,15 +1423,12 @@ button:disabled {
   text-align: left;
   cursor: pointer;
 }
-.side-row:hover:not(:disabled):not(.static) {
+.side-row:hover:not(:disabled) {
   background: var(--hover);
 }
 .side-row:disabled {
   cursor: default;
   color: var(--muted);
-}
-.side-row.static {
-  cursor: default;
 }
 /* Seguindo */
 .rt {
@@ -1614,21 +1611,11 @@ button:disabled {
   text-overflow: ellipsis;
   min-width: 0;
 }
-.side-num,
-.side-meta {
+.side-num {
   margin-left: auto;
   font-family: var(--f-mono);
   font-size: 11px;
   color: var(--muted);
-  flex: none;
-}
-.side-tag {
-  font-size: 10px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-radius: 4px;
-  padding: 0 5px;
-  line-height: 15px;
   flex: none;
 }
 .side-empty {
@@ -3305,9 +3292,9 @@ button[aria-pressed='true'] > .q-mark {
     min-width: 0;
     border-left: 0;
   }
-  .cols[data-col='tasks'] > :not(.col-left):not(.settings-page),
-  .cols[data-col='middle'] > :not(.col-mid):not(.settings-page),
-  .cols[data-col='subtasks'] > :not(.col-subs):not(.settings-page) {
+  .cols[data-col='tasks'] > :not(.col-left):not(.settings-page):not(.team-page),
+  .cols[data-col='middle'] > :not(.col-mid):not(.settings-page):not(.team-page),
+  .cols[data-col='subtasks'] > :not(.col-subs):not(.settings-page):not(.team-page) {
     display: none;
   }
   .titlebar {

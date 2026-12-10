@@ -1,22 +1,16 @@
 import {
   useId,
-  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
 } from 'react'
-import { PROVIDER_LABELS, type Role } from '@shared/domain'
-import { sortTeamRoles } from '../store/format'
-import { useAppState } from '../store/context'
 import { ChevronDownIcon, ChevronRightIcon } from './icons'
-import { useTooltip } from './tooltip'
-import { plural } from './plural'
 import { RunningPanel } from './RunningPanel'
 
 /** Secoes do rodape da coluna esquerda. Estado recolhido salvo por secao. */
-export type SidePanelId = 'running' | 'team'
+export type SidePanelId = 'running'
 
 const PANELS_KEY = 'eclipse.sidePanels.collapsed'
 
@@ -26,7 +20,7 @@ function readCollapsed(): Partial<Record<SidePanelId, boolean>> {
     const parsed: unknown = raw ? JSON.parse(raw) : null
     if (typeof parsed !== 'object' || parsed === null) return {}
     const out: Partial<Record<SidePanelId, boolean>> = {}
-    for (const id of ['running', 'team'] as const) {
+    for (const id of ['running'] as const) {
       const v = (parsed as Record<string, unknown>)[id]
       if (typeof v === 'boolean') out[id] = v
     }
@@ -185,28 +179,11 @@ export function SidePanel({
   )
 }
 
-function TeamRow({ role }: { role: Role }) {
-  const { props, tip } = useTooltip(role.description)
-  return (
-    <li className="side-row static" data-testid={`team-row-${role.id}`} {...props}>
-      <span className="side-name">{role.name}</span>
-      {role.isLead && <span className="side-tag">Líder</span>}
-      <span className="side-meta">
-        {PROVIDER_LABELS[role.provider]}
-        {role.model ? ` · ${role.model}` : ''}
-      </span>
-      {tip}
-    </li>
-  )
-}
-
 /**
- * Rodape da coluna esquerda: "Seguindo" (tarefas escolhidas, de todos os projetos) e "Time" (papeis do projeto).
+ * Rodape da coluna esquerda: "Seguindo" (tarefas escolhidas, de todos os projetos).
  */
 export function SidePanels() {
-  const roles = useAppState((s) => s.roles)
   const [collapsed, setCollapsed] = useState(readCollapsed)
-  const team = useMemo(() => sortTeamRoles(Object.values(roles)), [roles])
 
   const toggle = (id: SidePanelId) =>
     setCollapsed((c) => {
@@ -218,24 +195,6 @@ export function SidePanels() {
   return (
     <div className="side-panels">
       <RunningPanel collapsed={collapsed.running === true} onToggle={() => toggle('running')} />
-      <SidePanel
-        id="team"
-        title="Time"
-        count={team.length}
-        countLabel={plural(team.length, 'agente', 'agentes')}
-        collapsed={collapsed.team === true}
-        onToggle={() => toggle('team')}
-      >
-        {team.length === 0 ? (
-          <p className="side-empty">Nenhum agente neste projeto.</p>
-        ) : (
-          <ul className="side-list" aria-label="Agentes do projeto">
-            {team.map((role) => (
-              <TeamRow key={role.id} role={role} />
-            ))}
-          </ul>
-        )}
-      </SidePanel>
     </div>
   )
 }

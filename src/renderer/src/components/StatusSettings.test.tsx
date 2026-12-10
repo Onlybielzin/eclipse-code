@@ -38,8 +38,21 @@ async function renderApp(extra: (data: ReturnType<typeof mockupData>) => void = 
 async function openStatusSection() {
   fireEvent.click(screen.getByRole('button', { name: 'Configurações' }))
   const page = screen.getByRole('main', { name: 'Configurações' })
+  fireEvent.click(
+    within(within(page).getByRole('navigation', { name: 'Seções' })).getByRole('button', {
+      name: 'Status',
+    }),
+  )
   const list = await within(page).findByRole('list', { name: 'Status das tarefas' })
   return { page, list }
+}
+
+/** Escolhe uma opção da lista própria "Agentes do status ...". */
+function pickBehavior(scope: HTMLElement, label: string, option: string) {
+  fireEvent.click(within(scope).getByRole('combobox', { name: label }))
+  fireEvent.click(
+    within(screen.getByRole('listbox', { name: label })).getByRole('option', { name: option }),
+  )
 }
 
 const CUSTOM = { id: 'c-1', name: 'Bloqueada', color: '#ff0000' }
@@ -75,7 +88,9 @@ describe('seção Status das Configurações', () => {
     })
     fireEvent.click(within(page).getByRole('button', { name: 'Criar status' }))
     await waitFor(() =>
-      expect(api.callsTo('taskStatuses.create')).toEqual([{ name: 'Bloqueada', color: '#ff0000', behavior: 'active' }]),
+      expect(api.callsTo('taskStatuses.create')).toEqual([
+        { name: 'Bloqueada', color: '#ff0000', behavior: 'active' },
+      ]),
     )
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(11))
     expect(within(list).getByLabelText('Nome do status Bloqueada')).toBeTruthy()
@@ -85,16 +100,27 @@ describe('seção Status das Configurações', () => {
     await renderApp()
     const { page } = await openStatusSection()
     fireEvent.click(within(page).getByRole('button', { name: 'Novo status' }))
-    fireEvent.change(within(page).getByLabelText('Nome do novo status'), { target: { value: 'Entregue' } })
-    const select = within(page).getByLabelText('Agentes do status novo status') as HTMLSelectElement
-    expect(select.value).toBe('active')
-    expect(select.closest('label')?.firstElementChild?.textContent).toBe('Agentes')
-    expect(Array.from(select.options).map((o) => o.text)).toEqual([
+    fireEvent.change(within(page).getByLabelText('Nome do novo status'), {
+      target: { value: 'Entregue' },
+    })
+    const select = within(page).getByRole('combobox', { name: 'Agentes do status novo status' })
+    expect(select.textContent).toBe('Continuam trabalhando')
+    fireEvent.click(select)
+    expect(
+      within(screen.getByRole('listbox', { name: 'Agentes do status novo status' }))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual([
       'Continuam trabalhando',
       'Param (como Em espera)',
       'Param e concluem a tarefa (como Concluída)',
     ])
-    fireEvent.change(select, { target: { value: 'done' } })
+    fireEvent.click(select)
+    pickBehavior(
+      page,
+      'Agentes do status novo status',
+      'Param e concluem a tarefa (como Concluída)',
+    )
     fireEvent.click(within(page).getByRole('button', { name: 'Criar status' }))
     await waitFor(() =>
       expect(api.callsTo('taskStatuses.create')).toEqual([
@@ -109,16 +135,16 @@ describe('seção Status das Configurações', () => {
     await store.reloadStatusDefs()
     const { list } = await openStatusSection()
     expect(within(list).queryByLabelText('Agentes do status A fazer')).toBeNull()
-    const select = within(list).getByLabelText('Agentes do status Bloqueada') as HTMLSelectElement
-    expect(select.value).toBe('active')
-    fireEvent.change(select, { target: { value: 'standby' } })
+    const select = within(list).getByRole('combobox', { name: 'Agentes do status Bloqueada' })
+    expect(select.textContent).toBe('Continuam trabalhando')
+    pickBehavior(list, 'Agentes do status Bloqueada', 'Param (como Em espera)')
     await waitFor(() =>
       expect(api.callsTo('taskStatuses.update')).toEqual([{ id: CUSTOM.id, behavior: 'standby' }]),
     )
     await waitFor(() =>
       expect(
-        (within(list).getByLabelText('Agentes do status Bloqueada') as HTMLSelectElement).value,
-      ).toBe('standby'),
+        within(list).getByRole('combobox', { name: 'Agentes do status Bloqueada' }).textContent,
+      ).toBe('Param (como Em espera)'),
     )
   })
 
@@ -131,16 +157,14 @@ describe('seção Status das Configurações', () => {
       error: { code: 'status_in_use', message: 'Não dá para mudar: 2 tarefas estão neste status.' },
     }))
     const { list } = await openStatusSection()
-    fireEvent.change(within(list).getByLabelText('Agentes do status Bloqueada'), {
-      target: { value: 'done' },
-    })
+    pickBehavior(list, 'Agentes do status Bloqueada', 'Param e concluem a tarefa (como Concluída)')
     const line = screen.getByTestId(`status-line-${CUSTOM.id}`)
     expect((await within(line).findByRole('alert')).textContent).toBe(
       'Não dá para mudar: 2 tarefas estão neste status.',
     )
     expect(
-      (within(list).getByLabelText('Agentes do status Bloqueada') as HTMLSelectElement).value,
-    ).toBe('active')
+      within(list).getByRole('combobox', { name: 'Agentes do status Bloqueada' }).textContent,
+    ).toBe('Continuam trabalhando')
   })
 
   it('nome vazio ou com mais de 40 letras mostra aviso na linha e não chama o main', async () => {
@@ -159,9 +183,9 @@ describe('seção Status das Configurações', () => {
     expect(within(line).getByRole('alert')).toBeTruthy()
     fireEvent.click(within(page).getByRole('button', { name: 'Novo status' }))
     fireEvent.click(within(page).getByRole('button', { name: 'Criar status' }))
-    expect(
-      (await within(page).findAllByText('O nome precisa ter de 1 a 40 letras.')).length,
-    ).toBe(2)
+    expect((await within(page).findAllByText('O nome precisa ter de 1 a 40 letras.')).length).toBe(
+      2,
+    )
     expect(api.callsTo('taskStatuses.update')).toEqual([])
     expect(api.callsTo('taskStatuses.create')).toEqual([])
   })
@@ -192,7 +216,10 @@ describe('seção Status das Configurações', () => {
       target: { value: '#00ff00' },
     })
     await waitFor(() =>
-      expect(api.callsTo('taskStatuses.update')).toContainEqual({ id: 'a_fazer', color: '#00ff00' }),
+      expect(api.callsTo('taskStatuses.update')).toContainEqual({
+        id: 'a_fazer',
+        color: '#00ff00',
+      }),
     )
     // Depois de editado, o nome acessível continua o padrão e o botão aparece.
     const restore = await within(list).findByRole('button', { name: 'Restaurar padrão de A fazer' })
@@ -258,7 +285,9 @@ describe('seção Status das Configurações', () => {
     expect(within(list).getAllByRole('button', { name: /^Apagar o status/ })).toHaveLength(1)
     fireEvent.click(within(list).getByRole('button', { name: 'Apagar o status Bloqueada' }))
     await waitFor(() => expect(api.callsTo('taskStatuses.delete')).toEqual([{ id: 'c-1' }]))
-    await waitFor(() => expect(within(list).queryByLabelText('Nome do status Bloqueada')).toBeNull())
+    await waitFor(() =>
+      expect(within(list).queryByLabelText('Nome do status Bloqueada')).toBeNull(),
+    )
   })
 })
 
@@ -272,11 +301,15 @@ describe('status personalizado na lista e no menu', () => {
     fireEvent.click(within(row).getByRole('button', { name: /Status de outra/ }))
     const menu = await screen.findByRole('menu', { name: 'Trocar status de outra' })
     await waitFor(() =>
-      expect(within(menu).getAllByRole('menuitemradio').map((o) => o.textContent)).toContain(
-        'Bloqueada',
-      ),
+      expect(
+        within(menu)
+          .getAllByRole('menuitemradio')
+          .map((o) => o.textContent),
+      ).toContain('Bloqueada'),
     )
-    const names = within(menu).getAllByRole('menuitemradio').map((o) => o.textContent)
+    const names = within(menu)
+      .getAllByRole('menuitemradio')
+      .map((o) => o.textContent)
     expect(names.indexOf('Bloqueada')).toBe(names.indexOf('Em espera') - 1)
     fireEvent.click(within(menu).getByText('Bloqueada'))
     await waitFor(() =>

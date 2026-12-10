@@ -48,6 +48,7 @@ import type {
   WhatsNew,
 } from '@shared/ipc'
 import { upsertById } from './format'
+import type { RoleFields } from './team'
 import { stopReason, stopTransitions } from './running'
 import type { RunningTask } from '@shared/running'
 import { mergeLeaderEvents, prepareLeaderAttachments, reduceImageWithCanvas } from './leaderChat'
@@ -120,6 +121,12 @@ export interface AppState {
   /** Parede (todos os projetos) aberta no painel do meio. */
   wallOpen: boolean
   settingsOpen: boolean
+  /** Página Time aberta (ocupa o meio e a direita, como Configurações; uma por vez). */
+  teamOpen: boolean
+  /** A página aberta (Time ou Configurações) tem alteração não salva. */
+  unsaved: boolean
+  /** Uma saída da página espera a resposta de "Descartar alterações?". */
+  leaveAsk: boolean
   update: UpdateState
   /** Notas da versao atual ainda nao vistas; a janela abre enquanto houver. */
   whatsNew: WhatsNew | null
@@ -162,6 +169,9 @@ export const initialState: AppState = {
   brainOpen: false,
   wallOpen: false,
   settingsOpen: false,
+  teamOpen: false,
+  unsaved: false,
+  leaveAsk: false,
   update: { status: 'idle', version: null },
   whatsNew: null,
   notices: [],
@@ -355,7 +365,7 @@ export class AppStore {
       const saved = readSavedProject()
       const projectId = projects.find((p) => p.id === saved)?.id ?? projects[0]?.id ?? null
       this.set({ projects })
-      await this.openProject(projectId)
+      await this.loadProject(projectId)
     })
     this.set({ status: 'ready' })
   }
@@ -385,7 +395,8 @@ export class AppStore {
 
   /** Abre a tarefa no projeto certo (troca de projeto se precisar). */
   async goToTask(projectId: string, taskId: string): Promise<void> {
-    if (this.state.projectId !== projectId) await this.openProject(projectId)
+    if (this.leaveGuard(() => void this.goToTask(projectId, taskId))) return
+    if (this.state.projectId !== projectId) await this.loadProject(projectId)
     if (this.state.tasks.some((t) => t.id === taskId)) this.selectTask(taskId, false)
   }
 
@@ -461,7 +472,14 @@ export class AppStore {
     await this.guard(() => this.call('app.whatsNewSeen', {}))
   }
 
+  /** Troca de projeto pedida pela pessoa: com alteração não salva, pergunta antes. */
   async openProject(projectId: string | null): Promise<void> {
+    // Só o Time depende do projeto; Configurações fica aberta e mantém a alteração.
+    if (this.state.teamOpen && this.leaveGuard(() => void this.openProject(projectId))) return
+    await this.loadProject(projectId)
+  }
+
+  private async loadProject(projectId: string | null): Promise<void> {
     saveProject(projectId)
     this.set({
       projectId,
@@ -574,7 +592,7 @@ export class AppStore {
           ...(initGit ? { initGit: true } : {}),
         })
         this.set((s) => ({ projects: upsertById(s.projects, project) }))
-        await this.openProject(project.id)
+        await this.loadProject(project.id)
         return true
       })) ?? false
     )
@@ -617,6 +635,7 @@ export class AppStore {
    * último chat dela (restore=false força o Líder, ex.: pergunta do Líder).
    */
   selectTask(taskId: string, restore = true): void {
+    if (this.leaveGuard(() => this.selectTask(taskId, restore))) return
     const last = this.lastChat.get(taskId)
     if (
       restore &&
@@ -628,7 +647,7 @@ export class AppStore {
       return
     }
     this.showTask(taskId)
-    this.set({ settingsOpen: false }) // escolher uma tarefa volta ao Líder dela
+    this.set({ settingsOpen: false, teamOpen: false }) // escolher uma tarefa volta ao Líder dela
   }
 
   /** Seleciona sem mexer em Configurações: a criação termina sozinha, sem clique do vings. */
@@ -650,6 +669,7 @@ export class AppStore {
 
   /** Clicar na subtarefa abre a entrega. */
   async selectSubtask(subtaskId: string): Promise<void> {
+    if (this.leaveGuard(() => void this.selectSubtask(subtaskId))) return
     const subtask = this.findSubtask(subtaskId)
     if (subtask) {
       this.lastChat.set(subtask.taskId, subtaskId)
@@ -659,6 +679,7 @@ export class AppStore {
       selectedTaskId: subtask?.taskId ?? this.state.selectedTaskId,
       selectedSubtaskId: subtaskId,
       settingsOpen: false,
+      teamOpen: false,
       mobileCol: 'middle',
       // Membro ainda trabalhando: abre no que ele esta fazendo. Terminou: abre na entrega.
       midTab: subtask && !isFinalOrWaiting(subtask.state) ? 'activity' : 'delivery',
@@ -678,8 +699,70 @@ export class AppStore {
     this.set(open ? { wallOpen: true, brainOpen: false } : { wallOpen: false })
   }
 
+  /** Uma ação que sai da página com alteração não salva espera a resposta da pergunta. */
+  private leaveAction: (() => void) | null = null
+
+  /** Devolve true se a ação ficou esperando a resposta (a pergunta aparece na tela). */
+  private leaveGuard(action: () => void): boolean {
+    if (!this.state.unsaved) return false
+    this.leaveAction = action
+    this.set({ leaveAsk: true })
+    return true
+  }
+
+  setUnsaved(unsaved: boolean): void {
+    if (this.state.unsaved === unsaved) return
+    this.set(unsaved ? { unsaved } : { unsaved, leaveAsk: false })
+    if (!unsaved) this.leaveAction = null
+  }
+
+  /** Descartar: a alteração se perde e a ação pedida segue. */
+  confirmLeave(): void {
+    const action = this.leaveAction
+    this.leaveAction = null
+    this.set({ unsaved: false, leaveAsk: false })
+    action?.()
+  }
+
+  /** Continuar editando. */
+  cancelLeave(): void {
+    this.leaveAction = null
+    this.set({ leaveAsk: false })
+  }
+
   setSettingsOpen(open: boolean): void {
-    this.set({ settingsOpen: open })
+    if (open && this.state.settingsOpen) return
+    if (this.leaveGuard(() => this.setSettingsOpen(open))) return
+    this.set(open ? { settingsOpen: true, teamOpen: false } : { settingsOpen: false })
+  }
+
+  setTeamOpen(open: boolean): void {
+    if (open && this.state.teamOpen) return
+    if (this.leaveGuard(() => this.setTeamOpen(open))) return
+    this.set(open ? { teamOpen: true, settingsOpen: false } : { teamOpen: false })
+  }
+
+  /** Cria (sem roleId) ou atualiza um papel do projeto aberto. O erro do main sobe para a ficha. */
+  async saveRole(
+    input: RoleFields & { roleId?: string },
+    openedIn: string | null = this.state.projectId,
+  ): Promise<Role> {
+    const projectId = this.state.projectId
+    if (projectId === null) throw new Error('Nenhum projeto aberto.')
+    // A ficha foi aberta em outro projeto: gravar aqui criaria o papel no lugar errado.
+    if (openedIn !== projectId) throw new Error('O projeto mudou. Abra a ficha de novo.')
+    const role = await this.call('roles.save', { projectId, ...input })
+    this.set((s) => ({ roles: { ...s.roles, [role.id]: role } }))
+    return role
+  }
+
+  async deleteRole(roleId: string): Promise<void> {
+    await this.call('roles.delete', { roleId })
+    this.set((s) => {
+      const roles = { ...s.roles }
+      delete roles[roleId]
+      return { roles }
+    })
   }
 
   setBrainLook(patch: Partial<BrainLook>): void {
@@ -1035,7 +1118,7 @@ export class AppStore {
       case 'project.removed':
         this.set({ projects: s.projects.filter((p) => p.id !== event.projectId) })
         if (s.projectId === event.projectId) {
-          void this.openProject(this.state.projects[0]?.id ?? null)
+          void this.loadProject(this.state.projects[0]?.id ?? null)
         }
         return
       case 'role.upserted':

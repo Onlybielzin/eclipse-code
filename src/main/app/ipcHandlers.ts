@@ -108,7 +108,12 @@ export function createIpcHandlers(
 
     'roles.list': async (input) => tasks.listRoles(input.projectId),
     'roles.save': async (input) => tasks.saveRole(input),
-    'roles.delete': async (input) => tasks.deleteRole(input.roleId),
+    'roles.delete': async (input) => {
+      // Só pela tela: o serviço ainda apaga o Líder por dentro (importador, testes).
+      if (tasks.getRole(input.roleId).isLead)
+        throw new DomainError('invalid_input', 'o Líder não pode ser removido')
+      tasks.deleteRole(input.roleId)
+    },
 
     'tasks.list': async (input) =>
       tasks.listTasks(input.projectId, { includeArchived: input.includeArchived }),
