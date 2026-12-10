@@ -85,7 +85,6 @@ export const REMOTE_ALLOWED_COMMANDS = [
   'leader.commands',
   'terminal.attach',
   'terminal.write',
-  'taskProcess.attach',
   'taskTerminals.list',
   'taskTerminals.open',
   'taskTerminals.close',

@@ -110,7 +110,7 @@ export interface TeamCoordinatorDeps {
   tasks: SqliteTaskService
   ptyHost: PtyHost
   /** Processos das abas Iniciar e Terminal: param ao arquivar a tarefa. */
-  taskProcesses?: { stopTask(taskId: TaskId): void }
+  taskTerminals?: { stopTask(taskId: TaskId): void }
   leader: LeaderModule
   members: MemberRuntime
   /**
@@ -422,7 +422,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     this.closeEpoch.set(taskId, (this.closeEpoch.get(taskId) ?? 0) + 1)
     this.closingTasks.add(taskId)
     try {
-      this.deps.taskProcesses?.stopTask(taskId)
+      this.deps.taskTerminals?.stopTask(taskId)
       for (const session of this.tasks.listSessions(taskId)) {
         if (session.status === 'exited') continue
         if (session.kind === 'member-acp') await this.closeMember(session.id)

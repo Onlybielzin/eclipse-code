@@ -358,8 +358,6 @@ export interface TaskService {
   }): TaskStatusDefinition
   /** 'status_in_use' (details.task_count) com tarefa nele; embutido = 'invalid_input'. */
   deleteTaskStatus(id: string): void
-  /** Comando da aba Iniciar (null limpa) e subpasta relativa. Recusa subpasta absoluta ou com `..`. */
-  setTaskStartCommand(id: TaskId, command: string | null, dir: string | null): Task
   /** Troca o nome curto mostrado na tela (title nao muda). Nome vazio = 'invalid_input'. */
   renameTask(id: TaskId, name: string): Task
   /** Lider ou membro comecou a trabalhar: a_fazer | em_revisao -> em_andamento. */

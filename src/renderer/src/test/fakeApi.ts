@@ -23,7 +23,7 @@ import { isArchivedWorkflowStatus, taskStatusKey, type CustomStatusBehavior } fr
 import { DEFAULT_STATUS_DEFS } from '../store/statusDefs'
 import { describeTaskWait } from '@shared/taskWorkflow'
 import type {
-  TaskProcessState,
+  TaskTerminal,
   EclipseApi,
   IpcCommandChannel,
   IpcEventChannel,
@@ -218,9 +218,18 @@ export class FakeApi implements EclipseApi {
   /** Lista devolvida por tasks.running. */
   running: RunningTask[] = []
 
-  /** Processos das abas Iniciar e Terminal, por `${taskId}:${kind}`. */
-  readonly processes = new Map<string, TaskProcessState>()
-  private processSeq = 0
+  /** Terminais por tarefa (aba Terminal). */
+  readonly terminals = new Map<string, TaskTerminal[]>()
+  private terminalSeq = 0
+
+  /** Muda o estado de um terminal e avisa a tela, como o main faz. */
+  setTerminal(taskId: string, id: string, patch: Partial<TaskTerminal>): void {
+    const list = (this.terminals.get(taskId) ?? []).map((t) =>
+      t.id === id ? { ...t, ...patch } : t,
+    )
+    this.terminals.set(taskId, list)
+    this.emit('taskTerminals.changed', { taskId, terminals: list })
+  }
 
   /** Home devolvida em projects.summary. */
   homeDir = '/home/vings'
@@ -415,47 +424,48 @@ export class FakeApi implements EclipseApi {
       case 'terminal.write':
       case 'terminal.resize':
         return undefined
-      case 'tasks.setStartCommand': {
-        const task = d.tasks.find((t) => t.id === input.taskId)
-        if (!task) throw new Error('tarefa inexistente no fake')
-        task.startCommand = input.command as string | null
-        task.startDir = input.dir as string | null
-        this.emitDomain({ type: 'task.upserted', task: { ...task } })
-        return task
+      case 'taskTerminals.list':
+        return this.terminals.get(String(input.taskId)) ?? []
+      case 'taskTerminals.open': {
+        const taskId = String(input.taskId)
+        const n = ++this.terminalSeq
+        const terminal: TaskTerminal = {
+          id: `term-${n}`,
+          taskId,
+          title:
+            (input.title as string | undefined) ??
+            (input.command ? String(input.command) : 'Shell'),
+          command: (input.command as string | undefined) ?? null,
+          shortcutId: (input.shortcutId as string | undefined) ?? null,
+          status: 'running',
+          exitCode: null,
+          ptyId: `pty-term-${n}`,
+          createdAt: T0 + n,
+        }
+        const list = [...(this.terminals.get(taskId) ?? []), terminal]
+        this.terminals.set(taskId, list)
+        this.emit('taskTerminals.changed', { taskId, terminals: list })
+        return terminal
       }
-      case 'taskProcess.attach':
-      case 'taskProcess.start':
-      case 'taskProcess.stop': {
-        const key = `${String(input.taskId)}:${String(input.kind)}`
-        const cur = this.processes.get(key)
-        if (channel === 'taskProcess.stop') {
-          if (cur) this.processes.set(key, { ...cur, alive: false, exited: true, exitCode: 0 })
-          return undefined
-        }
-        if (channel === 'taskProcess.start' && (!cur?.alive || input.restart)) {
-          this.processes.set(key, {
-            ptyId: `tp-${key}-${++this.processSeq}`,
-            alive: true,
-            cols: 80,
-            rows: 24,
-            scrollback: '',
-            exitCode: null,
-            exited: false,
-            cwd: '/repo/wt',
-          })
-        }
-        return (
-          this.processes.get(key) ?? {
-            ptyId: null,
-            alive: false,
-            cols: 80,
-            rows: 24,
-            scrollback: '',
-            exitCode: null,
-            exited: false,
-            cwd: '/repo/wt',
-          }
+      case 'taskTerminals.close': {
+        const taskId = String(input.taskId)
+        const list = (this.terminals.get(taskId) ?? []).filter((t) => t.id !== input.terminalId)
+        this.terminals.set(taskId, list)
+        this.emit('taskTerminals.changed', { taskId, terminals: list })
+        return undefined
+      }
+      case 'taskTerminals.attach': {
+        const terminal = (this.terminals.get(String(input.taskId)) ?? []).find(
+          (t) => t.id === input.terminalId,
         )
+        if (!terminal) throw new Error('terminal inexistente no fake')
+        return {
+          terminal,
+          cols: 80,
+          rows: 24,
+          scrollback: d.scrollback[terminal.ptyId] ?? '',
+          cwd: '/repo/wt',
+        }
       }
       case 'tasks.create': {
         const task = makeTask(`t-new-${d.tasks.length + 1}`, String(input.title), {

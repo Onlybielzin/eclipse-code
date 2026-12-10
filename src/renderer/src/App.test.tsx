@@ -403,7 +403,7 @@ describe('tela de 3 colunas', () => {
     // Clicar na tarefa volta para o Líder e tira as abas.
     fireEvent.click(screen.getByTestId('task-t1'))
     expect(screen.queryByRole('tab', { name: 'Entrega' })).toBeNull()
-    expect(within(middle()).getByText('Líder · terminal')).toBeTruthy()
+    expect(within(middle()).getByTestId('mid-status')).toBeTruthy()
     // O xterm nao foi recriado ao trocar de aba: so um leader.ensure para t1.
     expect(
       api.callsTo('leader.ensure').filter((c) => (c as { taskId: string }).taskId === 't1'),
@@ -545,10 +545,10 @@ describe('tela de 3 colunas', () => {
     await waitFor(() => expect(within(middle()).getByTestId('shell-terminal')).toBeTruthy())
     expect(api.callsTo('leader.ensure')).not.toContainEqual({ taskId: 't-new-4' })
     expect(
-      within(middle())
+      within(screen.getByRole('tablist', { name: 'Visão do meio' }))
         .getAllByRole('tab')
         .map((t) => t.textContent),
-    ).toEqual(['Terminal', 'Iniciar'])
+    ).toEqual(['Terminal'])
   })
 
   it('Time na pasta do projeto: aviso âmbar e envia useWorktree false', async () => {
@@ -1771,104 +1771,143 @@ describe('Atualização e novidades', () => {
   })
 })
 
-describe('abas Iniciar e Terminal', () => {
-  it('sem subtarefa: Líder, Iniciar e Terminal; com subtarefa: cinco abas', async () => {
-    await renderApp()
-    const names = () => screen.getAllByRole('tab').map((t) => t.textContent)
-    expect(names()).toEqual(['Visão', 'Líder', 'Iniciar', 'Terminal', 'Revisão'])
+describe('abas do meio e vários terminais', () => {
+  let store: AppStore
+  const names = () => screen.getAllByRole('tab').map((t) => t.textContent?.trim())
+  const strip = () => screen.getByRole('tablist', { name: 'Terminais da tarefa' })
+
+  it('abas na ordem nova, sem Iniciar, cada uma com ícone e texto', async () => {
+    store = (await renderApp()).store
+    const outer = screen.getByRole('tablist', { name: 'Visão do meio' })
+    expect(names()).toEqual(['Visão', 'Líder', 'Terminal', 'Revisão'])
+    for (const tab of within(outer).getAllByRole('tab')) {
+      expect(tab.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+      expect(tab.textContent?.trim().length).toBeGreaterThan(0)
+    }
     fireEvent.click(screen.getByTestId('subtask-d1'))
     await within(middle()).findByTestId('delivery')
-    expect(names()).toEqual([
-      'Entrega',
-      'Atividade',
-      'Visão',
-      'Líder',
-      'Iniciar',
-      'Terminal',
-      'Revisão',
-    ])
+    expect(names()).toEqual(['Entrega', 'Atividade', 'Visão', 'Líder', 'Terminal', 'Revisão'])
   })
 
   it('o terminal do Líder continua montado ao trocar de aba', async () => {
-    await renderApp()
+    store = (await renderApp()).store
     await within(middle()).findByTestId('xterm')
-    fireEvent.click(screen.getByRole('tab', { name: 'Iniciar' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Revisão' }))
     expect(within(middle()).getByTestId('leader-terminal').closest('[hidden]')).not.toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Líder' }))
     expect(api.callsTo('leader.ensure')).toHaveLength(1)
   })
 
-  it('primeiro uso: formulário salva o comando e inicia; depois Parar', async () => {
-    await renderApp()
-    fireEvent.click(screen.getByRole('tab', { name: 'Iniciar' }))
-    expect(within(middle()).getByText('Como iniciar esta tarefa?')).toBeTruthy()
-    fireEvent.change(within(middle()).getByLabelText('Comando'), { target: { value: 'pnpm dev' } })
-    fireEvent.change(within(middle()).getByLabelText(/^Pasta/), { target: { value: 'apps/web' } })
-    fireEvent.click(within(middle()).getByRole('button', { name: 'Salvar e iniciar' }))
-
-    await within(middle()).findByText('rodando · pnpm dev')
-    expect(api.callsTo('tasks.setStartCommand')).toContainEqual({
-      taskId: 't1',
-      command: 'pnpm dev',
-      dir: 'apps/web',
-    })
-    expect(api.callsTo('taskProcess.start')).toContainEqual({
-      taskId: 't1',
-      kind: 'start',
-      restart: false,
-    })
-
-    fireEvent.click(within(middle()).getByRole('button', { name: 'Reiniciar' }))
-    await waitFor(() =>
-      expect(api.callsTo('taskProcess.start')).toContainEqual({
-        taskId: 't1',
-        kind: 'start',
-        restart: true,
-      }),
-    )
-    fireEvent.click(within(middle()).getByRole('button', { name: 'Parar' }))
-    expect(api.callsTo('taskProcess.stop')).toContainEqual({ taskId: 't1', kind: 'start' })
-  })
-
-  it('comando salvo e parado: botão Iniciar, comando e Editar comando', async () => {
-    const data = mockupData()
-    data.tasks[0]!.startCommand = 'pnpm dev'
-    await renderApp(data)
-    fireEvent.click(screen.getByRole('tab', { name: 'Iniciar' }))
-    const idle = await within(middle()).findByTestId('start-idle')
-    expect(idle.textContent).toContain('pnpm dev')
-    expect(within(idle).getByRole('button', { name: 'Editar comando' })).toBeTruthy()
-    fireEvent.click(within(idle).getByRole('button', { name: 'Iniciar' }))
-    await within(middle()).findByTestId('start-running')
-  })
-
-  it('Terminal abre o shell no primeiro clique e manda a digitação ao pty', async () => {
-    await renderApp()
-    expect(api.callsTo('taskProcess.start')).toHaveLength(0)
+  it('abrir a aba Terminal sem terminal abre um Shell e manda a digitação ao pty', async () => {
+    store = (await renderApp()).store
+    expect(api.callsTo('taskTerminals.open')).toHaveLength(0)
     fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }))
-    await waitFor(() =>
-      expect(api.callsTo('taskProcess.start')).toContainEqual({
-        taskId: 't1',
-        kind: 'shell',
-        restart: false,
-      }),
-    )
-    const input = xtermInputs.at(-1)
-    await waitFor(() => expect(within(middle()).getByText(/Pasta: \/repo\/wt/)).toBeTruthy())
-    input?.('ls\r')
+    await waitFor(() => expect(api.callsTo('taskTerminals.open')).toEqual([{ taskId: 't1' }]))
+    await within(strip()).findByRole('tab', { name: /Shell/ })
+    await waitFor(() => expect(api.callsTo('taskTerminals.attach')).toHaveLength(1))
+    await waitFor(() => expect(xtermInputs.length).toBeGreaterThan(0))
+    xtermInputs.at(-1)?.('ls\r')
     await waitFor(() =>
       expect(api.callsTo('terminal.write')).toContainEqual({
-        sessionId: expect.stringContaining('tp-t1:shell'),
+        sessionId: 'pty-term-1',
         data: 'ls\r',
       }),
     )
+  })
+
+  it('+ abre outro shell e o evento changed atualiza a faixa', async () => {
+    store = (await renderApp()).store
+    fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }))
+    await within(strip()).findByRole('tab', { name: /Shell/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Novo terminal' }))
+    await waitFor(() => expect(within(strip()).getAllByRole('tab')).toHaveLength(2))
     act(() =>
-      api.emit('terminal.exit', {
-        sessionId: (api.processes.get('t1:shell') as { ptyId: string }).ptyId,
-        exitCode: 0,
-        signal: null,
+      api.emit('taskTerminals.changed', {
+        taskId: 't1',
+        terminals: [
+          {
+            id: 'x1',
+            taskId: 't1',
+            title: 'pnpm dev',
+            command: 'pnpm dev',
+            shortcutId: null,
+            status: 'running',
+            exitCode: null,
+            ptyId: 'pty-x1',
+            createdAt: 1,
+          },
+        ],
       }),
     )
-    expect(within(middle()).getByRole('button', { name: 'Novo shell' })).toBeTruthy()
+    await waitFor(() =>
+      expect(
+        within(strip())
+          .getAllByRole('tab')
+          .map((t) => t.textContent),
+      ).toEqual(['pnpm dev (rodando)']),
+    )
+  })
+
+  it('fechar terminal rodando pede confirmação com o comando; parado fecha direto', async () => {
+    store = (await renderApp()).store
+    fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }))
+    await within(strip()).findByRole('tab', { name: /Shell/ })
+    await act(async () => {
+      await store.openTerminal('t1', { command: 'pnpm dev', title: 'dev' })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar terminal dev' }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog.textContent).toContain('pnpm dev')
+    expect(api.callsTo('taskTerminals.close')).toHaveLength(0)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar terminal dev' }))
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Fechar terminal' }),
+    )
+    await waitFor(() => expect(api.callsTo('taskTerminals.close')).toHaveLength(1))
+
+    act(() => api.setTerminal('t1', 'term-1', { status: 'exited', exitCode: 0 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar terminal Shell' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await waitFor(() => expect(api.callsTo('taskTerminals.close')).toHaveLength(2))
+  })
+
+  it('terminal que saiu mostra o código e Rodar de novo abre outro e fecha este', async () => {
+    store = (await renderApp()).store
+    await act(async () => {
+      await store.openTerminal('t1', { command: 'pnpm test', title: 'testes' })
+    })
+    await within(strip()).findByRole('tab', { name: /testes/ })
+    act(() => api.setTerminal('t1', 'term-1', { status: 'exited', exitCode: 2 }))
+    await screen.findByText('O comando terminou com código 2.')
+    fireEvent.click(screen.getByRole('button', { name: 'Rodar de novo' }))
+    await waitFor(() =>
+      expect(api.callsTo('taskTerminals.open')).toContainEqual({
+        taskId: 't1',
+        command: 'pnpm test',
+        title: 'testes',
+      }),
+    )
+    await waitFor(() =>
+      expect(api.callsTo('taskTerminals.close')).toContainEqual({
+        taskId: 't1',
+        terminalId: 'term-1',
+      }),
+    )
+  })
+
+  it('openTerminal seleciona a aba Terminal e o terminal novo', async () => {
+    store = (await renderApp()).store
+    expect(screen.getByRole('tab', { name: 'Líder' }).getAttribute('aria-selected')).toBe('true')
+    await act(async () => {
+      await store.openTerminal('t1', { command: 'ls', shortcutId: 's1' })
+    })
+    expect(screen.getByRole('tab', { name: 'Terminal' }).getAttribute('aria-selected')).toBe('true')
+    expect(store.getState().selectedTerminal['t1']).toBe('term-1')
+    await act(async () => {
+      await store.openTerminal('t1')
+    })
+    expect(store.getState().selectedTerminal['t1']).toBe('term-2')
   })
 })

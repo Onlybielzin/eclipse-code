@@ -20,7 +20,7 @@
  *       (unica excecao: a espera automatica por inatividade, ligada na configuracao, em TeamCoordinator.standbyIdleTasks); lancado, cancelado ou personalizado 'done' <=> arquivada (W3).
  */
 import { DEFAULT_ROLES } from './defaultRoles'
-import { basename, isAbsolute, resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
   DomainError,
@@ -917,27 +917,6 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       throw new DomainError('conflict', 'já existe um status com esse nome', { param: 'name' })
     }
     return name
-  }
-
-  setTaskStartCommand(id: TaskId, command: string | null, dir: string | null): Task {
-    if (dir && (isAbsolute(dir) || dir.split(/[\\/]+/).includes('..'))) {
-      throw new DomainError(
-        'invalid_input',
-        'a pasta precisa ser relativa e ficar dentro da worktree',
-      )
-    }
-    return this.write(() => {
-      const task = this.getTask(id)
-      const next: Task = {
-        ...task,
-        startCommand: command,
-        startDir: command ? dir : null,
-        updatedAt: this.clock.now(),
-      }
-      this.store.updateTask(next)
-      this.emit({ type: 'task.upserted', task: next })
-      return next
-    })
   }
 
   renameTask(id: TaskId, name: string): Task {

@@ -48,7 +48,7 @@ function setup(
     /** Runtime ACP dos Lideres (chat). Sem ele todo Lider abre no pty. */
     leaderAgents?: MemberRuntime
     limits?: () => AgentLimits
-    taskProcesses?: { stopTask(taskId: string): void }
+    taskTerminals?: { stopTask(taskId: string): void }
     /** Cria worktree falsa (padrao: o teste nao deveria criar). */
     withWorktrees?: boolean
     /** Faz o fastForwardToBase falhar com esta mensagem. */
@@ -194,7 +194,7 @@ function setup(
     leaderNotices: turnRelay,
     onLeaderActivity: (taskId, activity) => activityEvents.push({ taskId, activity }),
     now: () => clock.now(),
-    ...(options.taskProcesses ? { taskProcesses: options.taskProcesses } : {}),
+    ...(options.taskTerminals ? { taskTerminals: options.taskTerminals } : {}),
     ...(options.limits ? { limits: options.limits } : {}),
   })
 
@@ -430,10 +430,10 @@ describe('tarefa Terminal (avulso sem agente)', () => {
 describe('processos das abas Iniciar e Terminal', () => {
   it('arquivar e lançar a tarefa param os processos dela', async () => {
     const stopped: string[] = []
-    const h = setup({ taskProcesses: { stopTask: (id) => void stopped.push(id) } })
+    const h = setup({ taskTerminals: { stopTask: (id) => void stopped.push(id) } })
     await h.coordinator.archiveTask(h.fx.task.id, { removeWorktree: false })
     expect(stopped).toEqual([h.fx.task.id])
-    const h2 = setup({ taskProcesses: { stopTask: (id) => void stopped.push(id) } })
+    const h2 = setup({ taskTerminals: { stopTask: (id) => void stopped.push(id) } })
     await h2.coordinator.setTaskStatus(h2.fx.task.id, 'lancado')
     expect(stopped).toEqual([h.fx.task.id, h2.fx.task.id])
   })
@@ -810,7 +810,7 @@ describe('status da tarefa', () => {
       close: async (id: string) => void closed.push(id),
       dispose: async () => undefined,
     } as unknown as MemberRuntime
-    const h = setup({ members, taskProcesses: { stopTask: (id) => void stopped.push(id) } })
+    const h = setup({ members, taskTerminals: { stopTask: (id) => void stopped.push(id) } })
     await h.coordinator.ensureLeader(h.fx.task.id)
     const working = seedWorkingSubtask(h.tasks, h.fx)
     const task = await h.coordinator.setTaskStatus(h.fx.task.id, 'em_espera')
@@ -1085,7 +1085,6 @@ describe('pergunta respondida no terminal do Líder', () => {
         coordinator: h.coordinator,
         brain: {} as AppServices['brain'],
         worktrees: {} as AppServices['worktrees'],
-        taskProcesses: { owns: () => false } as unknown as AppServices['taskProcesses'],
         taskTerminals: { owns: () => false } as unknown as AppServices['taskTerminals'],
       }),
     )

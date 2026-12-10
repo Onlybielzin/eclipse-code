@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   isTerminalTask,
   taskStatusKey,
@@ -19,31 +20,66 @@ import { LeaderTerminal } from './LeaderTerminal'
 import { OverviewView } from './OverviewView'
 import { FollowStar } from './FollowStar'
 import { ReviewTab } from './ReviewTab'
-import { ShellTab, StartTab } from './TaskProcessTab'
+import { TaskTerminalsTab } from './TaskTerminalsTab'
 import { TaskStatusMenu } from './TaskStatusMenu'
 import { TaskWaiting } from './TaskWaiting'
 
 const LEADER_TABS: { id: MidTab; label: string }[] = [
   { id: 'overview', label: 'Visão' },
   { id: 'leader', label: 'Líder' },
-  { id: 'start', label: 'Iniciar' },
   { id: 'terminal', label: 'Terminal' },
   { id: 'review', label: 'Revisão' },
 ]
 // Visão só existe para tarefa com time (a capa do fluxo do Líder).
 const SOLO_TABS = LEADER_TABS.filter((t) => t.id !== 'overview')
-const TERMINAL_TABS: { id: MidTab; label: string }[] = [
-  { id: 'terminal', label: 'Terminal' },
-  { id: 'start', label: 'Iniciar' },
-]
+const TERMINAL_TABS: { id: MidTab; label: string }[] = [{ id: 'terminal', label: 'Terminal' }]
 const SUBTASK_TABS: { id: MidTab; label: string }[] = [
   { id: 'delivery', label: 'Entrega' },
   { id: 'activity', label: 'Atividade' },
   ...LEADER_TABS,
 ]
 
+const ICONS: Record<MidTab, ReactNode> = {
+  overview: <path d="M2 3h12M2 8h12M2 13h8" />,
+  leader: <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />,
+  terminal: <path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5M8 10h3" />,
+  review: (
+    <path d="M4 2.5v11M4 5a2 2 0 1 0 0-.01M12 13.5a2 2 0 1 0 0-.01M12 11.5V8a2.5 2.5 0 0 0-2.5-2.5H7" />
+  ),
+  delivery: <path d="M2.5 5.5l5.5-3 5.5 3v5l-5.5 3-5.5-3zM2.5 5.5L8 8.5l5.5-3M8 8.5v5" />,
+  activity: <path d="M1.5 8h3l2-5 3 10 2-5h3" />,
+}
+
+function TabIcon({ id }: { id: MidTab }) {
+  return (
+    <svg
+      className="tab-ico"
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {ICONS[id]}
+    </svg>
+  )
+}
+
 /** Escolhe a tela do Lider pelo tipo da sessao: 'leader-acp' vira chat, o resto segue no terminal. */
-function LeaderPane({ task, question }: { task: Task; question: UserQuestion | null }) {
+function LeaderPane({
+  task,
+  question,
+  slot,
+}: {
+  task: Task
+  question: UserQuestion | null
+  /** Lugar no topo do meio onde a troca chat/terminal aparece (so com a aba Líder aberta). */
+  slot: HTMLElement | null
+}) {
   const store = useStore()
   const [session, setSession] = useState<Session | null>(null)
   const [failed, setFailed] = useState(false)
@@ -93,26 +129,30 @@ function LeaderPane({ task, question }: { task: Task; question: UserQuestion | n
     else setSwitchError(result.error)
     setSwitching(false)
   }
-  const bar = canSwitch && (
-    <div className="leader-bar">
-      <button
-        type="button"
-        className="ghost"
-        disabled={switching || blocked}
-        onClick={() => void switchMode()}
-      >
-        {switching ? 'Trocando...' : chat ? 'Abrir no terminal' : 'Voltar para o chat'}
-      </button>
-      {blocked && !switching && (
-        <span className="leader-bar-note">Espere o Líder terminar o turno ou aperte Parar.</span>
-      )}
-      {switchError && (
-        <span className="leader-bar-note bad" role="alert">
-          {switchError}
-        </span>
-      )}
-    </div>
-  )
+  const bar =
+    canSwitch &&
+    slot &&
+    createPortal(
+      <div className="leader-bar">
+        <button
+          type="button"
+          className="ghost"
+          disabled={switching || blocked}
+          onClick={() => void switchMode()}
+        >
+          {switching ? 'Trocando...' : chat ? 'Abrir no terminal' : 'Voltar para o chat'}
+        </button>
+        {blocked && !switching && (
+          <span className="leader-bar-note">Espere o Líder terminar o turno ou aperte Parar.</span>
+        )}
+        {switchError && (
+          <span className="leader-bar-note bad" role="alert">
+            {switchError}
+          </span>
+        )}
+      </div>,
+      slot,
+    )
   if (chat)
     return (
       <>
@@ -160,6 +200,7 @@ export function MiddlePane() {
 
   // Em espera nao abre o Lider so por estar selecionada: o usuario clica em Retomar.
   const [resumedId, setResumedId] = useState<string | null>(null)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   const statusDefs = useAppState((s) => s.statusDefs)
   // Em espera, ou personalizado cujo status para os agentes: a tela oferece Retomar.
   const standby =
@@ -192,17 +233,16 @@ export function MiddlePane() {
     )
   }
 
-  // Terminal não tem Líder: qualquer aba que não seja Iniciar mostra o shell.
+  // Terminal não tem Líder: qualquer aba mostra o shell.
   const terminalOnly = !subtask && isTerminalTask(task)
   // Visão não existe em avulsa: a aba guardada de outra tarefa cai no Líder.
-  const tab =
-    terminalOnly && storeTab !== 'start'
-      ? 'terminal'
-      : storeTab === 'overview' && task.kind !== 'team'
-        ? 'leader'
-        : storeTab
+  const tab = terminalOnly
+    ? 'terminal'
+    : storeTab === 'overview' && task.kind !== 'team'
+      ? 'leader'
+      : storeTab
   const overviewTab = tab === 'overview'
-  const procTab = tab === 'start' || tab === 'terminal'
+  const procTab = tab === 'terminal'
   const reviewTab = tab === 'review' && !terminalOnly
   const showLeader = subtask ? tab === 'leader' : !procTab && !reviewTab && !overviewTab
   const tabs = subtask
@@ -212,56 +252,49 @@ export function MiddlePane() {
       : task.kind === 'team'
         ? LEADER_TABS
         : SOLO_TABS
-  const midTitle = overviewTab
-    ? 'Visão'
-    : reviewTab
-      ? 'Revisão'
-      : procTab
-        ? tab === 'start'
-          ? 'Iniciar'
-          : 'Terminal'
-        : null
-  const leaderTitle = task.kind === 'team' ? 'Líder · terminal' : 'Terminal'
 
   return (
     <section className="col col-mid" aria-label="Centro">
-      <div className="colhead">
-        <span className="mid-title">
-          {!full && !subtask && (
-            <span className="mid-prompt" aria-hidden="true">
-              ›_
-            </span>
+      <div className="colhead mid-head">
+        <div className="mid-row">
+          {full ? (
+            <>
+              <span className="mid-title">{fullTitle}</span>
+              {closeBrain}
+            </>
+          ) : (
+            <>
+              <span className="mid-task">{subtask ? subtask.title : task.name}</span>
+              {!subtask && (
+                <span className="mid-status" data-testid="mid-status">
+                  <TaskStatusMenu
+                    variant="pill"
+                    status={taskStatusKey(task)}
+                    taskTitle={task.name}
+                    onChange={(status) => void store.setTaskStatus(task.id, status)}
+                  />
+                  <FollowStar taskId={task.id} taskName={task.name} />
+                </span>
+              )}
+              <span className="sp mid-action" ref={setSlot} />
+            </>
           )}
-          {full ? fullTitle : (midTitle ?? (subtask ? subtask.title : leaderTitle))}
-        </span>
-        {full && closeBrain}
-        {!full && !subtask && (
-          <span className="mid-status" data-testid="mid-status">
-            <TaskStatusMenu
-              variant="pill"
-              status={taskStatusKey(task)}
-              taskTitle={task.name}
-              onChange={(status) => void store.setTaskStatus(task.id, status)}
-            />
-            <FollowStar taskId={task.id} taskName={task.name} />
-          </span>
-        )}
-        {!full && !subtask && <span className="mid-task">{task.name}</span>}
+        </div>
         {!full && (
-          <span className="sp tabs" role="tablist" aria-label="Visão do meio">
+          <div className="mid-tabs" role="tablist" aria-label="Visão do meio">
             {tabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 role="tab"
                 aria-selected={tab === t.id}
-                aria-pressed={tab === t.id}
                 onClick={() => store.setMidTab(t.id)}
               >
+                <TabIcon id={t.id} />
                 {t.label}
               </button>
             ))}
-          </span>
+          </div>
         )}
       </div>
       <div className="mid">
@@ -290,7 +323,12 @@ export function MiddlePane() {
                 </button>
               </div>
             ) : (
-              <LeaderPane key={task.id} task={task} question={leaderQuestion} />
+              <LeaderPane
+                key={task.id}
+                task={task}
+                question={leaderQuestion}
+                slot={showLeader && !full ? slot : null}
+              />
             )}
           </div>
         )}
@@ -298,10 +336,8 @@ export function MiddlePane() {
           <div className="mid-layer">
             {task.status === 'archived' ? (
               <div className="empty">Tarefa arquivada: os processos foram parados.</div>
-            ) : tab === 'start' ? (
-              <StartTab key={task.id} task={task} />
             ) : (
-              <ShellTab key={task.id} task={task} />
+              <TaskTerminalsTab key={task.id} task={task} />
             )}
           </div>
         )}

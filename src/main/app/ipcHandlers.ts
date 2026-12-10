@@ -28,10 +28,7 @@ export interface IpcHandlerOptions {
 }
 
 export function createIpcHandlers(
-  services: Pick<
-    AppServices,
-    'tasks' | 'coordinator' | 'brain' | 'taskProcesses' | 'taskTerminals' | 'worktrees'
-  >,
+  services: Pick<AppServices, 'tasks' | 'coordinator' | 'brain' | 'taskTerminals' | 'worktrees'>,
   options: IpcHandlerOptions = {},
 ): Omit<
   IpcCommandHandlers,
@@ -47,7 +44,7 @@ export function createIpcHandlers(
   | 'remote.rotateToken'
   | 'remote.testNotify'
 > {
-  const { tasks, coordinator, brain, taskProcesses, taskTerminals, worktrees } = services
+  const { tasks, coordinator, brain, taskTerminals, worktrees } = services
   const homeDir = options.homeDir ?? homedir()
   const attachmentsDir = options.attachmentsDir ?? join(tmpdir(), 'eclipse-code-attachments')
   // Pasta da revisao: a worktree da tarefa, ou a raiz do projeto (mistura o trabalho de outras tarefas).
@@ -165,25 +162,15 @@ export function createIpcHandlers(
         description: c.description,
       })),
     'terminal.attach': async (input) => coordinator.attachTerminal(input.sessionId),
-    // Processos das abas Iniciar e Terminal usam o ptyId como sessionId.
+    // Terminais da aba Terminal usam o ptyId como sessionId.
     'terminal.write': async (input) =>
-      taskProcesses.owns(input.sessionId)
-        ? taskProcesses.write(input.sessionId, input.data)
-        : taskTerminals.owns(input.sessionId)
-          ? taskTerminals.write(input.sessionId, input.data)
-          : coordinator.writeTerminal(input.sessionId, input.data),
+      taskTerminals.owns(input.sessionId)
+        ? taskTerminals.write(input.sessionId, input.data)
+        : coordinator.writeTerminal(input.sessionId, input.data),
     'terminal.resize': async (input) =>
-      taskProcesses.owns(input.sessionId)
-        ? taskProcesses.resize(input.sessionId, input.cols, input.rows)
-        : taskTerminals.owns(input.sessionId)
-          ? taskTerminals.resize(input.sessionId, input.cols, input.rows)
-          : coordinator.resizeTerminal(input.sessionId, input.cols, input.rows),
-
-    'tasks.setStartCommand': async (input) =>
-      tasks.setTaskStartCommand(input.taskId, input.command, input.dir),
-    'taskProcess.attach': async (input) => taskProcesses.attach(input.taskId, input.kind),
-    'taskProcess.start': (input) => taskProcesses.start(input.taskId, input.kind, input.restart),
-    'taskProcess.stop': async (input) => taskProcesses.stop(input.taskId, input.kind),
+      taskTerminals.owns(input.sessionId)
+        ? taskTerminals.resize(input.sessionId, input.cols, input.rows)
+        : coordinator.resizeTerminal(input.sessionId, input.cols, input.rows),
 
     'taskTerminals.list': async (input) => taskTerminals.list(input.taskId),
     'taskTerminals.open': (input) =>

@@ -41,7 +41,7 @@ import {
   type RecoveryReport,
   type SqliteTaskService,
 } from '../tasks'
-import { createPtyHost, TaskProcesses, TaskTerminals, type PtyHostOptions } from '../terminal'
+import { createPtyHost, TaskTerminals, type PtyHostOptions } from '../terminal'
 import { createWorktreeService } from '../worktree'
 import { AppTeamCoordinator, silentLogger, type AppLogger } from './teamCoordinator'
 import { createUserAlerts, type SystemNotifier, type UserAlerts } from './userAlerts'
@@ -92,7 +92,6 @@ export interface AppServices {
   tasks: SqliteTaskService
   coordinator: AppTeamCoordinator
   ptyHost: PtyHost
-  taskProcesses: TaskProcesses
   taskTerminals: TaskTerminals
   worktrees: WorktreeService
   leader: LeaderModule
@@ -244,11 +243,6 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
         error: error instanceof Error ? error.message : String(error),
       }),
   })
-  const taskProcesses = new TaskProcesses({
-    ptyHost,
-    tasks,
-    ...(options.terminalSize ? { size: options.terminalSize } : {}),
-  })
   const taskTerminals = new TaskTerminals({
     ptyHost,
     tasks,
@@ -273,12 +267,7 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
   const coordinator = new AppTeamCoordinator({
     tasks,
     ptyHost,
-    taskProcesses: {
-      stopTask: (taskId) => {
-        taskProcesses.stopTask(taskId)
-        taskTerminals.stopTask(taskId)
-      },
-    },
+    taskTerminals,
     leader,
     members,
     ...(options.acpLeaders === false ? {} : { leaderAgents }),
@@ -357,18 +346,11 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
   const offs: Unsubscribe[] = [
     tasks.subscribe((envelope) => emitUi({ channel: 'domain.event', payload: envelope })),
     ptyHost.onData((ptyId, data) => {
-      // Processo de aba nao tem Session: o ptyId faz de sessionId.
+      // Terminal de aba nao tem Session: o ptyId faz de sessionId.
       const sessionId =
-        coordinator.sessionForPty(ptyId) ??
-        (taskProcesses.owns(ptyId) || taskTerminals.owns(ptyId) ? ptyId : null)
+        coordinator.sessionForPty(ptyId) ?? (taskTerminals.owns(ptyId) ? ptyId : null)
       if (sessionId) emitUi({ channel: 'terminal.data', payload: { sessionId, data } })
     }),
-    taskProcesses.onExit((ptyId, exit) =>
-      emitUi({
-        channel: 'terminal.exit',
-        payload: { sessionId: ptyId, exitCode: exit.exitCode, signal: exit.signal },
-      }),
-    ),
     taskTerminals.onExit((ptyId, exit) =>
       emitUi({
         channel: 'terminal.exit',
@@ -395,7 +377,6 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     tasks,
     coordinator,
     ptyHost,
-    taskProcesses,
     taskTerminals,
     worktrees,
     leader,
@@ -422,7 +403,6 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
         await coordinator.shutdown()
         turnRelay.stop()
         for (const off of offs.splice(0)) off()
-        taskProcesses.dispose()
         taskTerminals.dispose()
         uiListeners.clear()
         await bridge.stop()

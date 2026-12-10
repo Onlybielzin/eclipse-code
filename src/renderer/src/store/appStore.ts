@@ -40,6 +40,7 @@ import type {
   PickedFolder,
   ProjectsSummary,
   SubtaskDetail,
+  TaskTerminal,
   UpdateCheck,
   UpdateState,
   UserNotice,
@@ -88,8 +89,7 @@ function readBrainLook(): BrainLook {
 /** Coluna visivel no layout de celular. */
 export type MobileCol = 'tasks' | 'middle' | 'subtasks'
 
-export type MidTab =
-  'overview' | 'leader' | 'delivery' | 'activity' | 'start' | 'terminal' | 'review'
+export type MidTab = 'overview' | 'leader' | 'delivery' | 'activity' | 'terminal' | 'review'
 
 export interface AppState {
   status: 'loading' | 'ready'
@@ -106,6 +106,10 @@ export interface AppState {
   selectedTaskId: string | null
   selectedSubtaskId: string | null
   midTab: MidTab
+  /** Terminais da aba Terminal por tarefa; o main manda a lista inteira a cada mudanca. */
+  terminals: Record<string, TaskTerminal[]>
+  /** Terminal em foco na faixa interna, por tarefa (id). */
+  selectedTerminal: Record<string, string | null>
   /** Coluna visivel no celular; no desktop nao muda nada. */
   mobileCol: MobileCol
   /** Cerebro grande aberto no painel do meio (so um motor WebGL por vez). */
@@ -148,6 +152,8 @@ export const initialState: AppState = {
   selectedTaskId: null,
   selectedSubtaskId: null,
   midTab: 'leader',
+  terminals: {},
+  selectedTerminal: {},
   mobileCol: 'tasks',
   brainOpen: false,
   wallOpen: false,
@@ -251,6 +257,8 @@ export class AppStore {
   private readonly lastChat = new Map<string, string | null>()
   private unsubscribe: (() => void) | null = null
   private unsubscribeUpdate: (() => void) | null = null
+  private unsubscribeTerminals: (() => void) | null = null
+  private readonly ensuring = new Set<string>()
   private unsubscribeNotices: (() => void)[] = []
   private runningTimer: ReturnType<typeof setTimeout> | null = null
   /** null ate a primeira carga: ela nao gera aviso. */
@@ -311,6 +319,11 @@ export class AppStore {
     if (this.unsubscribe === null) {
       this.unsubscribe = this.api.on('domain.event', (envelope) => this.applyEnvelope(envelope))
     }
+    if (this.unsubscribeTerminals === null) {
+      this.unsubscribeTerminals = this.api.on('taskTerminals.changed', ({ taskId, terminals }) =>
+        this.applyTerminals(taskId, terminals),
+      )
+    }
     if (this.unsubscribeUpdate === null) {
       this.unsubscribeUpdate = this.api.on('update.state', (update) => this.set({ update }))
     }
@@ -346,6 +359,8 @@ export class AppStore {
   stop(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
+    this.unsubscribeTerminals?.()
+    this.unsubscribeTerminals = null
     this.unsubscribeUpdate?.()
     this.unsubscribeUpdate = null
     for (const off of this.unsubscribeNotices) off()
@@ -671,6 +686,69 @@ export class AppStore {
 
   setMidTab(tab: MidTab): void {
     this.set({ midTab: tab })
+  }
+
+  /** Guarda a lista do main; o foco cai no terminal que sobrou se o escolhido sumiu. */
+  private applyTerminals(taskId: string, terminals: TaskTerminal[]): void {
+    this.set((s) => {
+      const current = s.selectedTerminal[taskId] ?? null
+      const keep = terminals.some((t) => t.id === current)
+      return {
+        terminals: { ...s.terminals, [taskId]: terminals },
+        selectedTerminal: {
+          ...s.selectedTerminal,
+          [taskId]: keep ? current : (terminals.at(-1)?.id ?? null),
+        },
+      }
+    })
+  }
+
+  /** Carrega os terminais da tarefa; sem nenhum, abre um Shell (uma vez por vez). */
+  async ensureTerminals(taskId: string): Promise<void> {
+    if (this.ensuring.has(taskId)) return
+    this.ensuring.add(taskId)
+    try {
+      await this.guard(async () => {
+        const list = await this.call('taskTerminals.list', { taskId })
+        this.applyTerminals(taskId, list)
+        if (list.length === 0) await this.call('taskTerminals.open', { taskId })
+      })
+    } finally {
+      this.ensuring.delete(taskId)
+    }
+  }
+
+  /** Abre um terminal, mostra a aba Terminal e foca o novo. */
+  async openTerminal(
+    taskId: string,
+    options: { command?: string; title?: string; shortcutId?: string } = {},
+  ): Promise<TaskTerminal | null> {
+    this.set({ midTab: 'terminal' })
+    const terminal = await this.guard(() => this.call('taskTerminals.open', { taskId, ...options }))
+    if (!terminal) return null
+    this.set((s) => {
+      const list = s.terminals[taskId] ?? []
+      return {
+        terminals: {
+          ...s.terminals,
+          [taskId]: list.some((t) => t.id === terminal.id) ? list : [...list, terminal],
+        },
+        selectedTerminal: { ...s.selectedTerminal, [taskId]: terminal.id },
+      }
+    })
+    return terminal
+  }
+
+  async closeTerminal(taskId: string, terminalId: string): Promise<void> {
+    await this.guard(() => this.call('taskTerminals.close', { taskId, terminalId }))
+    this.applyTerminals(
+      taskId,
+      (this.state.terminals[taskId] ?? []).filter((t) => t.id !== terminalId),
+    )
+  }
+
+  selectTerminal(taskId: string, terminalId: string): void {
+    this.set((s) => ({ selectedTerminal: { ...s.selectedTerminal, [taskId]: terminalId } }))
   }
 
   findSubtask(subtaskId: string): Subtask | undefined {
