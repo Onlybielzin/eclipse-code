@@ -24,24 +24,23 @@ function FollowRow({ item, current }: { item: RunningTask; current: boolean }) {
         aria-current={current ? 'true' : undefined}
         onClick={() => void store.goToTask(item.projectId, item.taskId)}
       >
-        <span className="rt-name">{item.taskName}</span>
-        <span className="rt-proj">{item.projectName}</span>
-        <span className={`rt-state ${reason ? 'stop' : 'run'}`}>
-          <span aria-hidden="true">{reason ? '❚❚' : '▶'}</span>
-          {reason ? 'Parada' : 'Rodando'}
+        <span className="rt-line">
+          <span className={`rt-dot ${reason ? 'stop' : 'run'}`} aria-hidden="true" />
+          <span className="rt-name">{item.taskName}</span>
         </span>
-        {reason ? (
-          <span className="rt-why">{reason}</span>
-        ) : (
-          <span className="rt-agents">
-            {activeNames(item).map((n) => (
-              <span key={n} className="ag work">
-                <i aria-hidden="true" />
-                {n}
-              </span>
-            ))}
+        <span className="rt-line rt-sub">
+          <span className="rt-proj">{item.projectName}</span>
+          <span className={`rt-detail ${reason ? 'stop' : 'run'}`}>
+            <span className="sr-only">{reason ? 'Parada' : 'Rodando'}</span>
+            {reason ??
+              activeNames(item).map((n, i) => (
+                <span key={n}>
+                  {i > 0 && ', '}
+                  <span>{n}</span>
+                </span>
+              ))}
           </span>
-        )}
+        </span>
       </button>
       <button
         type="button"
