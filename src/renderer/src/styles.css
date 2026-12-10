@@ -1535,6 +1535,21 @@ button:disabled {
 .rt-detail.stop {
   color: var(--warn);
 }
+/* Membro rodando dentro da linha do Seguindo, como na lista de tarefas. */
+.rt-member {
+  padding-left: 13px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.rt-member .ic {
+  flex: none;
+}
+.rt-member-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .sr-only {
   position: absolute;
   width: 1px;

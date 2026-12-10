@@ -1,16 +1,15 @@
 import { useMemo } from 'react'
 import type { RunningTask } from '@shared/running'
+import { STATE_ICON_CLASS } from '../store/format'
 import { orderFollowed, stopReason } from '../store/running'
 import { useAppState, useStore } from '../store/context'
 import { FollowMenu } from './FollowMenu'
 import { PinIcon } from './FollowStar'
 import { SidePanel } from './SidePanels'
 
-/** Quem esta rodando agora: o Lider e os membros em working/submitted. */
-const activeNames = (t: RunningTask): string[] => [
-  ...(t.leader === 'working' ? ['Líder'] : []),
-  ...t.members.filter((m) => m.state === 'working' || m.state === 'submitted').map((m) => m.role),
-]
+/** Membros rodando agora (working/submitted), como a lista de tarefas mostra. */
+const runningMembers = (t: RunningTask) =>
+  t.members.filter((m) => m.state === 'working' || m.state === 'submitted')
 
 function FollowRow({ item, current }: { item: RunningTask; current: boolean }) {
   const store = useStore()
@@ -34,15 +33,18 @@ function FollowRow({ item, current }: { item: RunningTask; current: boolean }) {
           <span className="rt-proj">{item.projectName}</span>
           <span className={`rt-detail ${reason ? 'stop' : 'run'}`}>
             <span className="sr-only">{reason ? 'Parada' : 'Rodando'}</span>
-            {reason ??
-              activeNames(item).map((n, i) => (
-                <span key={n}>
-                  {i > 0 && ', '}
-                  <span>{n}</span>
-                </span>
-              ))}
+            {reason ?? (item.leader === 'working' ? 'Líder trabalhando' : 'Rodando')}
           </span>
         </span>
+        {!reason &&
+          runningMembers(item).map((m) => (
+            <span key={m.subtaskId} className="rt-line rt-member">
+              <i className={`ic ${STATE_ICON_CLASS[m.state]}`} aria-hidden="true" />
+              <span className="rt-member-t">
+                {m.role} · {m.title}
+              </span>
+            </span>
+          ))}
       </button>
       <button
         type="button"

@@ -78,8 +78,9 @@ describe('Seguindo', () => {
     expect(within(rows[0]!).getByText('Parada')).toBeTruthy()
     expect(within(rows[0]!).getByText('Líder e membros pararam')).toBeTruthy()
     expect(within(rows[1]!).getByText('Rodando')).toBeTruthy()
-    expect(within(rows[1]!).getByText('Líder')).toBeTruthy()
-    expect(within(rows[1]!).getByText('Dev')).toBeTruthy()
+    expect(within(rows[1]!).getByText('Líder trabalhando')).toBeTruthy()
+    // Membro rodando aparece em linha própria, como na lista de tarefas.
+    expect(within(rows[1]!).getByText(/^Dev · /)).toBeTruthy()
     expect(screen.getByTestId('panel-running-count').textContent).toBe('1 parada')
   })
 
