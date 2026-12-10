@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.40 - 2026-12-10
+
+- Altura dos blocos Seguindo e Time: arrastar a alça para cima agora aumenta o bloco. Antes o bloco encolhia e o layout quebrava. Se o bloco ficou pequeno, dê duplo clique na alça para voltar ao tamanho padrão.
+
 ## 0.1.39 - 2026-12-10
 
 - Foco do teclado: ao abrir a aba do Líder ou do Terminal, o teclado já vai para o chat ou para o terminal. Se você clicar fora e começar a digitar, a letra cai no chat ou no terminal que está na tela. Com janela, menu ou Configurações abertos, nada muda.
