@@ -2,6 +2,15 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.33 - 2026-12-10
+
+- Aba "Visão" na tarefa: a linha do tempo do trabalho. Mostra o plano do Líder em partes, cada entrega com os arquivos e os testes, os bloqueios e as perguntas. Você responde a pergunta na própria aba.
+- O Líder virou chat. Nas tarefas novas com time e Líder Claude, a aba "Líder" mostra uma conversa no lugar do terminal: o que o Líder escreve, as ferramentas recolhidas numa linha, as subtarefas como cartões e a pergunta aberta.
+- Na caixa do chat: Enter envia, Shift+Enter quebra a linha, "+" anexa imagem ou arquivo (até 5, com até 10 MB cada) e "/" mostra os comandos. Se o Líder estiver trabalhando, a mensagem entra na fila e vai quando ele terminar. O botão "Parar" interrompe o Líder.
+- Responder no chat fecha a pergunta aberta do Líder.
+- Pelo celular, a foto acima de 1 MB é reduzida antes do envio. Outro arquivo acima de 1 MB só vai pelo computador.
+- Tarefas que já estavam abertas, o Líder Codex e o agente avulso continuam no terminal.
+
 ## 0.1.32 - 2026-12-06
 
 - Botão "+ agente" no topo da lista de tarefas: abre o Claude ou o Codex na hora, numa worktree nova, sem título nem perguntas. A seta ao lado escolhe o agente padrão.

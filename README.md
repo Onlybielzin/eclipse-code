@@ -39,7 +39,8 @@ como Dev e Revisor. No fim, ele faz o commit e manda a tarefa para a sua revisã
 
 1. **Você cria a tarefa** num projeto (uma pasta com git).
 2. **O app cria uma worktree e uma branch** só para essa tarefa. O seu checkout principal não muda.
-3. **O Líder abre num terminal** no meio da tela, com `claude` ou `codex`.
+3. **O Líder abre no meio da tela.** O Líder Claude de tarefa com time abre como chat, pelo ACP.
+   O Líder Codex e o agente avulso abrem num terminal, com `codex` ou `claude`.
 4. **O Líder divide o pedido em subtarefas.** Cada membro roda sem terminal, pelo ACP, e
    entrega um resumo, os arquivos mudados e os testes que rodou.
 5. **Quando precisa de você, o Líder pergunta.** A pergunta aparece embaixo do terminal e no
