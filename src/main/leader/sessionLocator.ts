@@ -7,6 +7,7 @@
  * O Lider Claude novo ja nasce com `--session-id` conhecido (claudeSessionIdFor), e o
  * gancho SessionStart confirma o id. A busca por arquivo aqui e o plano B.
  */
+import { realpathSync } from 'node:fs'
 import { open, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
@@ -79,10 +80,22 @@ export function encodeClaudeProjectPath(cwd: string): string {
 
 function claudeProjectDirectories(cwd: string, configDirs: string[]): string[] {
   const absolute = resolve(cwd)
+  // O Claude grava pelo caminho real: cwd por symlink (ex.: worktrees movidas) nao acharia.
+  const paths = [absolute, safeRealpath(absolute)]
   const encodings = [
-    ...new Set([encodeClaudeProjectPath(absolute), absolute.replace(/[:\\/]/g, '-')]),
+    ...new Set(
+      paths.flatMap((path) => [encodeClaudeProjectPath(path), path.replace(/[:\\/]/g, '-')]),
+    ),
   ]
   return encodings.flatMap((encoded) => configDirs.map((dir) => join(dir, 'projects', encoded)))
+}
+
+function safeRealpath(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    return path
+  }
 }
 
 /** Caminho do transcript de uma sessao Claude conhecida, se existir. */
@@ -240,13 +253,14 @@ export async function listCodexSessionFiles(input: {
       }
     }
   }
-  const wantedCwd = resolve(input.cwd)
+  // O Codex grava o cwd real: cwd por symlink so casa pelo realpath.
+  const wantedCwds = new Set([resolve(input.cwd), safeRealpath(resolve(input.cwd))])
   const result: CodexSessionFile[] = []
   for (const filePath of files) {
     const line = await readFirstLine(filePath)
     const meta = line ? parseCodexSessionMeta(line) : null
     if (!meta) continue
-    if (input.sessionId ? meta.sessionId !== input.sessionId : meta.cwd !== wantedCwd) continue
+    if (input.sessionId ? meta.sessionId !== input.sessionId : !wantedCwds.has(meta.cwd)) continue
     result.push({ ...meta, filePath })
   }
   return result
