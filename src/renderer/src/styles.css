@@ -4029,6 +4029,15 @@ button[aria-pressed='true'] > .q-mark {
   flex-direction: column;
   overflow: hidden;
 }
+/* Coluna sem bloco principal aberto: os blocos abertos dividem a altura que sobra, sem
+   rolagem com espaço vazio embaixo. A altura da alça vira o mínimo (ganha do inline). */
+.col[data-side]:not(:has(> .side-panel.grow)) > .side-panel:has(> .side-body) {
+  flex: 1 1 auto;
+}
+.col[data-side]:not(:has(> .side-panel.grow)) > .side-panel > .side-body {
+  flex: 1 1 auto;
+  max-height: none !important;
+}
 .tasks-actions {
   display: flex;
   align-items: center;
