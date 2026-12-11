@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.42 - 2026-12-11
+
+- Chat do Líder: tabela em markdown agora aparece como tabela, com cabeçalho e bordas. Antes o texto saía corrido, com os | à mostra. Tabela larga rola de lado dentro do balão.
+
 ## 0.1.41 - 2026-12-10
 
 - Time: o botão "Time" no topo abre a página do time. Ela mostra quem está trabalhando agora (e quem espera o Líder) e a ficha de cada agente, para ler, editar, criar e remover. O Líder não pode ser removido. O bloco Time saiu da lateral.
