@@ -21,13 +21,24 @@ describe('normalizeLayout', () => {
       right: ['brain', 'tasks', 7],
     })
     expect(out.left).toEqual(['subtasks', 'tasks', 'running'])
-    expect(out.right).toEqual(['brain', 'shortcuts'])
+    expect(out.right).toEqual(['brain', 'processes', 'shortcuts'])
   })
   it('bloco que faltou entra no lado padrão, no fim', () => {
     expect(normalizeLayout({ left: ['brain'], right: ['tasks'] })).toEqual({
       left: ['brain', 'running'],
-      right: ['tasks', 'subtasks', 'shortcuts'],
+      right: ['tasks', 'subtasks', 'processes', 'shortcuts'],
     })
+  })
+})
+
+describe('bloco novo em layout salvo', () => {
+  it('layout salvo sem processes ganha o bloco depois dos outros da direita, no lado padrão', () => {
+    const out = normalizeLayout({
+      left: ['tasks', 'running'],
+      right: ['subtasks', 'shortcuts', 'brain'],
+    })
+    expect(out.right).toEqual(['subtasks', 'shortcuts', 'brain', 'processes'])
+    expect(out.left).toEqual(['tasks', 'running'])
   })
 })
 
@@ -36,7 +47,7 @@ describe('mover', () => {
   it('troca de lado indo para o fim da outra coluna', () => {
     const out = moveToSide(l, 'subtasks', 'left')
     expect(out.left).toEqual(['tasks', 'running', 'subtasks'])
-    expect(out.right).toEqual(['shortcuts', 'brain'])
+    expect(out.right).toEqual(['processes', 'shortcuts', 'brain'])
   })
   it('mesmo lado não muda nada', () => {
     expect(moveToSide(l, 'tasks', 'left')).toBe(l)
@@ -50,7 +61,12 @@ describe('mover', () => {
     expect(moveWithin(l, 'tasks', 1).left).toEqual(['running', 'tasks'])
     expect(moveWithin(l, 'tasks', -1)).toBe(l)
     expect(moveWithin(l, 'running', 1)).toBe(l)
-    expect(moveWithin(l, 'shortcuts', 1).right).toEqual(['subtasks', 'brain', 'shortcuts'])
+    expect(moveWithin(l, 'shortcuts', 1).right).toEqual([
+      'subtasks',
+      'processes',
+      'brain',
+      'shortcuts',
+    ])
   })
 })
 

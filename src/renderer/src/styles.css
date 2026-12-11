@@ -4084,3 +4084,77 @@ button[aria-pressed='true'] > .q-mark {
   font-size: 11px;
   color: var(--muted);
 }
+
+/* Bloco Segundo plano: processos que o Líder deixou rodando. */
+.bg-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bg-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.bg-cmd {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bg-state {
+  flex: none;
+  font-size: 11px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+  color: var(--accent);
+}
+.bg-item[data-state='completed'] .bg-state {
+  color: var(--st-green);
+}
+.bg-item[data-state='failed'] .bg-state {
+  color: var(--bad);
+}
+.bg-item[data-state='stopped'] .bg-state,
+.bg-item[data-state='paused'] .bg-state {
+  color: var(--muted);
+}
+.bg-sum {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.bg-stop {
+  margin-left: auto;
+  flex: none;
+  padding: 2px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+.bg-stop:hover {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.bg-out {
+  margin: 6px 0 0;
+  max-height: 120px;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  background: var(--bg, #0b0e14);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

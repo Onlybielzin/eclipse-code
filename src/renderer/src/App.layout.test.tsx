@@ -53,13 +53,9 @@ afterEach(() => {
 describe('blocos das colunas móveis', () => {
   it('começa com o padrão: Tarefas e Seguindo à esquerda, o resto à direita', async () => {
     await renderApp()
-    expect(['tasks', 'running', 'subtasks', 'shortcuts', 'brain'].map(sideOf)).toEqual([
-      'left',
-      'left',
-      'right',
-      'right',
-      'right',
-    ])
+    expect(['tasks', 'running', 'subtasks', 'processes', 'shortcuts', 'brain'].map(sideOf)).toEqual(
+      ['left', 'left', 'right', 'right', 'right', 'right'],
+    )
   })
 
   it('pelo menu, Subtarefas vai para a esquerda e o layout é salvo', async () => {
@@ -68,7 +64,7 @@ describe('blocos das colunas móveis', () => {
     expect(sideOf('subtasks')).toBe('left')
     expect(saved()).toEqual({
       left: ['tasks', 'running', 'subtasks'],
-      right: ['shortcuts', 'brain'],
+      right: ['processes', 'shortcuts', 'brain'],
     })
     // O foco volta ao botão Mover do bloco, que mudou de coluna.
     expect(document.activeElement).toBe(mover('Subtarefas'))

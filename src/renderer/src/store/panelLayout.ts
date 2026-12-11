@@ -1,12 +1,12 @@
 /** Lado e ordem dos blocos das colunas laterais. Lógica pura: sem React e sem DOM. */
-export const PANEL_IDS = ['tasks', 'running', 'subtasks', 'shortcuts', 'brain'] as const
+export const PANEL_IDS = ['tasks', 'running', 'subtasks', 'processes', 'shortcuts', 'brain'] as const
 export type PanelId = (typeof PANEL_IDS)[number]
 export type PanelSide = 'left' | 'right'
 export type PanelLayout = Record<PanelSide, PanelId[]>
 
 export const DEFAULT_LAYOUT: PanelLayout = {
   left: ['tasks', 'running'],
-  right: ['subtasks', 'shortcuts', 'brain'],
+  right: ['subtasks', 'processes', 'shortcuts', 'brain'],
 }
 
 export const isPanelId = (v: unknown): v is PanelId =>

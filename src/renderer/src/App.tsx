@@ -5,6 +5,7 @@ import { NoticeToasts } from './components/NoticeToasts'
 import { SettingsPage } from './components/SettingsPage'
 import { TeamPage } from './components/TeamPage'
 import { PanelLayoutProvider, usePanelLayout } from './components/PanelMoveMenu'
+import { BackgroundPanel } from './components/BackgroundPanel'
 import { ShortcutsPanel } from './components/ShortcutsPanel'
 import { SidePanels } from './components/SidePanels'
 import { SubtaskPanel } from './components/SubtaskPanel'
@@ -53,6 +54,7 @@ const BLOCKS: Record<PanelId, () => React.JSX.Element> = {
   tasks: TaskList,
   running: SidePanels,
   subtasks: SubtaskPanel,
+  processes: BackgroundPanel,
   shortcuts: ShortcutsPanel,
   brain: () => <BrainSection />,
 }

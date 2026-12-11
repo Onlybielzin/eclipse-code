@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ActivityPayload, LeaderActivityEvent } from '@shared/domain'
-import type { BackgroundProcess } from '@shared/ipc'
 import { AppStore } from '../store/appStore'
 import { StoreProvider } from '../store/context'
 import { FakeApi, makeSubtask, mockupData, type FakeData } from '../test/fakeApi'
@@ -569,102 +568,25 @@ describe('LeaderChat: colar imagem', () => {
   })
 })
 
-const proc = (over: Partial<BackgroundProcess> = {}): BackgroundProcess => ({
-  id: 'bg-1',
-  command: 'pnpm dev',
-  state: 'running',
-  summary: null,
-  output: ['vite pronto', 'local: http://localhost:5173'],
-  startedAt: Date.now(),
-  endedAt: null,
-  ...over,
-})
-
-describe('LeaderChat: rodando em segundo plano', () => {
-  it('sem processo, a faixa não aparece', async () => {
-    await open([prompt(1, 'oi'), end(2)])
-    await screen.findByText('oi')
-    expect(screen.queryByText('Rodando em segundo plano')).toBeNull()
-  })
-
-  it('mostra comando, estado em texto e as últimas linhas da saída', async () => {
-    await open([prompt(1, 'oi'), end(2)], { leaderProcesses: { t1: [proc()] } })
-    expect(await screen.findByText('Rodando em segundo plano')).toBeTruthy()
-    expect(screen.getByText('pnpm dev')).toBeTruthy()
-    expect(screen.getByText('rodando')).toBeTruthy()
-    expect(screen.getByText(/local: http:\/\/localhost:5173/)).toBeTruthy()
-  })
-
-  it('a faixa recolhe e some a saída, mas o comando segue na linha', async () => {
-    await open([prompt(1, 'oi'), end(2)], { leaderProcesses: { t1: [proc()] } })
-    const toggle = await screen.findByRole('button', { name: /Rodando em segundo plano/ })
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText(/vite pronto/)).toBeNull()
-    expect(screen.getByText('pnpm dev')).toBeTruthy()
-  })
-
-  it('Parar pede confirmação que nomeia o comando e só então chama a API', async () => {
-    const { api } = await open([prompt(1, 'oi'), end(2)], { leaderProcesses: { t1: [proc()] } })
-    fireEvent.click(await screen.findByRole('button', { name: 'Parar pnpm dev' }))
-    const dialog = screen.getByRole('alertdialog')
-    expect(dialog.textContent).toContain('pnpm dev')
-    expect(api.callsTo('leader.stopProcess')).toEqual([])
-    fireEvent.click(screen.getByRole('button', { name: 'Parar processo' }))
-    await waitFor(() =>
-      expect(api.callsTo('leader.stopProcess')).toEqual([{ taskId: 't1', processId: 'bg-1' }]),
-    )
-    expect(screen.queryByRole('alertdialog')).toBeNull()
-  })
-
-  it('Cancelar na confirmação não para nada', async () => {
-    const { api } = await open([prompt(1, 'oi'), end(2)], { leaderProcesses: { t1: [proc()] } })
-    fireEvent.click(await screen.findByRole('button', { name: 'Parar pnpm dev' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
-    expect(api.callsTo('leader.stopProcess')).toEqual([])
-  })
-
-  it('estado final aparece como texto, sem botão Parar', async () => {
+describe('LeaderChat: processos em segundo plano', () => {
+  it('o chat não mostra mais a faixa; os processos ficam no bloco lateral', async () => {
     await open([prompt(1, 'oi'), end(2)], {
       leaderProcesses: {
         t1: [
-          proc({ id: 'a', command: 'pnpm test', state: 'failed', summary: 'saiu com código 1', endedAt: Date.now() }),
-          proc({ id: 'b', command: 'pnpm build', state: 'completed', endedAt: Date.now() }),
-          proc({ id: 'c', command: 'pnpm lint', state: 'stopped', endedAt: Date.now() }),
+          {
+            id: 'bg-1',
+            command: 'pnpm dev',
+            state: 'running',
+            summary: null,
+            output: ['vite pronto'],
+            startedAt: Date.now(),
+            endedAt: null,
+          },
         ],
-      },
-    })
-    expect(await screen.findByText('falhou')).toBeTruthy()
-    expect(screen.getByText(/saiu com código 1/)).toBeTruthy()
-    expect(screen.getByText('concluído')).toBeTruthy()
-    expect(screen.getByText('parado')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /^Parar / })).toBeNull()
-  })
-
-  it('processo que acabou há mais de 1 minuto some; a faixa some junto', async () => {
-    await open([prompt(1, 'oi'), end(2)], {
-      leaderProcesses: {
-        t1: [proc({ state: 'completed', endedAt: Date.now() - 61_000 })],
       },
     })
     await screen.findByText('oi')
     expect(screen.queryByText('Rodando em segundo plano')).toBeNull()
-  })
-
-  it('a lista chega ao vivo pelo evento e a saída é relida enquanto roda', async () => {
-    const { api } = await open([prompt(1, 'oi'), end(2)])
-    expect(screen.queryByText('Rodando em segundo plano')).toBeNull()
-    act(() => api.emit('leader.processes', { taskId: 't1', processes: [proc()] }))
-    expect(await screen.findByText('pnpm dev')).toBeTruthy()
-    act(() => api.emit('leader.processes', { taskId: 't2', processes: [proc({ command: 'outra' })] }))
-    expect(screen.queryByText('outra')).toBeNull()
-    act(() =>
-      api.emit('leader.processes', {
-        taskId: 't1',
-        processes: [proc({ state: 'stopped', endedAt: Date.now() })],
-      }),
-    )
-    expect(await screen.findByText('parado')).toBeTruthy()
+    expect(screen.queryByText('pnpm dev')).toBeNull()
   })
 })

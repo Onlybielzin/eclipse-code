@@ -12,8 +12,8 @@ import { PanelMoveMenu, usePanelLayout } from './PanelMoveMenu'
 import { RunningPanel } from './RunningPanel'
 
 /** Secoes do rodape da coluna esquerda. Estado recolhido salvo por secao. */
-export type SidePanelId = 'running' | 'tasks' | 'subtasks'
-const COLLAPSIBLE: SidePanelId[] = ['running', 'tasks', 'subtasks']
+export type SidePanelId = 'running' | 'tasks' | 'subtasks' | 'processes'
+const COLLAPSIBLE: SidePanelId[] = ['running', 'tasks', 'subtasks', 'processes']
 
 const PANELS_KEY = 'eclipse.sidePanels.collapsed'
 
