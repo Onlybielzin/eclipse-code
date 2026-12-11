@@ -2,6 +2,7 @@
 .lc {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   flex: 1;
@@ -267,15 +268,6 @@
   font-size: 12px;
   color: var(--muted);
 }
-.lc-context {
-  max-width: 1100px;
-  margin: 0 auto 8px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.lc-context[data-alert] {
-  color: var(--warn);
-}
 .lc-dot {
   width: 8px;
   height: 8px;
@@ -291,6 +283,7 @@
 }
 /* Parar fica na caixa, ao lado de Enviar, com o mesmo tamanho dele. */
 .lc-stop {
+  flex: none;
   margin-left: auto;
   display: inline-flex;
   align-items: center;
@@ -383,12 +376,89 @@
   align-items: center;
   gap: 8px;
   margin-top: 8px;
+  container-type: inline-size;
+}
+/* Linha estreita: o medidor perde o rótulo e depois a barra; o percentual fica. */
+@container (max-width: 340px) {
+  .lc-meter-label {
+    display: none;
+  }
+}
+@container (max-width: 290px) {
+  .lc-meter-track {
+    display: none;
+  }
+}
+/* Sem espaço para a frase inteira, ela some em vez de ser cortada. */
+@container (max-width: 600px) {
+  .lc-hint {
+    display: none;
+  }
 }
 .lc-hint {
+  min-width: 0;
+  white-space: nowrap;
   color: var(--faint);
   font-size: 12px;
 }
+.lc-meter {
+  --meter: var(--accent);
+  min-width: 0;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.lc-meter[data-level='mid'] {
+  --meter: var(--fg);
+}
+.lc-meter[data-level='warn'] {
+  --meter: var(--warn);
+}
+.lc-meter[data-level='bad'] {
+  --meter: var(--bad);
+}
+.lc-meter-label {
+  color: var(--muted);
+}
+.lc-meter-track {
+  flex: 0 1 96px;
+  min-width: 48px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+.lc-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--meter);
+  transition:
+    width 300ms var(--ease),
+    background-color 300ms var(--ease);
+}
+.lc-meter-pct {
+  min-width: 3ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--meter);
+}
+.lc-meter-note {
+  color: var(--meter);
+}
+.lc-meter ~ .lc-stop,
+.lc-meter ~ .lc-send {
+  margin-left: 0;
+}
 .lc-icon {
+  flex: none;
   width: 28px;
   height: 28px;
   border-radius: var(--r-sm);
@@ -402,6 +472,7 @@
   background: var(--hover);
 }
 .lc-send {
+  flex: none;
   margin-left: auto;
   padding: 7px 14px;
   border: 0;
@@ -459,9 +530,19 @@
   .lc-lead {
     grid-template-columns: 1fr;
   }
+  .lc-meter-note {
+    display: none;
+  }
+  .lc-meter-track {
+    flex-basis: 64px;
+  }
   .lc-av,
   .lc-hint {
     display: none;
+  }
+  /* O alvo de toque de 44 px (styles.css) vale na altura e na largura: o "+" fica quadrado. */
+  .lc-icon {
+    width: 44px;
   }
   .lc-tool,
   .lc-card,
@@ -477,6 +558,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .lc-meter-fill {
+    transition: none;
+  }
   .lc-dot {
     animation: none;
   }

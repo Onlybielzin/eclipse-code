@@ -14,7 +14,8 @@ import {
   type ToolBlock,
 } from './ActivityView'
 import { partNumbers } from './overviewTimeline'
-import { formatContextUsage } from './contextUsage'
+import { contextMeter, type ContextMeter } from './contextUsage'
+import { useTooltip } from './tooltip'
 import { QuestionBox } from './DeliveryView'
 import { ChevronDownIcon, ChevronRightIcon, CloseIcon, PlusIcon } from './icons'
 import { LeaderMarkdown } from './leaderMarkdown'
@@ -316,13 +317,47 @@ function minutes(ms: number): string {
   return m < 1 ? 'menos de 1 min' : `${m} min`
 }
 
+/** Medidor do uso do contexto: barra fina e percentual; os tokens vão na dica própria. */
+function ContextGauge({ meter }: { meter: ContextMeter }) {
+  const { props, tip } = useTooltip(meter.tokens)
+  return (
+    <div
+      {...props}
+      className="lc-meter"
+      role="meter"
+      aria-label="Uso do contexto"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={meter.percent}
+      aria-valuetext={meter.text}
+      data-level={meter.level}
+    >
+      <span className="lc-meter-label" aria-hidden="true">
+        Contexto
+      </span>
+      <span className="lc-meter-track" aria-hidden="true">
+        <span className="lc-meter-fill" style={{ width: `${meter.percent}%` }} />
+      </span>
+      <span className="lc-meter-pct" aria-hidden="true">
+        {meter.percent}%
+      </span>
+      {meter.alert && (
+        <span className="lc-meter-note" aria-hidden="true">
+          quase cheio
+        </span>
+      )}
+      {tip}
+    </div>
+  )
+}
+
 /** Tela de chat do Lider ACP: conversa ao vivo, caixa de escrever, menu / e anexos. */
 export function LeaderChat({ task, visible = false }: { task: Task; visible?: boolean }) {
   const store = useStore()
   const events = useAppState((s) => s.leaderActivity[task.id]) ?? EMPTY
   const commands = useAppState((s) => s.leaderCommands[task.id]) ?? EMPTY
   const usage = useAppState((s) => s.leaderContext[task.id]) ?? null
-  const context = usage ? formatContextUsage(usage.used, usage.size) : null
+  const context = usage ? contextMeter(usage.used, usage.size) : null
   const question = useAppState(
     (s) =>
       s.questions.find(
@@ -544,11 +579,6 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
             <span>Trabalhando há {minutes(now - startedAt)}</span>
           </div>
         )}
-        {context && (
-          <div className="lc-context" data-alert={context.alert || undefined}>
-            {context.text}
-          </div>
-        )}
         <div
           className="lc-box"
           onDragOver={(e) => e.preventDefault()}
@@ -646,8 +676,10 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
               }}
             />
             <span className="lc-hint">
-              Enter envia. Shift+Enter quebra a linha. / mostra os comandos.
+              Enter envia. Shift+Enter quebra a linha.
+              {!context && ' / mostra os comandos.'}
             </span>
+            {context && <ContextGauge meter={context} />}
             {working && (
               <button
                 type="button"

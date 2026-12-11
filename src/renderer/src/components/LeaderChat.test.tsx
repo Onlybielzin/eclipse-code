@@ -482,17 +482,30 @@ describe('LeaderChat: contexto', () => {
         <LeaderChat task={store.getState().tasks[0]!} />
       </StoreProvider>,
     )
-    expect(await screen.findByText('Contexto: 45 mil de 200 mil tokens (23%)')).toBeTruthy()
+    const meter = await screen.findByRole('meter', { name: 'Uso do contexto' })
+    expect(meter.getAttribute('aria-valuenow')).toBe('23')
+    expect(meter.getAttribute('aria-valuemin')).toBe('0')
+    expect(meter.getAttribute('aria-valuemax')).toBe('100')
+    expect(meter.getAttribute('aria-valuetext')).toBe(
+      'Contexto: 45\u00a0mil de 200\u00a0mil tokens (23%)',
+    )
+    expect(meter.getAttribute('data-level')).toBe('ok')
+    expect(screen.queryByText('quase cheio')).toBeNull()
     act(() => api.emit('leader.context', { taskId: 't1', used: 190000, size: 200000 }))
-    expect(
-      await screen.findByText('Contexto: 190 mil de 200 mil tokens (95%), quase cheio'),
-    ).toBeTruthy()
+    await waitFor(() => expect(meter.getAttribute('aria-valuenow')).toBe('95'))
+    expect(meter.getAttribute('aria-valuetext')).toBe(
+      'Contexto: 190\u00a0mil de 200\u00a0mil tokens (95%), quase cheio',
+    )
+    expect(meter.getAttribute('data-level')).toBe('warn')
+    expect(screen.getByText('quase cheio')).toBeTruthy()
+    fireEvent.focus(meter)
+    expect(screen.getByRole('tooltip').textContent).toBe('190\u00a0mil de 200\u00a0mil tokens')
   })
 
   it('sem valor não mostra a linha', async () => {
     const { api } = await open([])
     await waitFor(() => expect(api.callsTo('leader.context').length).toBeGreaterThan(0))
-    expect(screen.queryByText(/^Contexto:/)).toBeNull()
+    expect(screen.queryByRole('meter')).toBeNull()
   })
 })
 
