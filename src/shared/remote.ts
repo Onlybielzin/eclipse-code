@@ -83,6 +83,7 @@ export const REMOTE_ALLOWED_COMMANDS = [
   'leader.cancel',
   'leader.activity',
   'leader.commands',
+  'leader.context',
   'terminal.attach',
   'terminal.write',
   'taskTerminals.list',

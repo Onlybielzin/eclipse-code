@@ -133,6 +133,14 @@ class FakeAgent {
           },
         })
         .catch(() => {})
+      // Uso do contexto, como o adaptador real; FAKE_ACP_USAGE (JSON) troca a lista de envios.
+      const usages = process.env.FAKE_ACP_USAGE
+        ? JSON.parse(process.env.FAKE_ACP_USAGE)
+        : [{ used: 45000, size: 200000 }]
+      for (const u of usages)
+        this.connection
+          .sessionUpdate({ sessionId, update: { sessionUpdate: 'usage_update', ...u } })
+          .catch(() => {})
     }, 0)
   }
 

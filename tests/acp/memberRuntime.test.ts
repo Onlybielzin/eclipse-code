@@ -41,7 +41,12 @@ interface Harness {
 
 function makeRuntime(
   timeouts: Partial<MemberTurnTimeouts> = {},
-  options: { cancelGraceMs?: number; onCommands?: AcpMemberRuntimeOptions['onCommands'] } = {},
+  options: {
+    cancelGraceMs?: number
+    onCommands?: AcpMemberRuntimeOptions['onCommands']
+    onUsage?: AcpMemberRuntimeOptions['onUsage']
+    env?: Record<string, string>
+  } = {},
 ): Harness {
   const activity: MemberActivityDraft[] = []
   const deliveries = new Map<TurnId, Artifact[]>()
@@ -57,7 +62,7 @@ function makeRuntime(
       resolveCommand: () => ({
         command: process.execPath,
         args: [FAKE_AGENT],
-        env: { ELECTRON_RUN_AS_NODE: '1' },
+        env: { ELECTRON_RUN_AS_NODE: '1', ...options.env },
       }),
       startTimeoutMs: 10_000,
       cancelGraceMs: options.cancelGraceMs ?? 300,
@@ -65,6 +70,7 @@ function makeRuntime(
       textFlushMs: 50,
       accountStamp: () => account,
       ...(options.onCommands ? { onCommands: options.onCommands } : {}),
+      ...(options.onUsage ? { onUsage: options.onUsage } : {}),
     },
   )
   rt.onActivity((draft) => {
@@ -344,6 +350,29 @@ describe('AcpMemberRuntime com agente falso', () => {
     expect(result.outcome).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
     expect(h.activity.length).toBeGreaterThan(2)
     expect(h.activity.every((e) => e.subtaskId === null)).toBe(true)
+  })
+
+  it('usage_update chama onUsage; valor inválido é ignorado', async () => {
+    const seen: { sessionId: string; used: number; size: number }[] = []
+    const h = makeRuntime(
+      {},
+      {
+        onUsage: (sessionId, usage) => seen.push({ sessionId, ...usage }),
+        env: {
+          FAKE_ACP_USAGE: JSON.stringify([
+            { used: -1, size: 200000 },
+            { used: 10, size: 0 },
+            { used: 'x', size: 200000 },
+            { used: 45000, size: 200000 },
+          ]),
+        },
+      },
+    )
+    const request = startRequest('normal', { subtaskId: null })
+    await h.runtime.startSession(request)
+    await vi.waitFor(() => expect(seen).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(seen).toEqual([{ sessionId: request.sessionId, used: 45000, size: 200000 }])
   })
 
   it('a lista de comandos chega sem turno aberto, chama o callback e fica no getter', async () => {

@@ -58,7 +58,7 @@ import {
   type UserQuestion,
 } from '@shared/domain'
 import type { LeaderActivityState } from '@shared/running'
-import type { TaskWaitInfo, TerminalAttachResult } from '@shared/ipc'
+import type { LeaderContextUsage, TaskWaitInfo, TerminalAttachResult } from '@shared/ipc'
 import type { McpCaller, McpCliTaskInput, McpToolName, McpToolResult } from '@shared/mcp'
 import type {
   AgentLimits,
@@ -124,6 +124,8 @@ export interface TeamCoordinatorDeps {
   emitLeaderEvent?: (event: { type: 'activity'; sessionId: SessionId; activity: 'idle' }) => void
   /** Lider da tarefa comecou/parou turno (ou saiu): a tela de "Rodando agora" recarrega. */
   onLeaderActivity?: (taskId: TaskId, activity: LeaderActivityState) => void
+  /** Uso do contexto do Lider ACP mudou: a tela do chat atualiza a linha de contexto. */
+  onLeaderContext?: (taskId: TaskId, usage: LeaderContextUsage) => void
   worktrees: WorktreeService
   bridge: McpBridgeServer
   /** AppPaths.worktrees: as worktrees de cada projeto ficam em <raiz>/<projectId>. */
@@ -226,6 +228,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   private readonly openingLeaders = new Set<SessionId>()
   /** Comandos (/compact...) anunciados pelo Lider ACP, por tarefa (a tela le na etapa 4). */
   private readonly leaderCommands = new Map<TaskId, readonly AvailableCommand[]>()
+  private readonly leaderContext = new Map<TaskId, LeaderContextUsage>()
   private shuttingDown = false
 
   constructor(private readonly deps: TeamCoordinatorDeps) {
@@ -1207,6 +1210,20 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     this.safely('guardar comandos do Líder', () =>
       this.leaderCommands.set(this.tasks.getSession(sessionId).taskId, commands),
     )
+  }
+
+  /** Guarda o uso do contexto do Lider (so em memoria) e avisa a tela. So sessao de Lider ACP. */
+  recordLeaderContext(sessionId: SessionId, usage: LeaderContextUsage): void {
+    this.safely('guardar o contexto do Líder', () => {
+      const session = this.tasks.getSession(sessionId)
+      if (session.kind !== 'leader-acp') return
+      this.leaderContext.set(session.taskId, usage)
+      this.deps.onLeaderContext?.(session.taskId, usage)
+    })
+  }
+
+  getLeaderContext(taskId: TaskId): LeaderContextUsage | null {
+    return this.leaderContext.get(taskId) ?? null
   }
 
   /** Historico do session/load do Lider: o que veio do terminal entra no chat. Nao abre turno nem aviso. */

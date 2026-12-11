@@ -14,6 +14,7 @@ import {
   type ToolBlock,
 } from './ActivityView'
 import { partNumbers } from './overviewTimeline'
+import { formatContextUsage } from './contextUsage'
 import { QuestionBox } from './DeliveryView'
 import { ChevronDownIcon, ChevronRightIcon, CloseIcon, PlusIcon } from './icons'
 import { LeaderMarkdown } from './leaderMarkdown'
@@ -320,6 +321,8 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
   const store = useStore()
   const events = useAppState((s) => s.leaderActivity[task.id]) ?? EMPTY
   const commands = useAppState((s) => s.leaderCommands[task.id]) ?? EMPTY
+  const usage = useAppState((s) => s.leaderContext[task.id]) ?? null
+  const context = usage ? formatContextUsage(usage.used, usage.size) : null
   const question = useAppState(
     (s) =>
       s.questions.find(
@@ -350,6 +353,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     setPhase('loading')
     void store.loadLeaderActivity(task.id).then((ok) => live && setPhase(ok ? 'ready' : 'error'))
     void store.loadLeaderCommands(task.id)
+    void store.loadLeaderContext(task.id)
     return () => {
       live = false
     }
@@ -538,6 +542,11 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
           <div className="lc-state" role="status">
             <span className="lc-dot" aria-hidden="true" />
             <span>Trabalhando há {minutes(now - startedAt)}</span>
+          </div>
+        )}
+        {context && (
+          <div className="lc-context" data-alert={context.alert || undefined}>
+            {context.text}
           </div>
         )}
         <div

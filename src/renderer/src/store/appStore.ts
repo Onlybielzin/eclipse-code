@@ -38,6 +38,7 @@ import type {
   IpcCommandOutput,
   IpcCommandRequest,
   LeaderCommandInfo,
+  LeaderContextUsage,
   PickedFolder,
   ProjectsSummary,
   SubtaskDetail,
@@ -146,6 +147,7 @@ export interface AppState {
   leaderActivity: Record<string, LeaderActivityEvent[]>
   /** Comandos com / que o Lider anunciou, por tarefa. */
   leaderCommands: Record<string, LeaderCommandInfo[]>
+  leaderContext: Record<string, LeaderContextUsage | null>
   lastRevision: number
 }
 
@@ -184,6 +186,7 @@ export const initialState: AppState = {
   activity: {},
   leaderActivity: {},
   leaderCommands: {},
+  leaderContext: {},
   lastRevision: 0,
 }
 
@@ -352,6 +355,9 @@ export class AppStore {
           void this.goToTask(projectId, taskId)
         }),
         this.api.on('leader.activity', () => this.scheduleRunning()),
+        this.api.on('leader.context', ({ taskId, used, size }) =>
+          this.set((s) => ({ leaderContext: { ...s.leaderContext, [taskId]: { used, size } } })),
+        ),
       ]
     }
     void this.reloadStatusDefs()
@@ -941,6 +947,13 @@ export class AppStore {
     await this.guard(async () => {
       const commands = await this.call('leader.commands', { taskId })
       this.set((s) => ({ leaderCommands: { ...s.leaderCommands, [taskId]: commands } }))
+    })
+  }
+
+  async loadLeaderContext(taskId: string): Promise<void> {
+    await this.guard(async () => {
+      const usage = await this.call('leader.context', { taskId })
+      this.set((s) => ({ leaderContext: { ...s.leaderContext, [taskId]: usage } }))
     })
   }
 

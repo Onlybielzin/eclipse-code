@@ -166,6 +166,7 @@ export function createIpcHandlers(
         name: c.name,
         description: c.description,
       })),
+    'leader.context': async (input) => coordinator.getLeaderContext(input.taskId),
     'terminal.attach': async (input) => coordinator.attachTerminal(input.sessionId),
     // Terminais da aba Terminal usam o ptyId como sessionId.
     'terminal.write': async (input) =>

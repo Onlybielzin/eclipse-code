@@ -469,6 +469,33 @@ describe('LeaderChat: caixa de escrever', () => {
   })
 })
 
+describe('LeaderChat: contexto', () => {
+  it('mostra o uso do contexto e atualiza pelo evento', async () => {
+    const { api } = await open([])
+    api.overrides.set('leader.context', () => ({ ok: true, value: { used: 45000, size: 200000 } }))
+    cleanup()
+    const store = new AppStore(api)
+    await store.start()
+    await store.openProject('p1')
+    render(
+      <StoreProvider store={store}>
+        <LeaderChat task={store.getState().tasks[0]!} />
+      </StoreProvider>,
+    )
+    expect(await screen.findByText('Contexto: 45 mil de 200 mil tokens (23%)')).toBeTruthy()
+    act(() => api.emit('leader.context', { taskId: 't1', used: 190000, size: 200000 }))
+    expect(
+      await screen.findByText('Contexto: 190 mil de 200 mil tokens (95%), quase cheio'),
+    ).toBeTruthy()
+  })
+
+  it('sem valor não mostra a linha', async () => {
+    const { api } = await open([])
+    await waitFor(() => expect(api.callsTo('leader.context').length).toBeGreaterThan(0))
+    expect(screen.queryByText(/^Contexto:/)).toBeNull()
+  })
+})
+
 describe('LeaderChat: menu /', () => {
   it('lista os comandos, filtra, escolhe com seta e Enter, fecha com Esc', async () => {
     const { api } = await open([])

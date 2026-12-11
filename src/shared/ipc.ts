@@ -101,6 +101,8 @@ const leaderAttachmentSchema = z
   .strict()
 
 export type LeaderCommandInfo = { name: string; description: string }
+/** Uso do contexto do modelo do Lider: tokens usados e tamanho da janela. */
+export type LeaderContextUsage = { used: number; size: number }
 
 const reviewPathSchema = z.string().min(1).max(4096)
 
@@ -476,6 +478,7 @@ export const ipcCommands = {
   ),
   /** Comandos com / que o Lider ACP anunciou. [] se ainda nao anunciou. */
   'leader.commands': command<LeaderCommandInfo[]>()(z.object({ taskId: idSchema }).strict()),
+  'leader.context': command<LeaderContextUsage | null>()(z.object({ taskId: idSchema }).strict()),
 
   'terminal.attach': command<TerminalAttachResult>()(z.object({ sessionId: idSchema }).strict()),
   'terminal.write': command<void>()(
@@ -620,6 +623,8 @@ export interface IpcEvents {
   'domain.event': DomainEventEnvelope
   /** Lider da tarefa comecou ou parou um turno ('none' = sem Lider vivo). Leve; nao passa pelo SQLite. */
   'leader.activity': { taskId: string; activity: LeaderActivityState }
+  /** Uso do contexto do Lider ACP mudou. Leve; nao passa pelo SQLite. */
+  'leader.context': { taskId: string; used: number; size: number }
   /** Saida do terminal do Lider. Volume alto; nao passa pelo SQLite. */
   'terminal.data': { sessionId: string; data: string }
   'terminal.exit': { sessionId: string; exitCode: number | null; signal: string | null }
@@ -646,6 +651,7 @@ export interface IpcEventMessage<C extends IpcEventChannel = IpcEventChannel> {
 export const IPC_EVENT_CHANNELS = [
   'domain.event',
   'leader.activity',
+  'leader.context',
   'terminal.data',
   'terminal.exit',
   'taskTerminals.changed',

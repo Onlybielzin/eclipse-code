@@ -180,6 +180,7 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
       ...options.acp,
       onCommands: (sessionId, commands) =>
         coordinatorRef?.recordLeaderCommands(sessionId, commands),
+      onUsage: (sessionId, usage) => coordinatorRef?.recordLeaderContext(sessionId, usage),
       onReplay: (sessionId, payloads) => coordinatorRef?.importLeaderReplay(sessionId, payloads),
     },
   )
@@ -277,6 +278,8 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     },
     onLeaderActivity: (taskId, activity) =>
       emitUi({ channel: 'leader.activity', payload: { taskId, activity } }),
+    onLeaderContext: (taskId, usage) =>
+      emitUi({ channel: 'leader.context', payload: { taskId, ...usage } }),
     worktrees,
     bridge,
     worktreesRoot: options.paths.worktrees,

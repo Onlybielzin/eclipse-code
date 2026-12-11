@@ -445,6 +445,8 @@ export class FakeApi implements EclipseApi {
         const events = all.slice(0, input.limit as number)
         return { events, lastId: events.at(-1)?.id ?? null, hasMore: all.length > events.length }
       }
+      case 'leader.context':
+        return null
       case 'leader.commands':
         return [{ name: 'compact', description: 'Resume a conversa' }]
       case 'leader.send':

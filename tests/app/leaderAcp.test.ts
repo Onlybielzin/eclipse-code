@@ -217,6 +217,9 @@ describe('Líder ACP (agente ACP falso)', () => {
     expect(events.every((e) => e.sessionId === leader.id && e.taskId === task.id)).toBe(true)
     // Comandos do Líder guardados por tarefa.
     await waitFor('comandos', () => services.coordinator.getLeaderCommands(task.id).length > 0)
+    // Uso do contexto (usage_update do agente falso) guardado por tarefa.
+    await waitFor('contexto', () => services.coordinator.getLeaderContext(task.id) !== null)
+    expect(services.coordinator.getLeaderContext(task.id)).toEqual({ used: 45000, size: 200000 })
   }, 60_000)
 
   it('o Líder cria subtarefa pelo MCP e o membro abre', async () => {

@@ -94,6 +94,8 @@ export interface AcpMemberRuntimeOptions {
   accountStamp?: () => string | null
   /** Lista de comandos (/compact, /review...) anunciada pelo agente; chega com ou sem turno aberto. */
   onCommands?: (sessionId: SessionId, commands: readonly AvailableCommand[]) => void
+  /** Uso do contexto do modelo (usage_update): tokens usados e tamanho da janela. */
+  onUsage?: (sessionId: SessionId, usage: { used: number; size: number }) => void
   /**
    * So no runtime do Lider: o historico que o session/load repete (a conversa inteira, sem
    * chamar modelo) chega aqui ja convertido em atividade. Sem isto o historico e descartado.
@@ -203,6 +205,7 @@ export class AcpMemberRuntime implements MemberRuntime {
   private readonly extraAllowedRoots: readonly string[]
   private readonly accountStamp: () => string | null
   private readonly onCommands: AcpMemberRuntimeOptions['onCommands']
+  private readonly onUsage: AcpMemberRuntimeOptions['onUsage']
   private readonly onReplay: AcpMemberRuntimeOptions['onReplay']
   private readonly commands = new Map<SessionId, readonly AvailableCommand[]>()
   private readonly rotating = new Set<SessionId>()
@@ -222,6 +225,7 @@ export class AcpMemberRuntime implements MemberRuntime {
     this.extraAllowedRoots = options.extraAllowedRoots ?? []
     this.accountStamp = options.accountStamp ?? rodizioAccountStamp
     this.onCommands = options.onCommands
+    this.onUsage = options.onUsage
     this.onReplay = options.onReplay
     this.logger = options.logger ?? noopLogger
   }
@@ -714,6 +718,17 @@ export class AcpMemberRuntime implements MemberRuntime {
       } catch (error) {
         this.logger.warn('acp: ouvinte de comandos falhou', { error: errorMessage(error) })
       }
+    }
+    if (params.update.sessionUpdate === 'usage_update') {
+      const { used, size } = params.update
+      if (session.providerSessionId && params.sessionId !== session.providerSessionId) return
+      if (!Number.isFinite(used) || !Number.isFinite(size) || used < 0 || size <= 0) return
+      try {
+        this.onUsage?.(session.id, { used, size })
+      } catch (error) {
+        this.logger.warn('acp: ouvinte de uso do contexto falhou', { error: errorMessage(error) })
+      }
+      return
     }
     if (session.replay) {
       // Historico repetido pelo session/load (so Lider): vira rascunho, nunca evento ao vivo.
