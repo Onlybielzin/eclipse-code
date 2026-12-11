@@ -2,6 +2,12 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.43 - 2026-12-11
+
+- Cor do projeto: em Editar projeto (Ctrl+O, lápis ou F2), escolha uma cor de texto e uma de fundo, da paleta ou personalizada em hex. O nome do projeto vira uma etiqueta colorida no Seguindo. A prévia mostra o contraste e avisa quando fica difícil de ler.
+- Nova tarefa: o Título e a Descrição mostram quantas letras faltam (ex.: 12/80). O título aceita até 80 letras. O nome da tarefa e da branch não cortam mais palavra no meio.
+- Seguindo: com Tarefas recolhida, o bloco ocupa o espaço livre da coluna e não rola mais com espaço vazio embaixo.
+
 ## 0.1.42 - 2026-12-11
 
 - Chat do Líder: tabela em markdown agora aparece como tabela, com cabeçalho e bordas. Antes o texto saía corrido, com os | à mostra. Tabela larga rola de lado dentro do balão.
