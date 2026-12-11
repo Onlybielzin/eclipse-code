@@ -230,17 +230,37 @@ describe('TaskService: projetos, papéis e tarefas', () => {
     expect(errorCode(() => service.addProject({ rootPath: '/home/u/meu-repo' }))).toBe('conflict')
   })
 
-  it('renameProject troca o nome, emite o evento e recusa nome vazio e id inexistente', () => {
+  it('updateProject troca o nome, emite o evento e recusa nome vazio e id inexistente', () => {
     const { service } = createHarness()
     const p = service.addProject({ rootPath: '/repo/velho' })
     const events: string[] = []
     service.subscribe((env) => events.push(env.event.type))
-    const renamed = service.renameProject(p.id, '  Novo nome  ')
+    const renamed = service.updateProject(p.id, { name: '  Novo nome  ' })
     expect(renamed.name).toBe('Novo nome')
     expect(service.getProject(p.id).name).toBe('Novo nome')
     expect(events).toEqual(['project.upserted'])
-    expect(errorCode(() => service.renameProject(p.id, '   '))).toBe('invalid_input')
-    expect(errorCode(() => service.renameProject('nao-existe', 'x'))).toBe('not_found')
+    expect(errorCode(() => service.updateProject(p.id, { name: '   ' }))).toBe('invalid_input')
+    expect(errorCode(() => service.updateProject('nao-existe', { name: 'x' }))).toBe('not_found')
+  })
+
+  it('updateProject grava as cores, mantém as que não vieram, aceita null e recusa hex inválido', () => {
+    const { service } = createHarness()
+    const p = service.addProject({ rootPath: '/repo/cor' })
+    expect(p.textColor).toBeNull()
+    const a = service.updateProject(p.id, {
+      name: 'Cor',
+      textColor: '#5ab9fc',
+      bgColor: '#5ab9fc29',
+    })
+    expect(service.getProject(p.id)).toMatchObject({ textColor: '#5ab9fc', bgColor: '#5ab9fc29' })
+    const b = service.updateProject(p.id, { name: 'Cor 2' })
+    expect(b).toMatchObject({ textColor: '#5ab9fc', bgColor: '#5ab9fc29' })
+    const c = service.updateProject(p.id, { name: 'Cor 2', bgColor: null })
+    expect(c).toMatchObject({ textColor: '#5ab9fc', bgColor: null })
+    expect(a.id).toBe(p.id)
+    expect(errorCode(() => service.updateProject(p.id, { name: 'x', textColor: 'azul' }))).toBe(
+      'invalid_input',
+    )
   })
 
   it('reorderProjects grava a ordem e recusa lista faltando, repetida ou com id desconhecido', () => {

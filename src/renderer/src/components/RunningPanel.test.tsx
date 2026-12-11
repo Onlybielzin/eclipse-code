@@ -53,6 +53,36 @@ afterEach(() => {
 })
 
 describe('Seguindo', () => {
+  it('etiqueta com a cor do projeto; projeto sem cor fica como antes', async () => {
+    const api = new FakeApi(mockupData())
+    api.running = [item('t1'), item('t2', { projectId: 'p2', projectName: 'zeta' })]
+    api.data.projects[0]!.textColor = '#5ab9fc'
+    api.data.projects[0]!.bgColor = '#5ab9fc29'
+    api.data.projects.push({
+      ...api.data.projects[0]!,
+      id: 'p2',
+      name: 'zeta',
+      textColor: null,
+      bgColor: null,
+      rootPath: '/z',
+    })
+    localStorage.setItem('eclipse.watchedTasks', JSON.stringify(['t1', 't2']))
+    const store = new AppStore(api)
+    await store.start()
+    render(
+      <StoreProvider store={store}>
+        <SidePanels />
+      </StoreProvider>,
+    )
+    const colored = within(screen.getByTestId('running-row-t1')).getByText('ereemby')
+    expect(colored.className).toBe('rt-proj tag')
+    expect(colored.style.color).not.toBe('')
+    expect(colored.style.background).not.toBe('')
+    const plain = within(screen.getByTestId('running-row-t2')).getByText('zeta')
+    expect(plain.className).toBe('rt-proj')
+    expect(plain.getAttribute('style')).toBeNull()
+  })
+
   it('vazio', async () => {
     await setup()
     expect(

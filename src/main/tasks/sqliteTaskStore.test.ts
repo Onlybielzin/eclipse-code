@@ -79,9 +79,7 @@ describe('SqliteTaskStore', () => {
              ('s-other', 't2', 'leader-pty', 'codex', '/c', 'running', 3);`)
     const before = db.prepare('SELECT * FROM sessions ORDER BY id').all()
     expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION)
-    expect(db.prepare('SELECT * FROM sessions ORDER BY id').all()).toEqual(
-      before,
-    )
+    expect(db.prepare('SELECT * FROM sessions ORDER BY id').all()).toEqual(before)
     const insert = (id: string, kind: string, status: string) =>
       db
         .prepare(
@@ -104,6 +102,34 @@ describe('SqliteTaskStore', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM leader_activity').get()).toEqual({ n: 0 })
   })
 
+  it('migração 20: projetos do banco 19 sobem com cores null e a cor grava e lê', () => {
+    const db = new Database(':memory:')
+    db.pragma('foreign_keys = ON')
+    for (const m of MIGRATIONS.filter((x) => x.version <= 19)) db.exec(m.sql)
+    db.pragma('user_version = 19')
+    db.exec(`INSERT INTO projects (id, name, root_path, created_at, updated_at, position)
+             VALUES ('p', 'P', '/p', 1, 1, 0)`)
+    expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION)
+    expect(db.prepare('SELECT text_color, bg_color FROM projects').all()).toEqual([
+      { text_color: null, bg_color: null },
+    ])
+  })
+
+  it('o store grava e lê a cor do projeto', () => {
+    const { store } = createHarness()
+    store.insertProject({
+      id: 'q',
+      name: 'Q',
+      rootPath: '/q',
+      textColor: '#5ab9fc',
+      bgColor: null,
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    store.updateProject({ ...store.getProject('q')!, bgColor: '#5ab9fc29' })
+    expect(store.getProject('q')).toMatchObject({ textColor: '#5ab9fc', bgColor: '#5ab9fc29' })
+  })
+
   it('migração 18: avisos do banco 17 seguem iguais e ganham attachments_json "[]"', () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
@@ -116,12 +142,16 @@ describe('SqliteTaskStore', () => {
       INSERT INTO leader_notices (task_id, text, created_at, subtask_id, delivered_at)
       VALUES ('t1', 'um', 1, NULL, NULL), ('t1', 'dois', 2, 's1', 5);`)
     const before = db
-      .prepare('SELECT id, task_id, text, created_at, subtask_id, delivered_at FROM leader_notices ORDER BY id')
+      .prepare(
+        'SELECT id, task_id, text, created_at, subtask_id, delivered_at FROM leader_notices ORDER BY id',
+      )
       .all()
     expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION)
     expect(
       db
-        .prepare('SELECT id, task_id, text, created_at, subtask_id, delivered_at FROM leader_notices ORDER BY id')
+        .prepare(
+          'SELECT id, task_id, text, created_at, subtask_id, delivered_at FROM leader_notices ORDER BY id',
+        )
         .all(),
     ).toEqual(before)
     expect(db.prepare('SELECT DISTINCT attachments_json AS a FROM leader_notices').all()).toEqual([
@@ -231,6 +261,8 @@ describe('SqliteTaskStore', () => {
       id,
       name: id,
       rootPath: `/${id}`,
+      textColor: null,
+      bgColor: null,
       createdAt,
       updatedAt: createdAt,
     })

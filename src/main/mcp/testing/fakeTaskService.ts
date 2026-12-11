@@ -134,8 +134,8 @@ export function createFakeTaskService(): FakeTaskService {
     },
     listTaskStatuses: () => [],
     listProjects: () => [
-      { id: 'proj1', name: 'Eclipse Code', rootPath: '/tmp/p1', createdAt: 1, updatedAt: 1 },
-      { id: 'proj2', name: 'Ereemby', rootPath: '/tmp/p2', createdAt: 1, updatedAt: 1 },
+      { id: 'proj1', name: 'Eclipse Code', rootPath: '/tmp/p1', textColor: null, bgColor: null, createdAt: 1, updatedAt: 1 },
+      { id: 'proj2', name: 'Ereemby', rootPath: '/tmp/p2', textColor: null, bgColor: null, createdAt: 1, updatedAt: 1 },
     ],
     listRoles: () => roles,
     getRole(id) {

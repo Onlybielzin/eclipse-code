@@ -11,6 +11,7 @@
  */
 import { z } from 'zod'
 import { ROLE_ACCESS } from './domain'
+import { projectColorSchema } from './projectColor'
 import type {
   ActivityEvent,
   LeaderActivityEvent,
@@ -286,7 +287,15 @@ export const ipcCommands = {
       .strict(),
   ),
   'projects.update': command<Project>()(
-    z.object({ projectId: idSchema, name: titleSchema }).strict(),
+    z
+      .object({
+        projectId: idSchema,
+        name: titleSchema,
+        /** Ausente = nao muda; null = tira a cor. */
+        textColor: projectColorSchema.optional(),
+        bgColor: projectColorSchema.optional(),
+      })
+      .strict(),
   ),
   /** Ordem manual do seletor: todos os ids, sem repetir. Fora da lista do celular. */
   'projects.reorder': command<Project[]>()(

@@ -16,7 +16,11 @@ describe('atalhos', () => {
       INSERT INTO tasks (id, project_id, context_id, title, kind, status, created_at, updated_at, start_command)
       VALUES ('t1', 'p', 'c1', 't1', 'team', 'open', 1, 1, 'pnpm dev');`)
     const read = () => ({
-      projects: db.prepare('SELECT * FROM projects ORDER BY id').all(),
+      projects: db
+        .prepare(
+          'SELECT id, name, root_path, created_at, updated_at, position FROM projects ORDER BY id',
+        )
+        .all(),
       tasks: db.prepare('SELECT * FROM tasks ORDER BY id').all(),
     })
     const before = read()

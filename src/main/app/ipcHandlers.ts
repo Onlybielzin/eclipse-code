@@ -67,7 +67,7 @@ export function createIpcHandlers(
       }
       return tasks.addProject(input)
     },
-    'projects.update': async (input) => tasks.renameProject(input.projectId, input.name),
+    'projects.update': async (input) => tasks.updateProject(input.projectId, input),
     'projects.reorder': async (input) => tasks.reorderProjects(input.projectIds),
     'projects.remove': async (input) => {
       const taskIds = tasks.listTasks(input.projectId, { includeArchived: true }).map((t) => t.id)

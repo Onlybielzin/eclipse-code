@@ -19,6 +19,7 @@
  *       pedido do usuario). Agente nunca escreve pronto_lancar/em_espera/lancado/cancelado
  *       (unica excecao: a espera automatica por inatividade, ligada na configuracao, em TeamCoordinator.standbyIdleTasks); lancado, cancelado ou personalizado 'done' <=> arquivada (W3).
  */
+import { projectColorSchema } from '../../shared/projectColor'
 import { DEFAULT_ROLES } from './defaultRoles'
 import { basename, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -360,6 +361,8 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         id: this.ids.newId(),
         name,
         rootPath,
+        textColor: null,
+        bgColor: null,
         createdAt: now,
         updatedAt: now,
       }
@@ -374,13 +377,22 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     return this.store.getProjectByRoot(normalizeRootPath(rootPath))
   }
 
-  renameProject(id: ProjectId, name: string): Project {
-    const trimmed = name.trim()
+  updateProject(
+    id: ProjectId,
+    patch: { name: string; textColor?: string | null; bgColor?: string | null },
+  ): Project {
+    const trimmed = patch.name.trim()
     if (!trimmed) throw new DomainError('invalid_input', 'o nome do projeto não pode ficar vazio')
+    for (const c of [patch.textColor, patch.bgColor])
+      if (c !== undefined && !projectColorSchema.safeParse(c).success)
+        throw new DomainError('invalid_input', 'cor do projeto inválida')
     return this.write(() => {
+      const current = this.getProject(id)
       const project: Project = {
-        ...this.getProject(id),
+        ...current,
         name: trimmed,
+        textColor: patch.textColor === undefined ? current.textColor : patch.textColor,
+        bgColor: patch.bgColor === undefined ? current.bgColor : patch.bgColor,
         updatedAt: this.clock.now(),
       }
       this.store.updateProject(project)

@@ -71,6 +71,10 @@ export interface Project {
   name: string
   /** Pasta absoluta do repositorio git. Unica entre projetos. */
   rootPath: string
+  /** Cor do nome no Seguindo (#rrggbb[aa]); null = sem cor. */
+  textColor: string | null
+  /** Cor de fundo da etiqueta no Seguindo (#rrggbb[aa]); null = sem cor. */
+  bgColor: string | null
   createdAt: EpochMs
   updatedAt: EpochMs
 }

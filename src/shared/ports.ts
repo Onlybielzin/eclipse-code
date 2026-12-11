@@ -293,7 +293,10 @@ export interface TaskService {
   getProject(id: ProjectId): Project
   addProject(input: { rootPath: string; name?: string | undefined }): Project
   /** Troca o nome (trim; vazio = invalid_input). Emite project.upserted. */
-  renameProject(id: ProjectId, name: string): Project
+  updateProject(
+    id: ProjectId,
+    patch: { name: string; textColor?: string | null; bgColor?: string | null },
+  ): Project
   removeProject(id: ProjectId): void
   /** Ordem manual dos projetos: precisa listar todos, sem repetir (senao invalid_input). */
   reorderProjects(projectIds: ProjectId[]): Project[]

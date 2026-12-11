@@ -15,6 +15,8 @@ const runningMembers = (t: RunningTask) =>
 function FollowRow({ item, current }: { item: RunningTask; current: boolean }) {
   const store = useStore()
   const reason = stopReason(item)
+  const project = useAppState((s) => s.projects.find((p) => p.id === item.projectId))
+  const colored = project && (project.textColor || project.bgColor)
   return (
     <li
       className={`rt${reason ? ' stopped' : ''}${current ? ' cur' : ''}`}
@@ -31,7 +33,19 @@ function FollowRow({ item, current }: { item: RunningTask; current: boolean }) {
           <span className="rt-name">{item.taskName}</span>
         </span>
         <span className="rt-line rt-sub">
-          <span className="rt-proj">{item.projectName}</span>
+          {colored ? (
+            <span
+              className="rt-proj tag"
+              style={{
+                color: project.textColor ?? undefined,
+                background: project.bgColor ?? undefined,
+              }}
+            >
+              {item.projectName}
+            </span>
+          ) : (
+            <span className="rt-proj">{item.projectName}</span>
+          )}
           <span className={`rt-detail ${reason ? 'stop' : 'run'}`}>
             <span className="sr-only">{reason ? 'Parada' : 'Rodando'}</span>
             {reason ?? (item.leader === 'working' ? 'Líder trabalhando' : 'Rodando')}

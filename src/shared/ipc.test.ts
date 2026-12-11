@@ -149,6 +149,12 @@ describe('parseIpcInvokeRequest', () => {
     expect(update({ projectId: 'p1', name: 'Novo' })).toBe(true)
     expect(update({ projectId: 'p1', name: '' })).toBe(false)
     expect(update({ projectId: 'p1', name: 'Novo', extra: 1 })).toBe(false)
+    expect(update({ projectId: 'p1', name: 'N', textColor: '#5ab9fc', bgColor: '#5ab9fc29' })).toBe(
+      true,
+    )
+    expect(update({ projectId: 'p1', name: 'N', textColor: null, bgColor: null })).toBe(true)
+    expect(update({ projectId: 'p1', name: 'N', textColor: 'azul' })).toBe(false)
+    expect(update({ projectId: 'p1', name: 'N', bgColor: '#5AB9FC' })).toBe(false)
     const add = (input: unknown) => parseIpcInvokeRequest({ channel: 'projects.add', input }).ok
     expect(add({ rootPath: '/abs/x', initGit: true })).toBe(true)
     expect(add({ rootPath: '/abs/x', initGit: 'sim' })).toBe(false)

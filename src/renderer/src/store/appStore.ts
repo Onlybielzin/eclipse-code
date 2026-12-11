@@ -599,10 +599,18 @@ export class AppStore {
   }
 
   /** Devolve true se salvou; o erro do main aparece pelo guard. */
-  async renameProject(projectId: string, name: string): Promise<boolean> {
+  async renameProject(
+    projectId: string,
+    name: string,
+    colors: { textColor?: string | null; bgColor?: string | null } = {},
+  ): Promise<boolean> {
     return (
       (await this.guard(async () => {
-        const project = await this.call('projects.update', { projectId, name: name.trim() })
+        const project = await this.call('projects.update', {
+          projectId,
+          name: name.trim(),
+          ...colors,
+        })
         this.set((s) => ({ projects: upsertById(s.projects, project) }))
         return true
       })) ?? false

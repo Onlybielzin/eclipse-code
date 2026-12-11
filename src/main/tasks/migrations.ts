@@ -432,6 +432,15 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX shortcuts_by_project ON shortcuts(project_id, position);
     `,
   },
+  {
+    version: 20,
+    name: 'cor do projeto',
+    // NULL = sem cor. Valor #rrggbb ou #rrggbbaa (a tela valida; o main valida no IPC).
+    sql: `
+      ALTER TABLE projects ADD COLUMN text_color TEXT;
+      ALTER TABLE projects ADD COLUMN bg_color TEXT;
+    `,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

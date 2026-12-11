@@ -279,7 +279,7 @@ describe('tarefa_iniciar', () => {
     const base = tasks.listProjects()
     tasks.listProjects = () => [
       ...base,
-      { id: 'proj3', name: 'Ereemby', rootPath: '/tmp/p3', createdAt: 1, updatedAt: 1 },
+      { id: 'proj3', name: 'Ereemby', rootPath: '/tmp/p3', textColor: null, bgColor: null, createdAt: 1, updatedAt: 1 },
     ]
     await expect(
       handler.callTool(leader, 'tarefa_iniciar', { projeto: 'ereemby', pedido: 'x' }),

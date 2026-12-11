@@ -39,7 +39,15 @@ import type {
 const T0 = 1_700_000_000_000
 
 export function makeProject(): Project {
-  return { id: 'p1', name: 'ereemby', rootPath: '/repo/ereemby', createdAt: T0, updatedAt: T0 }
+  return {
+    id: 'p1',
+    name: 'ereemby',
+    rootPath: '/repo/ereemby',
+    textColor: null,
+    bgColor: null,
+    createdAt: T0,
+    updatedAt: T0,
+  }
 }
 
 export function makeRole(id: string, name: string, extra: Partial<Role> = {}): Role {
@@ -284,6 +292,8 @@ export class FakeApi implements EclipseApi {
         const project: Project = {
           id: `p-new-${d.projects.length + 1}`,
           rootPath,
+          textColor: null,
+          bgColor: null,
           name: (input.name as string | undefined) ?? rootPath.split('/').pop() ?? rootPath,
           createdAt: T0,
           updatedAt: T0,
@@ -295,6 +305,8 @@ export class FakeApi implements EclipseApi {
         const project = d.projects.find((p) => p.id === input.projectId)
         if (!project) throw new Error('projeto não encontrado')
         project.name = String(input.name)
+        if (input.textColor !== undefined) project.textColor = input.textColor as string | null
+        if (input.bgColor !== undefined) project.bgColor = input.bgColor as string | null
         return project
       }
       case 'projects.reorder': {

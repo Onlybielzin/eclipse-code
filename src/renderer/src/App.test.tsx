@@ -728,10 +728,20 @@ function threeProjects(): FakeData {
       id: 'p2',
       name: 'Árvore Genealógica',
       rootPath: '/home/vings/Projetos/arvore',
+      textColor: null,
+      bgColor: null,
       createdAt: 1,
       updatedAt: 1,
     },
-    { id: 'p3', name: 'zeta', rootPath: '/data/zeta', createdAt: 1, updatedAt: 1 },
+    {
+      id: 'p3',
+      name: 'zeta',
+      rootPath: '/data/zeta',
+      textColor: null,
+      bgColor: null,
+      createdAt: 1,
+      updatedAt: 1,
+    },
   )
   d.tasks.push(
     makeTask('a1', 'raiz da árvore', { projectId: 'p2' }),
@@ -963,6 +973,68 @@ describe('editar e excluir projeto', () => {
       { projectId: expect.any(String), name: 'Outro nome' },
     ])
     expect(api.callsTo('projects.remove')).toHaveLength(0)
+  })
+
+  it('cor: escolher na paleta salva as duas cores e mostra o contraste', async () => {
+    await renderApp()
+    const dialog = openEdit()
+    const save = within(dialog).getByRole('button', { name: 'Salvar' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    fireEvent.click(
+      within(within(dialog).getByRole('radiogroup', { name: 'Cor do texto' })).getByRole('radio', {
+        name: 'Azul',
+      }),
+    )
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Azul suave' }))
+    expect(save.disabled).toBe(false)
+    expect(within(dialog).getByText(/Contraste \d,\d:1/)).toBeTruthy()
+    expect(within(dialog).queryByText(/Contraste baixo/)).toBeNull()
+    fireEvent.click(save)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.callsTo('projects.update')).toEqual([
+      {
+        projectId: expect.any(String),
+        name: expect.any(String),
+        textColor: '#5ab9fc',
+        bgColor: '#5ab9fc29',
+      },
+    ])
+  })
+
+  it('cor: setas movem a seleção e contraste baixo avisa mas deixa salvar', async () => {
+    await renderApp()
+    const dialog = openEdit()
+    const fgGroup = within(dialog).getByRole('radiogroup', { name: 'Cor do texto' })
+    const first = within(fgGroup).getByRole('radio', { name: 'Sem cor' })
+    expect(first.getAttribute('aria-checked')).toBe('true')
+    fireEvent.keyDown(first, { key: 'ArrowRight' })
+    expect(within(fgGroup).getByRole('radio', { name: 'Claro' }).getAttribute('aria-checked')).toBe(
+      'true',
+    )
+    fireEvent.click(within(dialog).getAllByRole('radio', { name: 'Âmbar' })[0]!)
+    fireEvent.click(within(dialog).getAllByRole('radio', { name: 'Âmbar' })[1]!)
+    expect(within(dialog).getByText('Contraste baixo: o nome fica difícil de ler.')).toBeTruthy()
+    expect(
+      (within(dialog).getByRole('button', { name: 'Salvar' }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+  })
+
+  it('cor personalizada: hex válido normaliza e salva; inválido bloqueia o Salvar com o motivo', async () => {
+    await renderApp()
+    const dialog = openEdit()
+    const fgGroup = within(dialog).getByRole('radiogroup', { name: 'Cor do texto' })
+    fireEvent.click(within(fgGroup).getByRole('radio', { name: 'Personalizada' }))
+    const hex = within(dialog).getByLabelText('Cor do texto: valor hexadecimal')
+    const save = within(dialog).getByRole('button', { name: 'Salvar' }) as HTMLButtonElement
+    fireEvent.change(hex, { target: { value: 'zzz' } })
+    expect(within(dialog).getByText('Cor inválida. Use o formato #rrggbb.')).toBeTruthy()
+    expect(save.disabled).toBe(true)
+    expect(within(dialog).getByText('Salvar indisponível: corrija a cor.')).toBeTruthy()
+    fireEvent.change(hex, { target: { value: 'F472B6' } })
+    expect(save.disabled).toBe(false)
+    fireEvent.click(save)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.callsTo('projects.update')[0]).toMatchObject({ textColor: '#f472b6' })
   })
 
   it('excluir pede confirmação antes de chamar projects.remove', async () => {
