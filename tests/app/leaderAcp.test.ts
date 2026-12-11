@@ -326,6 +326,45 @@ describe('Líder ACP (agente ACP falso)', () => {
     expect(shown.at(-1)).toContain('Anexos: tela.png, nota.txt, sumiu.txt')
   }, 60_000)
 
+  it('processo em segundo plano do Líder: capacidade anunciada, lista com saída, evento e Parar', async () => {
+    const out = join(dir, 'dev.log')
+    writeFileSync(out, 'vite pronto\nlocal: http://localhost:5173\n')
+    const { services } = await boot({ FAKE_ACP_ASYNC: '1', FAKE_ACP_ASYNC_OUT: out })
+    const events: { taskId: string; processes: { state: string }[] }[] = []
+    services.onUiEvent((m) => {
+      if (m.channel === 'leader.processes')
+        events.push(m.payload as (typeof events)[number])
+    })
+    const { task } = await newTask(services)
+    const init = await waitFor('initialize do Líder', () =>
+      recorded().find((r) => r.method === 'initialize'),
+    )
+    expect(JSON.stringify(init.params['clientCapabilities'])).toContain('asyncTasks')
+    const [proc] = await waitFor('processo listado', () => {
+      const list = services.coordinator.getLeaderProcesses(task.id)
+      return list.length > 0 ? list : null
+    })
+    expect(proc).toMatchObject({
+      id: 'bg-1',
+      command: 'pnpm dev',
+      state: 'running',
+      output: ['vite pronto', 'local: http://localhost:5173'],
+    })
+    expect(events.at(-1)).toMatchObject({ taskId: task.id, processes: [{ state: 'running' }] })
+
+    await services.idle()
+    await services.coordinator.stopLeaderProcess(task.id, 'bg-1')
+    await waitFor('processo parado', () =>
+      services.coordinator.getLeaderProcesses(task.id)[0]?.state === 'stopped',
+    )
+    expect(recorded().find((r) => r.method === 'async-stop')?.params).toMatchObject({
+      asyncTaskId: 'bg-1',
+    })
+    await expect(services.coordinator.stopLeaderProcess(task.id, 'bg-1')).rejects.toThrow(
+      /já terminou/,
+    )
+  }, 60_000)
+
   it('sendToLeader fecha a pergunta aberta do Líder', async () => {
     const { services } = await boot()
     const { task } = await newTask(services)

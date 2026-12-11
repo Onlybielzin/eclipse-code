@@ -24,6 +24,7 @@ import { isArchivedWorkflowStatus, taskStatusKey, type CustomStatusBehavior } fr
 import { DEFAULT_STATUS_DEFS } from '../store/statusDefs'
 import { describeTaskWait } from '@shared/taskWorkflow'
 import type {
+  BackgroundProcess,
   TaskTerminal,
   EclipseApi,
   IpcCommandChannel,
@@ -149,6 +150,8 @@ export interface FakeData {
   activity: ActivityEvent[]
   /** Atividade do Lider ACP, ordenada por id. Opcional: o padrao e vazia. */
   leaderActivity?: LeaderActivityEvent[]
+  /** Processos em segundo plano do Lider por tarefa (leader.processes). Opcional: o padrao e vazio. */
+  leaderProcesses?: Record<string, BackgroundProcess[]>
   /** Tipo da sessao que leader.ensure devolve. Opcional: o padrao e 'leader-pty'. */
   leaderKind?: SessionKind
   questions: UserQuestion[]
@@ -435,6 +438,9 @@ export class FakeApi implements EclipseApi {
       }
       case 'leader.commands':
         return [{ name: 'compact', description: 'Resume a conversa' }]
+      case 'leader.processes':
+        return d.leaderProcesses?.[String(input.taskId)] ?? []
+      case 'leader.stopProcess':
       case 'leader.send':
       case 'leader.cancel':
         return undefined

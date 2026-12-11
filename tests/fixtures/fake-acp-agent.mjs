@@ -30,6 +30,13 @@
 // (pending) e tool_call_update (completed). O teste reescreve o arquivo entre as partidas para
 // simular o que o terminal acrescentou a conversa.
 //
+// FAKE_ACP_ASYNC=1: so se o cliente anunciou _meta.jetbrains.air.capabilities com 'asyncTasks'
+// (como o claude-agent-acp), o prompt abre um processo em segundo plano (shell, comando
+// "pnpm dev", saida em FAKE_ACP_ASYNC_OUT) e manda async_task_spawned + async_task_progress,
+// fora da uniao oficial de session/update. Prompt com "termina" manda state_update completed;
+// com "falha", failed. `_session/async_task/stop` grava 'async-stop', manda state_update stopped
+// e responde { stopped: true } (ou false se FAKE_ACP_ASYNC_STOP_REFUSES=1).
+//
 // Todo session/prompt grava 'prompt-blocks' com a lista de blocos recebida (imagem sem o base64).
 //
 // FAKE_ACP_RECORD=<arquivo>: grava uma linha JSON por chamada de partida (initialize,
@@ -87,6 +94,9 @@ class FakeAgent {
 
   async initialize(params) {
     record('initialize', params)
+    this.asyncTasks = (params.clientCapabilities?._meta?.jetbrains?.air?.capabilities ?? []).includes(
+      'asyncTasks',
+    )
     return {
       protocolVersion: PROTOCOL_VERSION,
       agentCapabilities: { loadSession: process.env.FAKE_ACP_NO_LOAD !== '1' },
@@ -136,6 +146,24 @@ class FakeAgent {
     }, 0)
   }
 
+  /** Update fora da uniao oficial: o SDK de quem recebe nao valida o que sai daqui. */
+  async asyncUpdate(sessionId, update) {
+    await this.connection.notify('session/update', { sessionId, update })
+  }
+
+  async extMethod(method, params) {
+    if (method !== '_session/async_task/stop') throw new Error(`metodo desconhecido: ${method}`)
+    record('async-stop', params)
+    if (process.env.FAKE_ACP_ASYNC_STOP_REFUSES === '1') return { stopped: false }
+    await this.asyncUpdate(params.sessionId, {
+      sessionUpdate: 'async_task_state_update',
+      asyncTaskId: params.asyncTaskId,
+      state: 'stopped',
+      summary: 'Parado pelo cliente',
+    })
+    return { stopped: true }
+  }
+
   async authenticate() {
     return {}
   }
@@ -175,6 +203,35 @@ class FakeAgent {
       const text = (result.content ?? []).map((c) => c.text ?? '').join(' ')
       record('tool', { name: process.env.FAKE_ACP_TOOL, isError: result.isError ?? false, text })
       await this.say(sessionId, `Ferramenta ${process.env.FAKE_ACP_TOOL} chamada.`)
+      return { stopReason: 'end_turn' }
+    }
+
+    if (process.env.FAKE_ACP_ASYNC === '1' && this.asyncTasks) {
+      const base = {
+        asyncTaskId: 'bg-1',
+        outputFilePath: process.env.FAKE_ACP_ASYNC_OUT,
+        toolCallId: 'tool-bg',
+      }
+      if (promptText.includes('termina') || promptText.includes('falha')) {
+        await this.asyncUpdate(sessionId, {
+          sessionUpdate: 'async_task_state_update',
+          ...base,
+          state: promptText.includes('falha') ? 'failed' : 'completed',
+          summary: promptText.includes('falha') ? 'saiu com código 1' : 'saiu com código 0',
+        })
+      } else {
+        await this.asyncUpdate(sessionId, {
+          sessionUpdate: 'async_task_spawned',
+          ...base,
+          name: 'pnpm dev',
+          taskType: process.env.FAKE_ACP_ASYNC_TYPE ?? 'shell',
+          description: 'pnpm dev',
+          showInTranscript: true,
+          canStop: true,
+        })
+        await this.asyncUpdate(sessionId, { sessionUpdate: 'async_task_progress', ...base })
+      }
+      await this.say(sessionId, 'Deixei rodando.')
       return { stopReason: 'end_turn' }
     }
 

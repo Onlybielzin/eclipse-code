@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { QuestionItem } from '@shared/domain'
+import { parseIpcInvokeRequest } from '@shared/ipc'
 import { createHarness, seedTeam } from '../tasks/testing'
 import { createIpcHandlers } from './ipcHandlers'
 import { createIpcRouter } from './ipcRouter'
@@ -227,6 +228,43 @@ describe('leader.send', () => {
     expect(
       await route({ channel: 'leader.activity', input: { taskId: fx.task.id, limit: 10 } }),
     ).toEqual({ ok: true, value: { events: [], lastId: null, hasMore: false } })
+  })
+})
+
+describe('leader.processes e leader.stopProcess', () => {
+  it('lista os processos e Parar chega ao coordenador com os dois ids', async () => {
+    const { route, fx, stops } = (() => {
+      const { service } = createHarness()
+      const fx = seedTeam(service, '/repo/a')
+      const stops: { taskId: string; processId: string }[] = []
+      const handlers = createIpcHandlers({
+        tasks: service,
+        coordinator: {
+          getLeaderProcesses: () => [{ id: 'bg-1', command: 'pnpm dev' }],
+          stopLeaderProcess: async (taskId: string, processId: string) =>
+            void stops.push({ taskId, processId }),
+        } as unknown as AppServices['coordinator'],
+        brain: {} as AppServices['brain'],
+        worktrees: {} as AppServices['worktrees'],
+        taskTerminals: { owns: () => false } as unknown as AppServices['taskTerminals'],
+      })
+      return { route: createIpcRouter(handlers), fx, stops }
+    })()
+    expect(await route({ channel: 'leader.processes', input: { taskId: fx.task.id } })).toEqual({
+      ok: true,
+      value: [{ id: 'bg-1', command: 'pnpm dev' }],
+    })
+    await route({ channel: 'leader.stopProcess', input: { taskId: fx.task.id, processId: 'bg-1' } })
+    expect(stops).toEqual([{ taskId: fx.task.id, processId: 'bg-1' }])
+  })
+
+  it('recusa payload inválido: sem processId, vazio, campo extra e tipo errado', async () => {
+    const parse = (input: unknown) => parseIpcInvokeRequest({ channel: 'leader.stopProcess', input })
+    expect(parse({ taskId: 't1' }).ok).toBe(false)
+    expect(parse({ taskId: 't1', processId: '' }).ok).toBe(false)
+    expect(parse({ taskId: 't1', processId: 'bg-1', path: '/etc/passwd' }).ok).toBe(false)
+    expect(parse({ taskId: 't1', processId: 7 }).ok).toBe(false)
+    expect(parse({ taskId: 't1', processId: 'bg-1' }).ok).toBe(true)
   })
 })
 

@@ -101,6 +101,24 @@ const leaderAttachmentSchema = z
 
 export type LeaderCommandInfo = { name: string; description: string }
 
+/** Estado de um processo que o Lider deixou rodando em segundo plano. */
+export type BackgroundProcessState = 'running' | 'paused' | 'completed' | 'failed' | 'stopped'
+
+/** Processo em segundo plano do Lider (Bash com run_in_background). Vive so em memoria no main. */
+export interface BackgroundProcess {
+  id: string
+  /** Comando como o agente descreveu. */
+  command: string
+  state: BackgroundProcessState
+  /** Frase do agente sobre o fim (ex.: "saiu com código 1"); null sem resumo. */
+  summary: string | null
+  /** Ultimas linhas da saida, sem cor ANSI; [] sem saida. */
+  output: string[]
+  startedAt: number
+  /** Quando saiu de running/paused; null enquanto vivo. */
+  endedAt: number | null
+}
+
 const reviewPathSchema = z.string().min(1).max(4096)
 
 /** Limite de agentes: inteiro de 1 a 100, ou null para sem limite. */
@@ -467,6 +485,12 @@ export const ipcCommands = {
   ),
   /** Comandos com / que o Lider ACP anunciou. [] se ainda nao anunciou. */
   'leader.commands': command<LeaderCommandInfo[]>()(z.object({ taskId: idSchema }).strict()),
+  /** Processos que o Lider ACP deixou em segundo plano, com o fim da saida. [] sem nenhum. */
+  'leader.processes': command<BackgroundProcess[]>()(z.object({ taskId: idSchema }).strict()),
+  /** Para um desses processos pelo proprio agente. */
+  'leader.stopProcess': command<void>()(
+    z.object({ taskId: idSchema, processId: z.string().min(1).max(256) }).strict(),
+  ),
 
   'terminal.attach': command<TerminalAttachResult>()(z.object({ sessionId: idSchema }).strict()),
   'terminal.write': command<void>()(
@@ -611,6 +635,8 @@ export interface IpcEvents {
   'domain.event': DomainEventEnvelope
   /** Lider da tarefa comecou ou parou um turno ('none' = sem Lider vivo). Leve; nao passa pelo SQLite. */
   'leader.activity': { taskId: string; activity: LeaderActivityState }
+  /** A lista de processos em segundo plano do Lider mudou: a lista inteira. */
+  'leader.processes': { taskId: string; processes: BackgroundProcess[] }
   /** Saida do terminal do Lider. Volume alto; nao passa pelo SQLite. */
   'terminal.data': { sessionId: string; data: string }
   'terminal.exit': { sessionId: string; exitCode: number | null; signal: string | null }
@@ -637,6 +663,7 @@ export interface IpcEventMessage<C extends IpcEventChannel = IpcEventChannel> {
 export const IPC_EVENT_CHANNELS = [
   'domain.event',
   'leader.activity',
+  'leader.processes',
   'terminal.data',
   'terminal.exit',
   'taskTerminals.changed',

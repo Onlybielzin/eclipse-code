@@ -13,6 +13,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import type { AppPaths } from '@shared/app'
+import { DomainError } from '@shared/domain'
 import type { IpcEventMessage } from '@shared/ipc'
 import type {
   AgentLimits,
@@ -43,6 +44,7 @@ import {
 } from '../tasks'
 import { createPtyHost, TaskTerminals, type PtyHostOptions } from '../terminal'
 import { createWorktreeService } from '../worktree'
+import { LeaderProcesses } from './leaderProcesses'
 import { AppTeamCoordinator, silentLogger, type AppLogger } from './teamCoordinator'
 import { createUserAlerts, type SystemNotifier, type UserAlerts } from './userAlerts'
 import type { McpBridgeServer, PtyHost, WorktreeService } from '@shared/ports'
@@ -168,6 +170,20 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
   const acpLeaderListeners = new Set<
     (event: { type: string; sessionId: string; activity?: string }) => void
   >()
+  // Processos que o Lider deixa em segundo plano; so memoria, somem com a sessao do agente.
+  const leaderProcesses = new LeaderProcesses({
+    now: () => clock.now(),
+    taskOf: (sessionId) => tasks.getSession(sessionId).taskId,
+    emit: (taskId, processes) =>
+      emitUi({ channel: 'leader.processes', payload: { taskId, processes } }),
+    stop: async (taskId, processId) => {
+      const live = tasks.getLiveLeaderSession(taskId)
+      if (live?.kind !== 'leader-acp') {
+        throw new DomainError('unavailable', 'O Líder não está rodando em modo chat.')
+      }
+      return leaderAgents.stopAsyncTask(live.id, processId)
+    },
+  })
   const leaderAgents = new AcpMemberRuntime(
     {
       clock,
@@ -178,11 +194,13 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     {
       logger: { info: log.info.bind(log), warn: log.warn.bind(log) },
       ...options.acp,
+      asyncTasks: { onUpdate: (sessionId, update) => leaderProcesses.apply(sessionId, update) },
       onCommands: (sessionId, commands) =>
         coordinatorRef?.recordLeaderCommands(sessionId, commands),
       onReplay: (sessionId, payloads) => coordinatorRef?.importLeaderReplay(sessionId, payloads),
     },
   )
+  leaderAgents.onSessionExit((sessionId) => leaderProcesses.clearSession(sessionId))
   const isAcpLeader = (sessionId: string): boolean => {
     try {
       return tasks.getSession(sessionId).kind === 'leader-acp'
@@ -275,6 +293,7 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     emitLeaderEvent: (event) => {
       for (const listener of acpLeaderListeners) listener(event)
     },
+    leaderProcesses,
     onLeaderActivity: (taskId, activity) =>
       emitUi({ channel: 'leader.activity', payload: { taskId, activity } }),
     worktrees,

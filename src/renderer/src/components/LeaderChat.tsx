@@ -16,6 +16,7 @@ import {
 import { partNumbers } from './overviewTimeline'
 import { QuestionBox } from './DeliveryView'
 import { ChevronDownIcon, ChevronRightIcon, CloseIcon, PlusIcon } from './icons'
+import { BackgroundProcesses } from './BackgroundProcesses'
 import { LeaderMarkdown } from './leaderMarkdown'
 import './leaderChat.css'
 
@@ -534,6 +535,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
         </div>
       </div>
       <div className="lc-composer">
+        <BackgroundProcesses taskId={task.id} />
         {working && (
           <div className="lc-state" role="status">
             <span className="lc-dot" aria-hidden="true" />

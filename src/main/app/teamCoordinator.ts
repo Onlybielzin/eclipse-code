@@ -58,7 +58,7 @@ import {
   type UserQuestion,
 } from '@shared/domain'
 import type { LeaderActivityState } from '@shared/running'
-import type { TaskWaitInfo, TerminalAttachResult } from '@shared/ipc'
+import type { BackgroundProcess, TaskWaitInfo, TerminalAttachResult } from '@shared/ipc'
 import type { McpCaller, McpCliTaskInput, McpToolName, McpToolResult } from '@shared/mcp'
 import type {
   AgentLimits,
@@ -77,6 +77,7 @@ import { describeTaskWait, releasesWaitingTasks } from '@shared/taskWorkflow'
 import { claudeSessionIdFor, type LeaderModule } from '../leader'
 import { LEADER_CLAUDE_ENV, MCP_TOOL_TIMEOUT_SECONDS } from '../leader/commands'
 import { fitInbox } from '../leader/inbox'
+import type { LeaderProcesses } from './leaderProcesses'
 import { createMcpToolHandler, type DisposableMcpToolHandler, type McpTeamActions } from '../mcp'
 import {
   resolveAgentLimits,
@@ -124,6 +125,8 @@ export interface TeamCoordinatorDeps {
   emitLeaderEvent?: (event: { type: 'activity'; sessionId: SessionId; activity: 'idle' }) => void
   /** Lider da tarefa comecou/parou turno (ou saiu): a tela de "Rodando agora" recarrega. */
   onLeaderActivity?: (taskId: TaskId, activity: LeaderActivityState) => void
+  /** Processos em segundo plano do Lider ACP (so memoria). */
+  leaderProcesses?: LeaderProcesses
   worktrees: WorktreeService
   bridge: McpBridgeServer
   /** AppPaths.worktrees: as worktrees de cada projeto ficam em <raiz>/<projectId>. */
@@ -1222,6 +1225,17 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
           replay: replay.length,
         })
     })
+  }
+
+  getLeaderProcesses(taskId: TaskId): BackgroundProcess[] {
+    return this.deps.leaderProcesses?.list(taskId) ?? []
+  }
+
+  async stopLeaderProcess(taskId: TaskId, processId: string): Promise<void> {
+    if (!this.deps.leaderProcesses) {
+      throw new DomainError('unavailable', 'Este Líder não mostra processos em segundo plano.')
+    }
+    await this.deps.leaderProcesses.stop(taskId, processId)
   }
 
   getLeaderCommands(taskId: TaskId): readonly AvailableCommand[] {

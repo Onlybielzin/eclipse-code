@@ -66,6 +66,13 @@ import {
   type AgentCommand,
 } from './agentCommand'
 import { sanitizeInheritedEnv } from '../terminal/spawnEnv'
+import {
+  ASYNC_TASKS_CLIENT_META,
+  ASYNC_TASK_STOP_METHOD,
+  isAsyncTaskUpdate,
+  parseAsyncTaskUpdate,
+  type AsyncTaskUpdate,
+} from './asyncTasks'
 import { decidePermission } from './permissionPolicy'
 import { TurnActivity } from './turnActivity'
 
@@ -99,6 +106,12 @@ export interface AcpMemberRuntimeOptions {
    * chamar modelo) chega aqui ja convertido em atividade. Sem isto o historico e descartado.
    */
   onReplay?: (sessionId: SessionId, payloads: readonly ActivityPayload[]) => void
+  /**
+   * Liga a capacidade "asyncTasks" do claude-agent-acp: o agente avisa dos processos que deixa
+   * em segundo plano (Bash com run_in_background). So o runtime do Lider passa isto; os membros
+   * nao tem onde mostrar. Os avisos nao passam pelo SDK (ele recusa session/update fora da uniao).
+   */
+  asyncTasks?: { onUpdate: (sessionId: SessionId, update: AsyncTaskUpdate) => void }
   logger?: AcpRuntimeLogger
 }
 
@@ -204,6 +217,7 @@ export class AcpMemberRuntime implements MemberRuntime {
   private readonly accountStamp: () => string | null
   private readonly onCommands: AcpMemberRuntimeOptions['onCommands']
   private readonly onReplay: AcpMemberRuntimeOptions['onReplay']
+  private readonly asyncTasks: AcpMemberRuntimeOptions['asyncTasks']
   private readonly commands = new Map<SessionId, readonly AvailableCommand[]>()
   private readonly rotating = new Set<SessionId>()
   /** close() chegou no meio da troca de conta: fecha o membro novo assim que ele abrir. */
@@ -223,6 +237,7 @@ export class AcpMemberRuntime implements MemberRuntime {
     this.accountStamp = options.accountStamp ?? rodizioAccountStamp
     this.onCommands = options.onCommands
     this.onReplay = options.onReplay
+    this.asyncTasks = options.asyncTasks
     this.logger = options.logger ?? noopLogger
   }
 
@@ -278,9 +293,12 @@ export class AcpMemberRuntime implements MemberRuntime {
       sessionUpdate: (params) => this.onSessionUpdate(session, params),
       requestPermission: (params) => this.onRequestPermission(session, params),
     }
-    const stream = ndJsonStream(
-      Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>,
-      Readable.toWeb(child.stdout!) as ReadableStream<Uint8Array>,
+    const stream = this.interceptAsyncTasks(
+      ndJsonStream(
+        Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>,
+        Readable.toWeb(child.stdout!) as ReadableStream<Uint8Array>,
+      ),
+      () => session,
     )
     const connection = new ClientSideConnection(() => client, stream)
 
@@ -345,6 +363,7 @@ export class AcpMemberRuntime implements MemberRuntime {
             clientCapabilities: {
               fs: { readTextFile: false, writeTextFile: false },
               terminal: false,
+              ...(this.asyncTasks ? { _meta: ASYNC_TASKS_CLIENT_META } : {}),
             },
             clientInfo: { name: 'eclipse-code', version: '0.1.0' },
           })
@@ -408,6 +427,63 @@ export class AcpMemberRuntime implements MemberRuntime {
           stderr: session.stderrTail.slice(-1_000),
         },
       )
+    }
+  }
+
+  /**
+   * O SDK valida todo session/update com zod; async_task_* nao esta na uniao e derrubaria o
+   * fluxo. Com a capacidade ligada, esses avisos saem do stream aqui e o resto passa intacto.
+   */
+  private interceptAsyncTasks(
+    stream: ReturnType<typeof ndJsonStream>,
+    sessionOf: () => MemberSession,
+  ): ReturnType<typeof ndJsonStream> {
+    const listener = this.asyncTasks?.onUpdate
+    if (!listener) return stream
+    const readable = stream.readable.pipeThrough(
+      new TransformStream({
+        transform: (message, controller) => {
+          const m = message as { method?: unknown; params?: { sessionId?: unknown; update?: unknown } }
+          if (m.method !== 'session/update' || !isAsyncTaskUpdate(m.params?.update)) {
+            controller.enqueue(message)
+            return
+          }
+          const session = sessionOf()
+          const update = parseAsyncTaskUpdate(m.params?.update)
+          if (!update || (session.providerSessionId && m.params?.sessionId !== session.providerSessionId)) {
+            this.logger.warn('acp: aviso de processo em segundo plano ignorado', {
+              sessionId: session.id,
+            })
+            return
+          }
+          try {
+            listener(session.id, update)
+          } catch (error) {
+            this.logger.warn('acp: ouvinte de processo em segundo plano falhou', {
+              error: errorMessage(error),
+            })
+          }
+        },
+      }),
+    )
+    return { readable, writable: stream.writable }
+  }
+
+  /** Encerra um processo em segundo plano pelo proprio agente (sem cancelar o turno). */
+  async stopAsyncTask(sessionId: SessionId, asyncTaskId: string): Promise<boolean> {
+    const session = this.sessions.get(sessionId)
+    if (!session) throw new DomainError('not_found', `Sessão ${sessionId} não existe.`)
+    if (!session.alive || !session.providerSessionId) {
+      throw new DomainError('unavailable', 'O agente não está mais rodando.')
+    }
+    try {
+      const result = await session.connection.request(ASYNC_TASK_STOP_METHOD, {
+        sessionId: session.providerSessionId,
+        asyncTaskId,
+      })
+      return (result as { stopped?: unknown } | null)?.stopped === true
+    } catch (error) {
+      throw new DomainError('unavailable', `O agente não conseguiu parar o processo: ${errorMessage(error)}`)
     }
   }
 

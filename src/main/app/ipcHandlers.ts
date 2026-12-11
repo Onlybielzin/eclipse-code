@@ -166,6 +166,8 @@ export function createIpcHandlers(
         name: c.name,
         description: c.description,
       })),
+    'leader.processes': async (input) => coordinator.getLeaderProcesses(input.taskId),
+    'leader.stopProcess': (input) => coordinator.stopLeaderProcess(input.taskId, input.processId),
     'terminal.attach': async (input) => coordinator.attachTerminal(input.sessionId),
     // Terminais da aba Terminal usam o ptyId como sessionId.
     'terminal.write': async (input) =>

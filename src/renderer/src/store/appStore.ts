@@ -37,6 +37,7 @@ import type {
   IpcCommandChannel,
   IpcCommandOutput,
   IpcCommandRequest,
+  BackgroundProcess,
   LeaderCommandInfo,
   PickedFolder,
   ProjectsSummary,
@@ -146,6 +147,8 @@ export interface AppState {
   leaderActivity: Record<string, LeaderActivityEvent[]>
   /** Comandos com / que o Lider anunciou, por tarefa. */
   leaderCommands: Record<string, LeaderCommandInfo[]>
+  /** Processos que o Lider deixou em segundo plano, por tarefa. So memoria no main. */
+  leaderProcesses: Record<string, BackgroundProcess[]>
   lastRevision: number
 }
 
@@ -184,6 +187,7 @@ export const initialState: AppState = {
   activity: {},
   leaderActivity: {},
   leaderCommands: {},
+  leaderProcesses: {},
   lastRevision: 0,
 }
 
@@ -352,6 +356,9 @@ export class AppStore {
           void this.goToTask(projectId, taskId)
         }),
         this.api.on('leader.activity', () => this.scheduleRunning()),
+        this.api.on('leader.processes', ({ taskId, processes }) =>
+          this.set((s) => ({ leaderProcesses: { ...s.leaderProcesses, [taskId]: processes } })),
+        ),
       ]
     }
     void this.reloadStatusDefs()
@@ -934,6 +941,18 @@ export class AppStore {
       const commands = await this.call('leader.commands', { taskId })
       this.set((s) => ({ leaderCommands: { ...s.leaderCommands, [taskId]: commands } }))
     })
+  }
+
+  async loadLeaderProcesses(taskId: string): Promise<void> {
+    await this.guard(async () => {
+      const processes = await this.call('leader.processes', { taskId })
+      this.set((s) => ({ leaderProcesses: { ...s.leaderProcesses, [taskId]: processes } }))
+    })
+  }
+
+  /** Para um processo em segundo plano pelo agente; o estado novo chega pelo evento. */
+  async stopLeaderProcess(taskId: string, processId: string): Promise<void> {
+    await this.guard(() => this.call('leader.stopProcess', { taskId, processId }))
   }
 
   /** Manda a mensagem ao Lider; true se o main aceitou. */

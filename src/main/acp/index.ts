@@ -18,6 +18,7 @@ export {
   toAcpMcpServer,
 } from './agentCommand'
 export type { AgentCommand } from './agentCommand'
+export type { AsyncTaskState, AsyncTaskUpdate } from './asyncTasks'
 export { decidePermission } from './permissionPolicy'
 
 /** Padroes sugeridos; o app pode sobrepor pelas configuracoes. */
