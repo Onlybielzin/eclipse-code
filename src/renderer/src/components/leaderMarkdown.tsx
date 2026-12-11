@@ -19,8 +19,21 @@ function inline(text: string): ReactNode[] {
 
 const BULLET = /^\s*[-*]\s+(.*)$/
 const NUMBER = /^\s*\d+[.)]\s+(.*)$/
+// Tabela GFM: linha com | seguida da linha de separacao (|---|:--:|).
+const TABLE_ROW = /^\s*\|.*\|\s*$/
+const TABLE_SEP = /^\s*\|(?:\s*:?-+:?\s*\|)+\s*$/
 
-/** Markdown basico: paragrafo, lista (- ou 1.), codigo inline e bloco com cerca. */
+const cells = (row: string): string[] =>
+  row
+    .trim()
+    .slice(1, -1)
+    .split(/(?<!\\)\|/)
+    .map((c) => c.trim().replaceAll('\\|', '|'))
+
+const isTableStart = (lines: string[], i: number): boolean =>
+  TABLE_ROW.test(lines[i]!) && TABLE_SEP.test(lines[i + 1] ?? '')
+
+/** Markdown basico: paragrafo, lista (- ou 1.), tabela, codigo inline e bloco com cerca. */
 export function LeaderMarkdown({ text }: { text: string }) {
   const out: ReactNode[] = []
   const lines = text.split('\n')
@@ -39,6 +52,33 @@ export function LeaderMarkdown({ text }: { text: string }) {
           <code>{body.join('\n')}</code>
         </pre>,
       )
+    } else if (isTableStart(lines, i)) {
+      const head = cells(line)
+      const rows: string[][] = []
+      i += 2
+      while (i < lines.length && TABLE_ROW.test(lines[i]!)) rows.push(cells(lines[i++]!))
+      out.push(
+        <div className="lc-table" key={out.length}>
+          <table>
+            <thead>
+              <tr>
+                {head.map((c, k) => (
+                  <th key={k}>{inline(c)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, k) => (
+                <tr key={k}>
+                  {head.map((_, j) => (
+                    <td key={j}>{inline(r[j] ?? '')}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      )
     } else if (BULLET.test(line) || NUMBER.test(line)) {
       const ordered = NUMBER.test(line)
       const re = ordered ? NUMBER : BULLET
@@ -52,6 +92,7 @@ export function LeaderMarkdown({ text }: { text: string }) {
         i < lines.length &&
         lines[i]!.trim() !== '' &&
         !lines[i]!.trimStart().startsWith('```') &&
+        !isTableStart(lines, i) &&
         !BULLET.test(lines[i]!) &&
         !NUMBER.test(lines[i]!)
       ) {

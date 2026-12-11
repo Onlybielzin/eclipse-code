@@ -135,6 +135,26 @@
   background: none;
   padding: 0;
 }
+/* Tabela larga rola de lado, sem estourar o balão. */
+.lc-table {
+  overflow-x: auto;
+  margin: 0 0 8px;
+}
+.lc-table table {
+  border-collapse: collapse;
+}
+.lc-table th,
+.lc-table td {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+.lc-table th {
+  background: var(--raised);
+  font-weight: 600;
+}
 /* Ferramentas: uma linha recolhida. */
 .lc-tool {
   margin-left: 38px;
