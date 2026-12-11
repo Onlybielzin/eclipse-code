@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { DEFAULT_BRANCH_PREFIX, slugify } from '@shared/branch'
-import { MAX_DESCRIPTION_CHARS, MAX_TITLE_CHARS } from '@shared/schemas'
+import { MAX_DESCRIPTION_CHARS, MAX_TASK_NAME_CHARS } from '@shared/schemas'
+import { truncateAtWord } from '@shared/taskName'
 import { useAppState, useStore } from '../store/context'
 
 type Kind = 'team' | 'term'
@@ -14,6 +15,22 @@ const KINDS: { id: Kind; icon: string; label: string; hint: string }[] = [
   },
   { id: 'term', icon: '$', label: 'Terminal', hint: 'Shell comum, sem agente.' },
 ]
+
+const nf = new Intl.NumberFormat('pt-BR')
+
+/** Contador "n/limite" ligado ao campo por aria-describedby; avisa a partir de 90%. */
+function Counter({ id, used, max }: { id: string; used: number; max: number }) {
+  return (
+    <span id={id} className={`nt-count${used >= max * 0.9 ? ' warn' : ''}`}>
+      <span aria-hidden="true">
+        {nf.format(used)}/{nf.format(max)}
+      </span>
+      <span className="sr-only">
+        {nf.format(used)} de {nf.format(max)} caracteres
+      </span>
+    </span>
+  )
+}
 
 /** Modal "Nova tarefa": 2 cartões de tipo, nome, onde roda e prévia do que será criado. */
 export function NewTaskModal({ onClose }: { onClose: () => void }) {
@@ -29,7 +46,7 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   // Sem título, a 1ª linha não vazia da descrição vira o nome (o Líder renomeia depois).
   const firstLine = description.split('\n').find((l) => l.trim() !== '')?.trim() ?? ''
-  const name = title.trim() || firstLine.slice(0, MAX_TITLE_CHARS)
+  const name = title.trim() || truncateAtWord(firstLine)
   const baseBranch = base.trim()
   const canCreate = name !== '' && !busy
 
@@ -104,21 +121,31 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
-        <label className="modal-field">
-          <span>Título</span>
+        <div className="modal-field">
+          <div className="nt-label">
+            <label htmlFor="nt-title">Título</label>
+            <Counter id="nt-title-count" used={title.length} max={MAX_TASK_NAME_CHARS} />
+          </div>
           <input
+            id="nt-title"
+            aria-describedby="nt-title-count"
             className="field"
             autoFocus
             value={title}
-            maxLength={200}
+            maxLength={MAX_TASK_NAME_CHARS}
             placeholder="ex: relatório por oferta (opcional se houver descrição)"
             onChange={(e) => setTitle(e.target.value)}
           />
-        </label>
+        </div>
 
-        <label className="modal-field">
-          <span>Descrição</span>
+        <div className="modal-field">
+          <div className="nt-label">
+            <label htmlFor="nt-desc">Descrição</label>
+            <Counter id="nt-desc-count" used={description.length} max={MAX_DESCRIPTION_CHARS} />
+          </div>
           <textarea
+            id="nt-desc"
+            aria-describedby="nt-desc-count"
             className="field"
             rows={4}
             value={description}
@@ -126,7 +153,7 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
             placeholder="Detalhes do pedido (opcional). O agente lê o título e a descrição para nomear a tarefa."
             onChange={(e) => setDescription(e.target.value)}
           />
-        </label>
+        </div>
 
         <div className="nt-row">
           <div className="modal-field">

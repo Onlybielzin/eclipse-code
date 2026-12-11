@@ -1315,6 +1315,18 @@ button:disabled {
   font-size: 13px;
   color: var(--muted);
 }
+.nt-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.nt-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.nt-count.warn {
+  color: var(--warn);
+}
 .modal-actions {
   display: flex;
   justify-content: flex-end;

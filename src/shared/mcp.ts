@@ -18,6 +18,7 @@ import {
   changedFileSchema,
   idSchema,
   MAX_DESCRIPTION_CHARS,
+  MAX_TASK_NAME_CHARS,
   questionItemSchema,
   testRunSchema,
   textSchema,
@@ -139,7 +140,7 @@ export const mcpToolInputSchemas = {
         .string()
         .trim()
         .min(1)
-        .max(80)
+        .max(MAX_TASK_NAME_CHARS)
         .describe('Nome curto da tarefa, como aparece na lista.'),
     })
     .strict(),

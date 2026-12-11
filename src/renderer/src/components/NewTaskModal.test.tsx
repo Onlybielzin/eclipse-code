@@ -69,4 +69,32 @@ describe('NewTaskModal', () => {
     expect(term).toMatchObject({ kind: 'solo', useWorktree: false })
     expect(term).not.toHaveProperty('soloProvider')
   })
+
+  it('mostra o contador de título e descrição e atualiza ao digitar', () => {
+    open()
+    expect(screen.getByText('0 de 80 caracteres')).toBeTruthy()
+    expect(screen.getByText('0 de 20.000 caracteres')).toBeTruthy()
+    type('Título', 'abc')
+    expect(screen.getByText('3 de 80 caracteres')).toBeTruthy()
+    expect(screen.getByLabelText('Título').getAttribute('aria-describedby')).toBe('nt-title-count')
+    expect(document.getElementById('nt-title-count')?.className).not.toContain('warn')
+    type('Título', 'a'.repeat(72))
+    expect(document.getElementById('nt-title-count')?.className).toContain('warn')
+  })
+
+  it('o título limita em 80 caracteres', () => {
+    open()
+    expect((screen.getByLabelText('Título') as HTMLInputElement).maxLength).toBe(80)
+  })
+
+  it('o nome vindo da descrição não corta palavra', async () => {
+    const { createTask, button } = open()
+    const line = `${'palavra '.repeat(11)}final`
+    type('Descrição', line)
+    fireEvent.click(button)
+    await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1))
+    const title = createTask.mock.calls[0]?.[0].title as string
+    expect(title.length).toBeLessThanOrEqual(80)
+    expect(title.endsWith('palavra')).toBe(true)
+  })
 })

@@ -65,6 +65,9 @@ describe('slugify', () => {
     expect(slugify('Corrigir Login Já!')).toBe('corrigir-login-ja')
     expect(slugify('  ---  ')).toBe('tarefa')
     expect(slugify('a'.repeat(80))).toHaveLength(48)
+    expect(slugify('tava pensando em coloca cor em projeto ia ter uma de texto')).toBe(
+      'tava-pensando-em-coloca-cor-em-projeto-ia-ter',
+    )
   })
 })
 
