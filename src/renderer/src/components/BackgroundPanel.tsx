@@ -30,6 +30,14 @@ export function BackgroundPanel() {
   const [collapsed, toggle] = useSidePanelCollapsed('processes')
   const [stopping, setStopping] = useState<BackgroundProcess | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  // Saída de cada processo começa oculta; o bloco fica compacto.
+  const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set())
+  const toggleOutput = (id: string) =>
+    setShown((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
 
   useEffect(() => {
     if (taskId) void store.loadLeaderProcesses(taskId)
@@ -37,14 +45,15 @@ export function BackgroundPanel() {
 
   const processes = all.filter((p) => alive(p) || now - (p.endedAt ?? 0) < LINGER_MS)
   const liveCount = processes.filter(alive).length
-  const anyAlive = liveCount > 0
   const anyEnded = processes.some((p) => !alive(p))
+  // O estado chega por evento; a releitura periódica só serve para a saída aberta.
+  const watching = processes.some((p) => alive(p) && shown.has(p.id))
 
   useEffect(() => {
-    if (!taskId || !anyAlive) return
+    if (!taskId || !watching) return
     const id = setInterval(() => void store.loadLeaderProcesses(taskId), REFRESH_MS)
     return () => clearInterval(id)
-  }, [store, taskId, anyAlive])
+  }, [store, taskId, watching])
   useEffect(() => {
     // Sem isto, um processo que acabou ficaria no bloco até o próximo evento.
     if (!anyEnded) return
@@ -97,7 +106,18 @@ export function BackgroundPanel() {
               )}
             </div>
             {p.summary && <p className="bg-sum">{p.summary}</p>}
-            {p.output.length > 0 && (
+            <button
+              type="button"
+              className="bg-toggle"
+              aria-expanded={shown.has(p.id)}
+              onClick={() => toggleOutput(p.id)}
+            >
+              {shown.has(p.id) ? 'Ocultar saída' : 'Mostrar saída'}
+            </button>
+            {shown.has(p.id) && p.output.length === 0 && (
+              <p className="bg-sum">Sem saída ainda.</p>
+            )}
+            {shown.has(p.id) && p.output.length > 0 && (
               <pre className="bg-out" tabIndex={0} aria-label={`Saída de ${p.command}`}>
                 {p.output.join('\n')}
               </pre>

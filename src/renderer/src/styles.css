@@ -4145,6 +4145,20 @@ button[aria-pressed='true'] > .q-mark {
   border-color: var(--bad);
   color: var(--bad);
 }
+.bg-toggle {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.bg-toggle:hover,
+.bg-toggle:focus-visible {
+  color: var(--fg);
+  text-decoration: underline;
+}
 .bg-out {
   margin: 6px 0 0;
   max-height: 120px;

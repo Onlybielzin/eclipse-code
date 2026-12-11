@@ -53,12 +53,17 @@ describe('bloco Segundo plano', () => {
     expect(within(panel()).getByText('Nenhum processo em segundo plano.')).toBeTruthy()
   })
 
-  it('mostra comando, estado em texto, contagem de vivos e a saída', async () => {
+  it('mostra comando, estado em texto, contagem de vivos; a saída abre e fecha', async () => {
     await setup({ leaderProcesses: { t1: [proc()] } })
     expect(await screen.findByText('pnpm dev')).toBeTruthy()
     expect(screen.getByText('rodando')).toBeTruthy()
-    expect(screen.getByText(/local: http:\/\/localhost:5173/)).toBeTruthy()
     expect(screen.getByTestId('panel-processes-count').textContent).toBe('1')
+    // A saída começa oculta.
+    expect(screen.queryByText(/local: http:\/\/localhost:5173/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar saída' }))
+    expect(screen.getByText(/local: http:\/\/localhost:5173/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar saída' }))
+    expect(screen.queryByText(/local: http:\/\/localhost:5173/)).toBeNull()
   })
 
   it('Parar pede confirmação que nomeia o comando e só então chama a API', async () => {
