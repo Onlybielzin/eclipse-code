@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
+/// <reference types="node" />
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { App } from './App'
 import { AppStore } from './store/appStore'
 import { FakeApi, mockupData } from './test/fakeApi'
@@ -274,5 +277,17 @@ describe('blocos das colunas móveis', () => {
     await renderApp()
     fireEvent.mouseEnter(mover('Atalhos'))
     expect(screen.getByRole('tooltip').textContent).toBe('Mover bloco')
+  })
+})
+
+describe('tela fixa', () => {
+  // jsdom não mede layout: confere a regra que impede o documento de rolar.
+  // Causa do bug: o .sr-only é absolute e, sem ancestral posicionado, escapava do overflow das listas e
+  // esticava o documento (scrollHeight maior que a janela); um focus() então rolava a titlebar para fora.
+  it('o .app é o bloco de contenção e corta o que passa dele (overflow: clip)', () => {
+    const css = readFileSync(join(__dirname, 'styles.css'), 'utf8')
+    const base = css.match(/\n\.app \{([^}]*)\}/)?.[1] ?? ''
+    expect(base).toMatch(/position:\s*relative/)
+    expect(base).toMatch(/overflow:\s*clip/)
   })
 })

@@ -102,6 +102,10 @@ code {
 /* ===== estrutura ===== */
 .app {
   height: 100%;
+  /* Tela fixa: quem rola são as colunas. Relative prende os absolute (.sr-only) ao .app; clip impede que
+     focus() ou scrollIntoView rolem o documento. */
+  position: relative;
+  overflow: clip;
   display: flex;
   flex-direction: column;
   background: var(--app-bg);
