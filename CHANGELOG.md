@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.45 - 2026-12-13
+
+- Tela: a janela não rola mais sozinha. Antes, uma faixa vazia aparecia no rodapé e a barra do topo sumia, por exemplo ao clicar no campo do Líder.
+
 ## 0.1.44 - 2026-12-11
 
 - Chat do Líder: a caixa de mensagem mostra quanto do contexto do modelo já foi usado, com o rótulo "Contexto", uma barra e o percentual. Acima de 80% a barra fica amarela e diz "quase cheio"; acima de 95% fica vermelha. Passe o mouse para ver os tokens (ex.: 172 mil de 200 mil). O valor aparece depois da primeira resposta do Líder.
