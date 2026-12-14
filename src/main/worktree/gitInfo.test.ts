@@ -129,6 +129,7 @@ describe('createGitInfoReader', () => {
     [err(1, 'To get started with GitHub CLI, please run:  gh auth login'), 'sem login no gh'],
     [err(1, 'error connecting to api.github.com'), 'sem rede'],
     [err(1, 'none of the git remotes configured for this repository point to a known GitHub host'), 'sem remote do GitHub'],
+    [err(1, 'no git remotes found'), 'sem remote do GitHub'],
     [Object.assign(new Error('x'), { killed: true, code: null }), 'gh demorou demais'],
     [err(1, 'boom'), 'gh falhou'],
   ])('gh indisponível: %#', async (e, reason) => {

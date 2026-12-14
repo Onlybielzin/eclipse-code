@@ -138,7 +138,7 @@ function ghReason(error: unknown): string {
   if (e.killed === true) return 'gh demorou demais'
   const text = `${String(e.stderr ?? '')} ${String(e.message ?? '')}`.toLowerCase()
   if (/gh auth login|not logged in|authentication|gh_token/.test(text)) return 'sem login no gh'
-  if (/known github host/.test(text)) return 'sem remote do GitHub'
+  if (/known github host|no git remotes found/.test(text)) return 'sem remote do GitHub'
   if (/error connecting|could not resolve|dial tcp|network|timed out|econnrefused/.test(text)) return 'sem rede'
   return 'gh falhou'
 }
