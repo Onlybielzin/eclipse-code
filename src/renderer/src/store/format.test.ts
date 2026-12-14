@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeSubtask, makeTask } from '../test/fakeApi'
-import { formatTaskAge, groupOpenTasks, subtaskProgress, subtaskSummary } from './format'
+import { clockHM, formatTaskAge, groupOpenTasks, subtaskProgress, subtaskSummary } from './format'
 
 describe('subtaskSummary', () => {
   it('conta por estado e soma o tempo', () => {
@@ -53,5 +53,16 @@ describe('subtaskProgress', () => {
   it('conta so as prontas sobre o total', () => {
     const p = subtaskProgress([sub('completed'), sub('working'), sub('failed'), sub('completed')])
     expect(p).toEqual({ done: 2, total: 4, label: '2/4' })
+  })
+})
+
+describe('clockHM', () => {
+  it('formata HH:MM na hora local, com zero à esquerda', () => {
+    expect(clockHM(new Date(2030, 0, 1, 9, 5).getTime())).toBe('09:05')
+    expect(clockHM(new Date(2030, 0, 1, 0, 0).getTime())).toBe('00:00')
+    expect(clockHM(new Date(2030, 0, 1, 23, 59, 59).getTime())).toBe('23:59')
+  })
+  it('data inválida vira texto vazio', () => {
+    expect(clockHM(Number.NaN)).toBe('')
   })
 })

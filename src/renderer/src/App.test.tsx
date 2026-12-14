@@ -478,7 +478,7 @@ describe('tela de 3 colunas', () => {
     fireEvent.click(option)
     expect(option.getAttribute('aria-pressed')).toBe('true')
     expect(api.callsTo('questions.answer')).toHaveLength(0)
-    fireEvent.click(within(question).getByRole('button', { name: /Enviar/ }))
+    fireEvent.click(within(question).getByRole('button', { name: /Responder/ }))
     await waitFor(() =>
       expect(api.callsTo('questions.answer')).toEqual([
         { questionId: 'q1', answers: [{ itemId: 'i1', optionIds: ['o2'], text: null }] },
@@ -1280,10 +1280,10 @@ describe('cartão de pergunta com 2 itens', () => {
     expect(api.callsTo('questions.answer')).toHaveLength(0)
     expect(within(card).getByText('Segunda pergunta?')).toBeTruthy()
 
-    fireEvent.change(within(card).getByPlaceholderText('Outra: escreva a sua resposta'), {
+    fireEvent.change(within(card).getByPlaceholderText('Outra resposta: escreva aqui…'), {
       target: { value: 'minha resposta' },
     })
-    fireEvent.click(within(card).getByRole('button', { name: /Enviar/ }))
+    fireEvent.click(within(card).getByRole('button', { name: /Responder/ }))
     await waitFor(() =>
       expect(api.callsTo('questions.answer')).toEqual([
         {
@@ -1304,7 +1304,7 @@ describe('cartão de pergunta com 2 itens', () => {
     expect(api.callsTo('questions.answer')).toHaveLength(0)
     expect(within(card).getByText('Segunda pergunta?')).toBeTruthy()
 
-    fireEvent.change(within(card).getByPlaceholderText('Outra: escreva a sua resposta'), {
+    fireEvent.change(within(card).getByPlaceholderText('Outra resposta: escreva aqui…'), {
       target: { value: 'ok' },
     })
     fireEvent.keyDown(within(card).getByTitle('Ctrl+Enter'), { key: 'Enter', ctrlKey: true })
@@ -1329,7 +1329,7 @@ describe('cartão de pergunta: Ctrl+Enter', () => {
     await screen.findByTestId('task-t1')
     fireEvent.click(screen.getByTestId('need-you'))
     const card = await screen.findByTestId('leader-question')
-    const input = within(card).getByPlaceholderText('Outra: escreva a sua resposta')
+    const input = within(card).getByPlaceholderText('Outra resposta: escreva aqui…')
 
     fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
     expect(api.callsTo('questions.answer')).toHaveLength(0)

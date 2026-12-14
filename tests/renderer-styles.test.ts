@@ -33,7 +33,7 @@ describe('opção 1: fundos em camadas', () => {
     expect(rule('.mid')).toContain('background: var(--term)')
     expect(rule('.task-search-box')).toContain('background: var(--term)')
     expect(rule('.modal')).toContain('background: var(--raised)')
-    expect(rule('.sub-item.sel')).toContain('background: var(--raised)')
+    expect(rule('.sub-item.sel')).toContain('background: var(--accent-soft)')
   })
 
   it('o ícone de revisão tem furo transparente e o xterm o fundo do terminal', () => {

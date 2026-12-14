@@ -2,6 +2,8 @@
 // "loja-exemplo"). Nao le o SQLite nem nenhuma pasta do usuario. A cena vem do hash da URL.
 const scene = globalThis.location.hash.slice(1)
 const now = Date.now()
+// Cenas 'chat' e 'extremo' (break-ui) usam a conversa falsa do Líder; 'extremo' acrescenta o pior caso.
+const isChat = scene === 'chat' || scene === 'extremo'
 const min = (n) => now - n * 60_000
 const P = 'p1'
 
@@ -108,6 +110,35 @@ const subtasks = [
   }),
   sub('s6', 'frete-cep', 'rev', 'Revisar o cálculo de frete', 'completed', { finishedAt: min(26) }),
 ]
+if (isChat) {
+  subtasks.push(
+    sub('s7', 'busca-categoria', 'rev', 'Documentar o filtro por categoria no README', 'submitted'),
+  )
+}
+if (scene === 'extremo') {
+  const longTitle =
+    'Migrar a leitura do carrinho para o novo serviço de preços, mantendo o cálculo de frete por faixa de CEP e o desconto de cupom '
+      .repeat(2)
+      .slice(0, 200)
+  for (let i = 0; i < 28; i += 1)
+    subtasks.push(
+      sub(
+        `x${i}`,
+        'busca-categoria',
+        i % 2 ? 'rev' : 'dev',
+        i === 0 ? longTitle : `Parte extra ${i}`,
+        ['working', 'completed', 'submitted', 'failed'][i % 4],
+        {
+          statusMessage:
+            i === 1
+              ? 'Editando ' +
+                'src/busca/componentes/campo/CampoDeCategoriaComNomeMuitoLongo'.repeat(2) +
+                '.tsx'
+              : null,
+        },
+      ),
+    )
+}
 const delivery = (summary, files, tests) => ({
   state: 'completed',
   summary,
@@ -182,11 +213,11 @@ const activity = [
   }),
 ]
 const questions =
-  scene === 'pergunta'
+  scene === 'pergunta' || isChat
     ? [
         {
           id: 'q1',
-          taskId: 'total-carrinho',
+          taskId: isChat ? 'busca-categoria' : 'total-carrinho',
           subtaskId: null,
           status: 'open',
           answers: null,
@@ -221,6 +252,105 @@ const questions =
         },
       ]
     : []
+
+// Conversa falsa do Lider ACP (cena "chat"): mensagens, cartoes de subtarefa e pergunta aberta.
+let leaderId = 0
+const lev = (ago, payload) => ({
+  id: ++leaderId,
+  taskId: 'busca-categoria',
+  sessionId: 'lead-busca-categoria',
+  turnId: `lt${Math.floor(leaderId / 4)}`,
+  at: min(ago),
+  payload,
+})
+const mcpCall = (ago, n, name, input, output) => [
+  lev(ago, {
+    kind: 'tool_call',
+    toolCallId: `m${n}`,
+    title: `mcp__eclipse__${name}`,
+    toolKind: 'other',
+    status: 'completed',
+    input,
+  }),
+  lev(ago, { kind: 'tool_result', toolCallId: `m${n}`, status: 'completed', output }),
+]
+const leaderActivity = isChat
+  ? [
+      lev(62, {
+        kind: 'prompt',
+        text: 'Quero filtrar a busca por categoria, com várias categorias ao mesmo tempo e sem mudar a ordenação por relevância.',
+      }),
+      lev(61, {
+        kind: 'text',
+        text: 'Li `src/busca/search.ts` e a tela de busca. O plano tem **4 partes**: o filtro, o campo na tela, a revisão e a documentação.',
+      }),
+      ...mcpCall(
+        60,
+        1,
+        'subtarefa_criar',
+        null,
+        JSON.stringify({ id: 's1', papel: 'Dev', titulo: 'Filtro por categoria em search.ts' }),
+      ),
+      ...mcpCall(
+        60,
+        2,
+        'subtarefa_criar',
+        null,
+        JSON.stringify({ id: 's2', papel: 'Dev', titulo: 'Campo de categoria na tela de busca' }),
+      ),
+      ...mcpCall(
+        59,
+        3,
+        'subtarefa_criar',
+        null,
+        JSON.stringify({ id: 's3', papel: 'Revisor', titulo: 'Revisar o filtro por categoria' }),
+      ),
+      ...mcpCall(
+        59,
+        4,
+        'subtarefa_criar',
+        null,
+        JSON.stringify({
+          id: 's7',
+          papel: 'Revisor',
+          titulo: 'Documentar o filtro por categoria no README',
+        }),
+      ),
+      lev(40, {
+        kind: 'prompt',
+        text: 'Pode seguir. Mantenha os testes atuais.',
+      }),
+      lev(21, {
+        kind: 'text',
+        text: 'O Dev entregou o filtro: 3 arquivos mudados, 14 testes passando.\n\n```ts\nexport function porCategoria(itens: Item[], categorias: string[]) {\n  return itens.filter((i) => categorias.includes(i.categoria))\n}\n```\n\nFalta uma decisão sua para liberar a tela.',
+      }),
+      ...(scene === 'extremo'
+        ? [
+            lev(30, {
+              kind: 'text',
+              text:
+                'Linha sem quebra: ' +
+                'x'.repeat(400) +
+                '\n\n```\n' +
+                'const resultado = calcularTotalDoCarrinhoComFreteDescontoECupomParaTodosOsPedidos(pedido, cupom, frete, regras, opcoes)\n```\n\n' +
+                'Texto longo. '.repeat(250),
+            }),
+            lev(29, {
+              kind: 'prompt',
+              text: 'Mensagem enorme do usuário sem quebra: ' + 'y'.repeat(600),
+            }),
+          ]
+        : []),
+      ...mcpCall(
+        20,
+        5,
+        'subtarefas_esperar',
+        null,
+        JSON.stringify({ subtarefas: [{ estado: 'pronto' }] }),
+      ),
+      lev(2, { kind: 'turn_end', stopReason: 'end_turn', error: null }),
+    ]
+  : []
 
 const C = '\x1b[38;5;75m',
   G = '\x1b[32m',
@@ -367,12 +497,41 @@ const handlers = {
     const events = activity.filter((e) => e.subtaskId === subtaskId)
     return { events, lastSeq: events.at(-1)?.seq ?? null, hasMore: false }
   },
+  'leader.activity': ({ taskId }) => {
+    const events = leaderActivity.filter((e) => e.taskId === taskId)
+    return { events, lastId: events.at(-1)?.id ?? null, hasMore: false }
+  },
+  'leader.context': () => (isChat ? { used: 124000, size: 200000 } : null),
+  'leader.commands': () => [{ name: 'compact', description: 'Resume a conversa' }],
+  'shortcuts.list': () =>
+    isChat
+      ? [
+          {
+            id: 'sc1',
+            projectId: P,
+            name: 'Testes',
+            command: 'pnpm test',
+            position: 0,
+            createdAt: min(90),
+            updatedAt: min(90),
+          },
+          {
+            id: 'sc2',
+            projectId: P,
+            name: 'Tipos',
+            command: 'pnpm typecheck',
+            position: 1,
+            createdAt: min(90),
+            updatedAt: min(90),
+          },
+        ]
+      : [],
   'leader.ensure': ({ taskId }) => ({
     id: `lead-${taskId}`,
     taskId,
     subtaskId: null,
     roleId: 'lead',
-    kind: 'leader-pty',
+    kind: isChat ? 'leader-acp' : 'leader-pty',
     provider: 'claude',
     model: 'opus',
     cwd: '/home/dev/loja-exemplo',

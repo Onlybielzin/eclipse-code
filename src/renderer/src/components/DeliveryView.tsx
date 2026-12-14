@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useId, useState, type KeyboardEvent } from 'react'
 import {
   SUBTASK_STATE_LABELS,
   USER_QUESTION_STATUS_LABELS,
@@ -153,6 +153,12 @@ export function DeliveryView({
   )
 }
 
+/** Campo de texto livre: com opções ele só acrescenta; sem opções ele é a resposta. */
+const DETAIL_PLACEHOLDER = {
+  with: 'Outra resposta: escreva aqui…',
+  none: 'Escreva a sua resposta…',
+}
+
 export function QuestionBox({ question }: { question: UserQuestion }) {
   const store = useStore()
   // A opcao sugerida pelo Lider ja vem marcada: confirmar e so Responder (ou Ctrl+Enter).
@@ -160,6 +166,7 @@ export function QuestionBox({ question }: { question: UserQuestion }) {
   const [texts, setTexts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState(0)
+  const hintId = useId()
   // Quem pergunta: o membro da subtarefa em duvida ou, sem subtarefa, o Lider.
   const asker = useAppState((s) => {
     const sub = question.subtaskId
@@ -240,7 +247,10 @@ export function QuestionBox({ question }: { question: UserQuestion }) {
   return (
     <div className="box box-warn question-card" data-testid="question" onKeyDown={onKeyDown}>
       <h4>
-        Pergunta para você
+        <span className="q-badge">
+          <i className="ic ts-question" aria-hidden="true" />
+          Pergunta para você
+        </span>
         <span className="q-who">{asker}</span>
         {question.items.length > 1 && (
           <span className="q-steps">
@@ -298,7 +308,10 @@ export function QuestionBox({ question }: { question: UserQuestion }) {
               </svg>
               <input
                 className="field"
-                placeholder="Outra: escreva a sua resposta"
+                name="answer"
+                autoComplete="off"
+                aria-label={DETAIL_PLACEHOLDER[item.options.length > 0 ? 'with' : 'none']}
+                placeholder={DETAIL_PLACEHOLDER[item.options.length > 0 ? 'with' : 'none']}
                 value={texts[item.id] ?? ''}
                 onChange={(e) => setTexts((t) => ({ ...t, [item.id]: e.target.value }))}
               />
@@ -307,14 +320,24 @@ export function QuestionBox({ question }: { question: UserQuestion }) {
         </div>
       )}
       <div className="answer">
+        {!canAct && !busy && (
+          <span className="q-hint" id={hintId}>
+            {!item || item.options.length === 0
+              ? 'Escreva a resposta para enviar.'
+              : item.allowFreeText
+                ? 'Escolha uma opção ou escreva a resposta.'
+                : 'Escolha uma opção para responder.'}
+          </span>
+        )}
         <button
           type="button"
+          aria-describedby={!canAct && !busy ? hintId : undefined}
           className="primary"
           disabled={!canAct}
           title="Ctrl+Enter"
           onClick={advance}
         >
-          {pending >= 0 ? 'Próxima' : 'Enviar'} <kbd>Ctrl ↵</kbd>
+          {pending >= 0 ? 'Próxima' : 'Responder'} <kbd>Ctrl ↵</kbd>
         </button>
         <button
           type="button"

@@ -233,3 +233,10 @@ export function subtaskProgress(subtasks: readonly Subtask[]): {
   const done = countCompleted(subtasks)
   return { done, total: subtasks.length, label: `${done}/${subtasks.length}` }
 }
+
+/** Hora local no formato HH:MM (a hora da listra do chat). Data inválida vira "". */
+export function clockHM(at: number): string {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
