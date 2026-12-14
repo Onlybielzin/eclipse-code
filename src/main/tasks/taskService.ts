@@ -91,6 +91,7 @@ import type {
   LeaderNoticeAttachment,
   LeaderNoticeStore,
   OpenSessionRecord,
+  QueuedLeaderMessage,
   SaveRoleInput,
   SaveShortcutInput,
   StartTurnRecord,
@@ -209,6 +210,15 @@ function defaultStatusMessage(
   if (to === 'failed') return failureMessage(failureCode ?? 'error')
   if (to === 'canceled') return 'cancelada'
   return null
+}
+
+function toQueuedMessage(n: LeaderNotice): QueuedLeaderMessage {
+  return {
+    id: n.id,
+    text: n.text,
+    attachments: n.attachments.map((a) => a.name),
+    createdAt: n.createdAt,
+  }
 }
 
 function notFound(what: string, id: string): DomainError {
@@ -1752,8 +1762,55 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     text: string,
     subtaskId?: SubtaskId,
     attachments?: readonly LeaderNoticeAttachment[],
+    fromUser = false,
   ): LeaderNotice {
-    return this.write(() => this.insertLeaderNotice(taskId, text, subtaskId, attachments))
+    return this.write(() => this.insertLeaderNotice(taskId, text, subtaskId, attachments, fromUser))
+  }
+
+  /** Mensagens do usuario que ainda esperam o Lider, em ordem de envio. */
+  listQueuedLeaderMessages(taskId: TaskId): QueuedLeaderMessage[] {
+    return this.store.listQueuedUserNotices(taskId).map(toQueuedMessage)
+  }
+
+  /**
+   * Troca o texto de uma mensagem ainda na fila. Atomico contra a entrega: se o Lider ja
+   * pegou a mensagem, recusa com 'conflict' (a edicao nao chegaria a ele).
+   */
+  updateQueuedLeaderMessage(taskId: TaskId, id: number, text: string): QueuedLeaderMessage {
+    const body = text.trim()
+    return this.write(() => {
+      const notice = this.store.listQueuedUserNotices(taskId).find((n) => n.id === id)
+      if (!notice) throw this.queuedLeaderMessageGone(taskId, id)
+      if (!body && notice.attachments.length === 0) {
+        throw new DomainError('invalid_input', 'a mensagem está vazia')
+      }
+      if (!this.store.updateQueuedUserNoticeText(taskId, id, body)) {
+        throw this.queuedLeaderMessageGone(taskId, id)
+      }
+      return toQueuedMessage({ ...notice, text: body })
+    })
+  }
+
+  /** Tira a mensagem da fila; o Lider nunca a recebe. Os arquivos anexos ficam no disco. */
+  deleteQueuedLeaderMessage(taskId: TaskId, id: number): void {
+    // delivered_at = -3: apagada pelo usuario antes da entrega; nunca colada (-1 teto, -2 visto).
+    this.write(() => {
+      if (!this.store.discardQueuedUserNotice(taskId, id, -3)) {
+        throw this.queuedLeaderMessageGone(taskId, id)
+      }
+    })
+  }
+
+  queuedLeaderMessageGone(taskId: TaskId, id: number): DomainError {
+    const row = this.store.db
+      .prepare(
+        'SELECT delivered_at AS at FROM leader_notices WHERE id = ? AND task_id = ? AND from_user = 1',
+      )
+      .get(id, taskId) as { at: number | null } | undefined
+    // delivered_at > 0 = entregue ao Lider; negativo = apagada; sem linha = id de outra tarefa ou aviso do app.
+    return row && row.at !== null && row.at > 0
+      ? new DomainError('conflict', 'A mensagem já foi enviada ao Líder.', { id })
+      : notFound('mensagem da fila', String(id))
   }
 
   discardPendingLeaderNoticesForSubtasks(taskId: TaskId, subtaskIds: readonly SubtaskId[]): void {
@@ -1766,6 +1823,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     text: string,
     subtaskId?: SubtaskId,
     attachments?: readonly LeaderNoticeAttachment[],
+    fromUser = false,
   ): LeaderNotice {
     if (!this.store.getTask(taskId)) throw notFound('tarefa', taskId)
     const notice = this.store.insertLeaderNotice(
@@ -1774,6 +1832,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       this.clock.now(),
       subtaskId ?? null,
       attachments,
+      fromUser,
     )
     const excess = this.store.countPendingLeaderNotices(taskId) - MAX_PENDING_LEADER_NOTICES
     if (excess > 0) {

@@ -841,11 +841,12 @@ export class SqliteTaskStore implements TaskStore {
     createdAt: EpochMs,
     subtaskId: SubtaskId | null = null,
     attachments: readonly LeaderNoticeAttachment[] = [],
+    fromUser = false,
   ): LeaderNotice {
     const info = this.db
       .prepare(
-        `INSERT INTO leader_notices (task_id, text, created_at, subtask_id, attachments_json)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO leader_notices (task_id, text, created_at, subtask_id, attachments_json, from_user)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(
         taskId,
@@ -855,6 +856,7 @@ export class SqliteTaskStore implements TaskStore {
         JSON.stringify(
           attachments.map((a) => ({ path: a.path, name: a.name, mime_type: a.mimeType })),
         ),
+        fromUser ? 1 : 0,
       )
     return {
       id: Number(info.lastInsertRowid),
@@ -863,7 +865,39 @@ export class SqliteTaskStore implements TaskStore {
       createdAt,
       subtaskId,
       attachments: [...attachments],
+      fromUser,
     }
+  }
+  /** Mensagens do usuario ainda na fila, em ordem de id. */
+  listQueuedUserNotices(taskId: TaskId): LeaderNotice[] {
+    return this.all(
+      `SELECT * FROM leader_notices WHERE task_id = ? AND delivered_at IS NULL AND from_user = 1
+       ORDER BY id`,
+      toLeaderNotice,
+      taskId,
+    )
+  }
+  /** Troca o texto so se a mensagem e do usuario, da tarefa e ainda pendente. true = trocou. */
+  updateQueuedUserNoticeText(taskId: TaskId, id: number, text: string): boolean {
+    return (
+      this.db
+        .prepare(
+          `UPDATE leader_notices SET text = ?
+           WHERE id = ? AND task_id = ? AND delivered_at IS NULL AND from_user = 1`,
+        )
+        .run(text, id, taskId).changes > 0
+    )
+  }
+  /** Marca a mensagem do usuario pendente com `mark` (delivered_at). true = marcou. */
+  discardQueuedUserNotice(taskId: TaskId, id: number, mark: number): boolean {
+    return (
+      this.db
+        .prepare(
+          `UPDATE leader_notices SET delivered_at = ?
+           WHERE id = ? AND task_id = ? AND delivered_at IS NULL AND from_user = 1`,
+        )
+        .run(mark, id, taskId).changes > 0
+    )
   }
   discardPendingLeaderNoticesForSubtasks(
     taskId: TaskId,
@@ -925,6 +959,7 @@ function toLeaderNotice(row: Row): LeaderNotice {
     createdAt: Number(row['created_at']),
     subtaskId: row['subtask_id'] === null ? null : String(row['subtask_id']),
     attachments: parseAttachments(row['attachments_json']),
+    fromUser: Number(row['from_user']) === 1,
   }
 }
 

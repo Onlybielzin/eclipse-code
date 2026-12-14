@@ -459,6 +459,17 @@ export interface LeaderNotice {
   subtaskId: SubtaskId | null
   /** Anexos da mensagem do usuario; [] nos demais avisos. */
   attachments: LeaderNoticeAttachment[]
+  /** true = mensagem escrita pelo usuario no chat; false = aviso do app (subtarefa, pergunta). */
+  fromUser: boolean
+}
+
+/** Mensagem do usuario na fila do Lider, como a tela a ve (anexo so com o nome, sem caminho). */
+export interface QueuedLeaderMessage {
+  /** Id da linha da fila (inteiro, nao e UUID). */
+  id: number
+  text: string
+  attachments: string[]
+  createdAt: EpochMs
 }
 
 /**
@@ -471,6 +482,7 @@ export interface LeaderNoticeStore {
     text: string,
     subtaskId?: SubtaskId,
     attachments?: readonly LeaderNoticeAttachment[],
+    fromUser?: boolean,
   ): LeaderNotice
   /**
    * O Lider ja viu estas subtarefas (subtarefas_esperar / subtarefas_ver): descarta os avisos

@@ -36,7 +36,7 @@ import {
   type BrainStatus,
   type MemoryDetail,
 } from './brain'
-import type { AgentLimitSettings } from './ports'
+import type { AgentLimitSettings, QueuedLeaderMessage } from './ports'
 import { remoteSaveSchema, type RemoteStatus } from './remote'
 import type { LeaderActivityState, RunningTask } from './running'
 import type { WallSnapshot } from './wall'
@@ -99,6 +99,9 @@ const leaderAttachmentSchema = z
     dataBase64: z.string().max(LEADER_MAX_ATTACHMENT_BASE64),
   })
   .strict()
+
+/** Id da linha da fila do Lider: inteiro positivo, nao UUID. */
+const queuedMessageIdSchema = z.number().int().positive()
 
 export type LeaderCommandInfo = { name: string; description: string }
 /** Uso do contexto do modelo do Lider: tokens usados e tamanho da janela. */
@@ -479,6 +482,39 @@ export const ipcCommands = {
   /** Comandos com / que o Lider ACP anunciou. [] se ainda nao anunciou. */
   'leader.commands': command<LeaderCommandInfo[]>()(z.object({ taskId: idSchema }).strict()),
   'leader.context': command<LeaderContextUsage | null>()(z.object({ taskId: idSchema }).strict()),
+
+  /**
+   * Fila do chat do Lider: so as mensagens do usuario que ainda nao sairam, em ordem de envio.
+   * Aviso do app nao entra. A tela recarrega a fila com os eventos 'leader.activity' e depois
+   * das proprias acoes (nao ha evento proprio da fila).
+   */
+  'leader.queue': command<QueuedLeaderMessage[]>()(z.object({ taskId: idSchema }).strict()),
+  /**
+   * Troca o texto de uma mensagem da fila. Texto vazio so vale se a mensagem tem anexo.
+   * Erros: 'not_found' (outra tarefa, aviso do app ou apagada), 'conflict' ("A mensagem ja foi
+   * enviada ao Lider.": a edicao nao chegaria a ele).
+   */
+  'leader.queue.update': command<QueuedLeaderMessage>()(
+    z
+      .object({
+        taskId: idSchema,
+        id: queuedMessageIdSchema,
+        text: z.string().max(MAX_DESCRIPTION_CHARS),
+      })
+      .strict(),
+  ),
+  /** Apaga a mensagem da fila (o Lider nunca a recebe). Mesmos erros do update. */
+  'leader.queue.delete': command<void>()(
+    z.object({ taskId: idSchema, id: queuedMessageIdSchema }).strict(),
+  ),
+  /**
+   * Interrompe o turno em curso do Lider (como leader.cancel) para a fila sair logo; com o
+   * Lider ocioso so garante a oferta. A fila sai em ordem: as mensagens anteriores a esta vao
+   * no mesmo prompt. Mesmos erros do update.
+   */
+  'leader.queue.sendNow': command<void>()(
+    z.object({ taskId: idSchema, id: queuedMessageIdSchema }).strict(),
+  ),
 
   'terminal.attach': command<TerminalAttachResult>()(z.object({ sessionId: idSchema }).strict()),
   'terminal.write': command<void>()(

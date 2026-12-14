@@ -31,7 +31,7 @@ import {
 } from '@shared/domain'
 import type { BrainStatus } from '@shared/brain'
 import type { WallSnapshot } from '@shared/wall'
-import type { AgentLimitSettings, LeaderMode } from '@shared/ports'
+import type { AgentLimitSettings, LeaderMode, QueuedLeaderMessage } from '@shared/ports'
 import type {
   EclipseApi,
   IpcCommandChannel,
@@ -148,6 +148,8 @@ export interface AppState {
   /** Comandos com / que o Lider anunciou, por tarefa. */
   leaderCommands: Record<string, LeaderCommandInfo[]>
   leaderContext: Record<string, LeaderContextUsage | null>
+  /** Fila do chat do Lider por tarefa: mensagens do usuario ainda nao entregues, em ordem. */
+  leaderQueue: Record<string, QueuedLeaderMessage[]>
   lastRevision: number
 }
 
@@ -187,6 +189,7 @@ export const initialState: AppState = {
   leaderActivity: {},
   leaderCommands: {},
   leaderContext: {},
+  leaderQueue: {},
   lastRevision: 0,
 }
 
@@ -354,7 +357,11 @@ export class AppStore {
         this.api.on('notice.open', ({ taskId, projectId }) => {
           void this.goToTask(projectId, taskId)
         }),
-        this.api.on('leader.activity', () => this.scheduleRunning()),
+        this.api.on('leader.activity', ({ taskId }) => {
+          this.scheduleRunning()
+          // So recarrega a fila de quem ja abriu o chat da tarefa.
+          if (this.state.leaderQueue[taskId] !== undefined) void this.loadLeaderQueue(taskId)
+        }),
         this.api.on('leader.context', ({ taskId, used, size }) =>
           this.set((s) => ({ leaderContext: { ...s.leaderContext, [taskId]: { used, size } } })),
         ),
@@ -967,7 +974,39 @@ export class AppStore {
       await this.call('leader.send', { taskId, text, attachments })
       return true
     })
+    if (ok === true) await this.loadLeaderQueue(taskId)
     return ok === true
+  }
+
+  async loadLeaderQueue(taskId: string): Promise<void> {
+    await this.guard(async () => {
+      const queue = await this.call('leader.queue', { taskId })
+      this.set((s) => ({ leaderQueue: { ...s.leaderQueue, [taskId]: queue } }))
+    })
+  }
+
+  /** Acao sobre uma mensagem da fila: devolve a mensagem do erro (ou null) e sempre recarrega a fila. */
+  private async queueAction(taskId: string, run: () => Promise<unknown>): Promise<string | null> {
+    let failure: string | null = null
+    try {
+      await run()
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error)
+    }
+    await this.loadLeaderQueue(taskId)
+    return failure
+  }
+
+  updateQueuedLeaderMessage(taskId: string, id: number, text: string): Promise<string | null> {
+    return this.queueAction(taskId, () => this.call('leader.queue.update', { taskId, id, text }))
+  }
+
+  deleteQueuedLeaderMessage(taskId: string, id: number): Promise<string | null> {
+    return this.queueAction(taskId, () => this.call('leader.queue.delete', { taskId, id }))
+  }
+
+  sendQueuedLeaderMessageNow(taskId: string, id: number): Promise<string | null> {
+    return this.queueAction(taskId, () => this.call('leader.queue.sendNow', { taskId, id }))
   }
 
   async cancelLeader(taskId: string): Promise<void> {

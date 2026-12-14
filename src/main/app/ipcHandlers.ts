@@ -159,6 +159,13 @@ export function createIpcHandlers(
     },
     'leader.switchMode': (input) => coordinator.switchLeaderMode(input.taskId, input.mode),
     'leader.cancel': (input) => coordinator.cancelLeader(input.taskId),
+    'leader.queue': async (input) => coordinator.listQueuedLeaderMessages(input.taskId),
+    'leader.queue.update': async (input) =>
+      coordinator.updateQueuedLeaderMessage(input.taskId, input.id, input.text),
+    'leader.queue.delete': async (input) =>
+      coordinator.deleteQueuedLeaderMessage(input.taskId, input.id),
+    'leader.queue.sendNow': (input) =>
+      coordinator.sendQueuedLeaderMessageNow(input.taskId, input.id),
     'leader.activity': async (input) =>
       tasks.listLeaderActivity(input.taskId, input.afterId ?? null, input.limit),
     'leader.commands': async (input) =>

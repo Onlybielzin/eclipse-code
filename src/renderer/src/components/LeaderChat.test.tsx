@@ -461,11 +461,120 @@ describe('LeaderChat: caixa de escrever', () => {
       ),
     )
     expect(document.querySelector('.lc-thread [data-kind="queued"]')).toBeNull()
+    // O main entrega a mensagem: o prompt chega e a fila volta vazia.
+    api.data.leaderQueue = {}
     act(() =>
       api.emitDomain({ type: 'leader_activity.appended', events: [prompt(2, 'e também isto')] }),
     )
+    act(() => api.emit('leader.activity', { taskId: 't1', activity: 'working' }))
     await waitFor(() => expect(document.querySelector('[data-kind="queued"]')).toBeNull())
     expect(screen.getByText('e também isto')).toBeTruthy()
+  })
+})
+
+const queued = (id: number, t: string, attachments: string[] = []) => ({
+  id,
+  text: t,
+  attachments,
+  createdAt: Date.UTC(2026, 11, 9, 12, 5, id),
+})
+
+async function openQueue(events = [prompt(1, 'faça')]) {
+  return open(events, {
+    leaderQueue: { t1: [queued(7, 'primeira'), queued(8, 'segunda', ['a.png'])] },
+  })
+}
+
+describe('LeaderChat: fila', () => {
+  it('mostra a fila vinda do main, com texto e anexos', async () => {
+    const { api } = await openQueue()
+    await screen.findByText('primeira')
+    expect(screen.getByText('segunda')).toBeTruthy()
+    expect(screen.getByText('a.png')).toBeTruthy()
+    expect(screen.getAllByText('Na fila')).toHaveLength(2)
+    expect(api.callsTo('leader.queue')[0]).toEqual({ taskId: 't1' })
+  })
+
+  it('Editar e Salvar chama update e mostra o texto novo', async () => {
+    const { api } = await openQueue()
+    fireEvent.click(await screen.findByRole('button', { name: /^Editar mensagem: primeira/ }))
+    const area = screen.getByRole('textbox', { name: /Editar mensagem/ }) as HTMLTextAreaElement
+    expect(area.value).toBe('primeira')
+    fireEvent.change(area, { target: { value: 'primeira corrigida' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await screen.findByText('primeira corrigida')
+    expect(api.callsTo('leader.queue.update')).toEqual([
+      { taskId: 't1', id: 7, text: 'primeira corrigida' },
+    ])
+    expect(screen.queryByRole('textbox', { name: /Editar mensagem/ })).toBeNull()
+  })
+
+  it('Enter salva e Esc cancela a edição sem chamar update', async () => {
+    const { api } = await openQueue()
+    fireEvent.click(await screen.findByRole('button', { name: /^Editar mensagem: primeira/ }))
+    let area = screen.getByRole('textbox', { name: /Editar mensagem/ })
+    fireEvent.change(area, { target: { value: 'outra' } })
+    fireEvent.keyDown(area, { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: /Editar mensagem/ })).toBeNull()
+    expect(screen.getByText('primeira')).toBeTruthy()
+    expect(api.callsTo('leader.queue.update')).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: /^Editar mensagem: primeira/ }))
+    area = screen.getByRole('textbox', { name: /Editar mensagem/ })
+    fireEvent.change(area, { target: { value: 'via enter' } })
+    fireEvent.keyDown(area, { key: 'Enter', shiftKey: true })
+    expect(api.callsTo('leader.queue.update')).toEqual([])
+    fireEvent.keyDown(area, { key: 'Enter' })
+    await screen.findByText('via enter')
+    expect(api.callsTo('leader.queue.update')).toHaveLength(1)
+  })
+
+  it('Apagar pede confirmação que nomeia a mensagem e só apaga depois dela', async () => {
+    const { api } = await openQueue()
+    fireEvent.click(await screen.findByRole('button', { name: /^Apagar mensagem: primeira/ }))
+    expect(api.callsTo('leader.queue.delete')).toEqual([])
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog.textContent).toContain('primeira')
+    expect(dialog.textContent).toContain('O Líder não vai recebê-la')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(api.callsTo('leader.queue.delete')).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: /^Apagar mensagem: primeira/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apagar' }))
+    await waitFor(() => expect(screen.queryByText('primeira')).toBeNull())
+    expect(api.callsTo('leader.queue.delete')).toEqual([{ taskId: 't1', id: 7 }])
+    expect(screen.getByText('segunda')).toBeTruthy()
+  })
+
+  it('Enviar agora só aparece com o Líder trabalhando e chama sendNow', async () => {
+    const { api } = await openQueue([prompt(1, 'faça'), end(2)])
+    await screen.findByText('primeira')
+    expect(screen.queryByRole('button', { name: /Enviar agora/ })).toBeNull()
+    act(() => api.emitDomain({ type: 'leader_activity.appended', events: [prompt(3, 'de novo')] }))
+    const now = await screen.findByRole('button', { name: /^Enviar agora a mensagem: segunda/ })
+    expect(now.getAttribute('aria-describedby')).toBeTruthy()
+    expect(document.getElementById(now.getAttribute('aria-describedby')!)?.textContent).toContain(
+      'Interrompe',
+    )
+    fireEvent.click(now)
+    await waitFor(() =>
+      expect(api.callsTo('leader.queue.sendNow')).toEqual([{ taskId: 't1', id: 8 }]),
+    )
+  })
+
+  it('erro conflict mostra a mensagem e recarrega a fila', async () => {
+    const { api } = await openQueue()
+    api.overrides.set('leader.queue.update', () => ({
+      ok: false,
+      error: { code: 'conflict', message: 'A mensagem já foi enviada ao Líder.' },
+    }))
+    const before = api.callsTo('leader.queue').length
+    fireEvent.click(await screen.findByRole('button', { name: /^Editar mensagem: primeira/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: /Editar mensagem/ }), {
+      target: { value: 'tarde demais' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('A mensagem já foi enviada ao Líder.')
+    expect(api.callsTo('leader.queue').length).toBeGreaterThan(before)
   })
 })
 

@@ -185,6 +185,7 @@ function setup(
     tasks,
     relay: leader.relay,
     notices: tasks,
+    leaderEvents: leader.sessions,
     retryIntervalMs: 0,
   })
   const activityEvents: { taskId: string; activity: string }[] = []
@@ -199,6 +200,10 @@ function setup(
     worktreesRoot: '/wt',
     leaderNotices: turnRelay,
     onLeaderActivity: (taskId, activity) => activityEvents.push({ taskId, activity }),
+    // Como o services.ts: o idle do Líder ACP acorda a fila do relay.
+    emitLeaderEvent: (event) => {
+      for (const listener of sessionListeners) listener(event as unknown as LeaderSessionEvent)
+    },
     now: () => clock.now(),
     ...(options.taskTerminals ? { taskTerminals: options.taskTerminals } : {}),
     ...(options.limits ? { limits: options.limits } : {}),
@@ -1538,9 +1543,10 @@ describe('Lançada (subiu) e tarefa que espera outra', () => {
 function fakeLeaderAgents() {
   const starts: MemberSessionStart[] = []
   const prompts: { sessionId: string; text: string }[] = []
+  const cancels: string[] = []
   const alive = new Set<string>()
   let held: Deferred<void> | null = null
-  const state = { loadFails: false }
+  const state = { loadFails: false, exitOnPrompt: false }
   const runtime = {
     onActivity: () => () => undefined,
     onSessionExit: () => () => undefined,
@@ -1561,6 +1567,19 @@ function fakeLeaderAgents() {
     async prompt(sessionId: string, input: { turnId: string; text: string }): Promise<TurnResult> {
       prompts.push({ sessionId, text: input.text })
       if (held) await held.promise
+      if (state.exitOnPrompt) {
+        // A sessão morre de verdade: senão o relay oferece o lote de novo, sem fim.
+        alive.delete(sessionId)
+        return {
+          turnId: input.turnId,
+          sessionId,
+          outcome: { kind: 'error', error: { code: 'process_exited', message: 'caiu' } },
+          finalText: '',
+          deliveries: [],
+          startedAt: 1,
+          endedAt: 2,
+        } as unknown as TurnResult
+      }
       return {
         turnId: input.turnId,
         sessionId,
@@ -1574,13 +1593,18 @@ function fakeLeaderAgents() {
     async close(id: string) {
       alive.delete(id)
     },
-    cancel: async () => undefined,
+    // Parar fecha o turno em curso, como o session/cancel real.
+    cancel: async (id: string) => {
+      cancels.push(id)
+      held?.resolve()
+    },
     dispose: async () => undefined,
   } as unknown as MemberRuntime
   return {
     runtime,
     starts,
     prompts,
+    cancels,
     state,
     hold: () => {
       held = deferred<void>()
@@ -1782,5 +1806,141 @@ describe('troca do Líder entre chat e terminal', () => {
     expect(acp.starts.every((s, i) => i === 0 || s.resumeProviderSessionId === conversation)).toBe(
       true,
     )
+  })
+})
+
+describe('fila do chat do Líder', () => {
+  async function busyLeader() {
+    const acp = fakeLeaderAgents()
+    const gate = acp.hold()
+    const h = setup({ leaderAgents: acp.runtime })
+    const taskId = h.fx.task.id
+    await h.coordinator.ensureLeader(taskId)
+    expect(h.coordinator.leaderActivity(taskId)).toBe('working')
+    return { acp, gate, h, taskId }
+  }
+
+  it('enviar agora com o Líder ocupado cancela o turno e a fila sai no turno seguinte', async () => {
+    const { acp, h, taskId } = await busyLeader()
+    h.coordinator.sendToLeader(taskId, 'primeira')
+    h.coordinator.sendToLeader(taskId, 'segunda')
+    const [first, second] = h.tasks.listQueuedLeaderMessages(taskId)
+    expect(acp.prompts).toHaveLength(1)
+
+    await h.coordinator.sendQueuedLeaderMessageNow(taskId, second!.id)
+    await h.settle()
+
+    expect(acp.cancels).toHaveLength(1)
+    // A fila sai em ordem: a anterior vai junto, no mesmo prompt.
+    expect(acp.prompts).toHaveLength(2)
+    expect(acp.prompts[1]?.text).toContain('primeira')
+    expect(acp.prompts[1]?.text).toContain('segunda')
+    expect(first!.id).toBeLessThan(second!.id)
+    expect(h.tasks.listQueuedLeaderMessages(taskId)).toEqual([])
+  })
+
+  it('enviar agora com o Líder ocioso não cancela e a fila é oferecida', async () => {
+    const acp = fakeLeaderAgents()
+    const h = setup({ leaderAgents: acp.runtime })
+    const taskId = h.fx.task.id
+    await h.coordinator.ensureLeader(taskId)
+    await h.settle()
+    // Entra na fila sem o relay oferecer (como um Líder que não aceitou a oferta).
+    const notice = h.tasks.enqueueLeaderNotice(taskId, 'oi', undefined, undefined, true)
+
+    await h.coordinator.sendQueuedLeaderMessageNow(taskId, notice.id)
+    await h.settle()
+
+    expect(acp.cancels).toEqual([])
+    expect(acp.prompts.at(-1)?.text).toContain('oi')
+    expect(h.tasks.listQueuedLeaderMessages(taskId)).toEqual([])
+  })
+
+  it('enviar agora de mensagem que já saiu ou de outra tarefa recusa', async () => {
+    const { gate, h, taskId } = await busyLeader()
+    await expect(h.coordinator.sendQueuedLeaderMessageNow(taskId, 999)).rejects.toMatchObject({
+      code: 'not_found',
+    })
+    gate.resolve()
+    await h.settle()
+  })
+
+  it('apagar tira da fila e o Líder nunca recebe a mensagem', async () => {
+    const { acp, gate, h, taskId } = await busyLeader()
+    h.coordinator.sendToLeader(taskId, 'apague-me')
+    h.coordinator.sendToLeader(taskId, 'fica')
+    const [gone] = h.tasks.listQueuedLeaderMessages(taskId)
+    h.tasks.deleteQueuedLeaderMessage(taskId, gone!.id)
+    gate.resolve()
+    await h.settle()
+
+    const sent = acp.prompts.map((p) => p.text).join('\n')
+    expect(sent).toContain('fica')
+    expect(sent).not.toContain('apague-me')
+  })
+
+  it('editar vale até o prompt sair; depois dá erro de já enviada', async () => {
+    const { acp, gate, h, taskId } = await busyLeader()
+    h.coordinator.sendToLeader(taskId, 'antes')
+    const [msg] = h.tasks.listQueuedLeaderMessages(taskId)
+    h.tasks.updateQueuedLeaderMessage(taskId, msg!.id, 'depois')
+    gate.resolve()
+    await h.settle()
+
+    const sent = acp.prompts.map((p) => p.text).join('\n')
+    expect(sent).toContain('depois')
+    expect(sent).not.toContain('antes')
+    expect(() => h.tasks.updateQueuedLeaderMessage(taskId, msg!.id, 'tarde')).toThrow(
+      'A mensagem já foi enviada ao Líder.',
+    )
+  })
+
+  describe('mensagem do lote em curso', () => {
+    // Líder ocioso recebe a 1ª mensagem como lote (turno aberto, preso no gate); a 2ª fica pendente.
+    async function turnOpen() {
+      const acp = fakeLeaderAgents()
+      const h = setup({ leaderAgents: acp.runtime })
+      const taskId = h.fx.task.id
+      await h.coordinator.ensureLeader(taskId)
+      await h.settle()
+      const gate = acp.hold()
+      const batch = h.tasks.enqueueLeaderNotice(taskId, 'do lote', undefined, undefined, true)
+      const live = h.tasks.getLiveLeaderSession(taskId)!
+      await h.coordinator.offerLeaderNotices(live.id, [{ id: batch.id, text: 'do lote' }])
+      expect(acp.prompts.at(-1)?.text).toContain('do lote')
+      const later = h.tasks.enqueueLeaderNotice(taskId, 'depois', undefined, undefined, true)
+      return { acp, gate, h, taskId, batch, later }
+    }
+
+    it('a fila não lista a mensagem do lote, só a enviada depois', async () => {
+      const { gate, h, taskId, later } = await turnOpen()
+      expect(h.coordinator.listQueuedLeaderMessages(taskId).map((m) => m.id)).toEqual([later.id])
+      gate.resolve()
+      await h.settle()
+    })
+
+    it('editar, apagar e enviar agora da mensagem do lote dão conflict sem cancelar', async () => {
+      const { acp, gate, h, taskId, batch } = await turnOpen()
+      expect(() => h.coordinator.updateQueuedLeaderMessage(taskId, batch.id, 'x')).toThrow(
+        'A mensagem já foi enviada ao Líder.',
+      )
+      expect(() => h.coordinator.deleteQueuedLeaderMessage(taskId, batch.id)).toThrow(
+        'A mensagem já foi enviada ao Líder.',
+      )
+      await expect(
+        h.coordinator.sendQueuedLeaderMessageNow(taskId, batch.id),
+      ).rejects.toMatchObject({ code: 'conflict' })
+      expect(acp.cancels).toEqual([])
+      gate.resolve()
+      await h.settle()
+    })
+
+    it('sessão que cai no meio devolve a mensagem para a fila', async () => {
+      const { acp, gate, h, taskId, batch } = await turnOpen()
+      acp.state.exitOnPrompt = true
+      gate.resolve()
+      await h.settle()
+      expect(h.coordinator.listQueuedLeaderMessages(taskId).map((m) => m.id)).toContain(batch.id)
+    })
   })
 })

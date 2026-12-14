@@ -323,11 +323,69 @@
 }
 .lc-queue li {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 4px 8px;
   min-width: 0;
   font-size: 13px;
   color: var(--muted);
+}
+.lc-queue-main {
+  display: flex;
+  flex: 1 1 180px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.lc .lc-box .lc-queue-edit {
+  flex: 1 1 100%;
+  min-width: 0;
+  resize: vertical;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+.lc-queue-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.lc-queue-actions button {
+  font-size: 12px;
+  min-height: 24px;
+  padding: 2px 8px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.lc-queue-actions button:hover:not(:disabled) {
+  color: var(--text);
+}
+.lc-queue-actions button:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 1px;
+}
+.lc-queue-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lc-queue-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.lc-queue .term-confirm {
+  flex: 1 1 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 .lc-queue-tag {
   flex: none;
@@ -336,9 +394,11 @@
 }
 .lc-queue-text {
   min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .lc-box {
   transition:

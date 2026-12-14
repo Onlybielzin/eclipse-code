@@ -144,6 +144,12 @@ describe('leader.send', () => {
         coordinator: {
           sendToLeader: (taskId: string, text: string, attachments: unknown[]) =>
             void sent.push({ taskId, text, attachments }),
+          listQueuedLeaderMessages: (taskId: string) => service.listQueuedLeaderMessages(taskId),
+          updateQueuedLeaderMessage: (taskId: string, id: number, text: string) =>
+            service.updateQueuedLeaderMessage(taskId, id, text),
+          deleteQueuedLeaderMessage: (taskId: string, id: number) =>
+            service.deleteQueuedLeaderMessage(taskId, id),
+          sendQueuedLeaderMessageNow: async () => undefined,
           cancelLeader: async (taskId: string) => void cancelled.push(taskId),
           getLeaderCommands: () => [{ name: 'compact', description: 'Resume a conversa' }],
         } as unknown as AppServices['coordinator'],
@@ -211,6 +217,33 @@ describe('leader.send', () => {
     })
     expect(r.ok).toBe(true)
     expect(sent).toHaveLength(1)
+  })
+
+  it('a fila e o enviar agora chegam ao coordenador', async () => {
+    const { route, fx, service } = leaderSetup()
+    const n = service.enqueueLeaderNotice(fx.task.id, 'oi', undefined, undefined, true)
+    const queue = await route({ channel: 'leader.queue', input: { taskId: fx.task.id } })
+    expect(queue).toMatchObject({ ok: true, value: [{ id: n.id, text: 'oi', attachments: [] }] })
+    const edited = await route({
+      channel: 'leader.queue.update',
+      input: { taskId: fx.task.id, id: n.id, text: 'novo' },
+    })
+    expect(edited).toMatchObject({ ok: true, value: { id: n.id, text: 'novo' } })
+    const del = await route({
+      channel: 'leader.queue.delete',
+      input: { taskId: fx.task.id, id: n.id },
+    })
+    expect(del).toEqual({ ok: true, value: undefined })
+    const again = await route({
+      channel: 'leader.queue.delete',
+      input: { taskId: fx.task.id, id: n.id },
+    })
+    expect(code(again)).toMatchObject({ code: 'not_found' })
+    const now = await route({
+      channel: 'leader.queue.sendNow',
+      input: { taskId: fx.task.id, id: 7 },
+    })
+    expect(now).toEqual({ ok: true, value: undefined })
   })
 
   it('cancel, commands e activity chegam ao coordenador e ao TaskService', async () => {

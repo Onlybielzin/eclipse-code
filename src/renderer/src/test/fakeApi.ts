@@ -22,6 +22,8 @@ import type { WallSnapshot } from '@shared/wall'
 import type { RunningTask } from '@shared/running'
 import { isArchivedWorkflowStatus, taskStatusKey, type CustomStatusBehavior } from '@shared/domain'
 import { DEFAULT_STATUS_DEFS } from '../store/statusDefs'
+import { isLeaderWorking } from '../store/leaderChat'
+import type { QueuedLeaderMessage } from '@shared/ports'
 import { describeTaskWait } from '@shared/taskWorkflow'
 import type {
   TaskTerminal,
@@ -157,6 +159,8 @@ export interface FakeData {
   activity: ActivityEvent[]
   /** Atividade do Lider ACP, ordenada por id. Opcional: o padrao e vazia. */
   leaderActivity?: LeaderActivityEvent[]
+  /** Fila do chat do Lider por tarefa (leader.queue*). Opcional: o padrao e vazia. */
+  leaderQueue?: Record<string, QueuedLeaderMessage[]>
   /** Tipo da sessao que leader.ensure devolve. Opcional: o padrao e 'leader-pty'. */
   leaderKind?: SessionKind
   questions: UserQuestion[]
@@ -449,9 +453,49 @@ export class FakeApi implements EclipseApi {
         return null
       case 'leader.commands':
         return [{ name: 'compact', description: 'Resume a conversa' }]
-      case 'leader.send':
+      case 'leader.send': {
+        // Com o Lider trabalhando, a mensagem fica na fila (como no main).
+        const taskId = String(input.taskId)
+        const events = (d.leaderActivity ?? []).filter((e) => e.taskId === taskId)
+        if (isLeaderWorking(events)) {
+          const q = (d.leaderQueue ??= {})
+          const list = (q[taskId] ??= [])
+          const names = ((input.attachments as { name: string }[] | undefined) ?? []).map(
+            (a) => a.name,
+          )
+          list.push({
+            id: Math.max(0, ...list.map((m) => m.id)) + 1,
+            text: String(input.text),
+            attachments: names,
+            createdAt: T0,
+          })
+        }
+        return undefined
+      }
       case 'leader.cancel':
         return undefined
+      case 'leader.queue':
+        return [...(d.leaderQueue?.[String(input.taskId)] ?? [])]
+      case 'leader.queue.update': {
+        const m = d.leaderQueue?.[String(input.taskId)]?.find((x) => x.id === input.id)
+        if (!m) throw new Error('A mensagem não está mais na fila.')
+        m.text = String(input.text)
+        return { ...m }
+      }
+      case 'leader.queue.delete':
+      case 'leader.queue.sendNow': {
+        const key = String(input.taskId)
+        const list = d.leaderQueue?.[key] ?? []
+        const at = list.findIndex((x) => x.id === input.id)
+        if (at < 0) throw new Error('A mensagem não está mais na fila.')
+        // A fila sai em ordem: apagar tira so a mensagem; enviar agora leva as anteriores junto.
+        if (d.leaderQueue)
+          d.leaderQueue[key] =
+            channel === 'leader.queue.delete'
+              ? list.filter((x) => x.id !== input.id)
+              : list.slice(at + 1)
+        return undefined
+      }
       case 'leader.switchMode':
       case 'leader.ensure': {
         if (channel === 'leader.switchMode')

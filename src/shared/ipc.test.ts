@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_DESCRIPTION_CHARS } from './schemas'
 import { parseIpcInvokeRequest } from './ipc'
 
 describe('parseIpcInvokeRequest', () => {
@@ -8,6 +9,31 @@ describe('parseIpcInvokeRequest', () => {
       input: { projectId: 'p1', includeArchived: false },
     })
     expect(r.ok).toBe(true)
+  })
+
+  it('leader.queue.*: valida id, texto e chaves extras', () => {
+    const ok = (channel: string, input: object) => parseIpcInvokeRequest({ channel, input }).ok
+    expect(ok('leader.queue', { taskId: 't1' })).toBe(true)
+    expect(ok('leader.queue', { taskId: 't1', x: 1 })).toBe(false)
+    expect(ok('leader.queue.update', { taskId: 't1', id: 3, text: 'oi' })).toBe(true)
+    expect(
+      ok('leader.queue.update', {
+        taskId: 't1',
+        id: 3,
+        text: 'x'.repeat(MAX_DESCRIPTION_CHARS + 1),
+      }),
+    ).toBe(false)
+    expect(ok('leader.queue.update', { taskId: 't1', id: 3, text: 'oi', extra: true })).toBe(false)
+    for (const channel of ['leader.queue.update', 'leader.queue.delete', 'leader.queue.sendNow']) {
+      const base = channel === 'leader.queue.update' ? { text: 'oi' } : {}
+      expect(ok(channel, { taskId: 't1', id: 0, ...base })).toBe(false)
+      expect(ok(channel, { taskId: 't1', id: -1, ...base })).toBe(false)
+      expect(ok(channel, { taskId: 't1', id: 1.5, ...base })).toBe(false)
+      expect(ok(channel, { taskId: 't1', id: '1', ...base })).toBe(false)
+      expect(ok(channel, { taskId: 't1', ...base })).toBe(false)
+    }
+    expect(ok('leader.queue.delete', { taskId: 't1', id: 1 })).toBe(true)
+    expect(ok('leader.queue.sendNow', { taskId: 't1', id: 1 })).toBe(true)
   })
 
   it('roles.save: access é opcional, validado e devolvido ao main', () => {

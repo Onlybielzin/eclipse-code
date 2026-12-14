@@ -68,6 +68,7 @@ import type {
   McpBridgeServer,
   MemberRuntime,
   PromptBlock,
+  QueuedLeaderMessage,
   PtyHost,
   TeamCoordinator,
   Unsubscribe,
@@ -147,6 +148,7 @@ export interface TeamCoordinatorDeps {
       text: string,
       subtaskId?: SubtaskId,
       attachments?: readonly LeaderNoticeAttachment[],
+      fromUser?: boolean,
     ): void
     markSubtasksSeen(taskId: TaskId, subtaskIds: readonly SubtaskId[]): void
     /** Lider caiu no meio do turno: o relay acorda o proximo uma vez, ao ficar ocioso. */
@@ -224,6 +226,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   private readonly releasing = new Set<TaskId>()
   /** Lideres ACP com turno em curso (marcado de forma sincrona: a fila nao abre dois turnos). */
   private readonly leaderBusy = new Set<SessionId>()
+  /** Ids dos avisos do lote que o Lider processa agora: ainda sem delivered_at, mas ja fora da fila. */
+  private readonly inFlightNotices = new Set<number>()
   /** Lideres ACP abrindo: a saida do processo da tentativa de retomada nao encerra a sessao. */
   private readonly openingLeaders = new Set<SessionId>()
   /** Comandos (/compact...) anunciados pelo Lider ACP, por tarefa (a tela le na etapa 4). */
@@ -1171,11 +1175,15 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     if (batch.length === 0) return []
     this.leaderBusy.add(sessionId)
     const { text, blocks } = composeLeaderPromptBlocks(batch)
+    for (const notice of batch) this.inFlightNotices.add(notice.id)
     this.track(
       this.runLeaderTurn(sessionId, text, blocks, (result) => {
         const code = result.outcome.kind === 'error' ? result.outcome.error.code : null
         if (code === 'process_exited' || code === 'session_closed') return
         for (const notice of batch) this.tasks.markLeaderNoticeDelivered(notice.id)
+      }).finally(() => {
+        // Sessao que caiu: os ids voltam a ser pendentes e reaparecem na fila.
+        for (const notice of batch) this.inFlightNotices.delete(notice.id)
       }),
     )
     return []
@@ -1193,7 +1201,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       throw new DomainError('invalid_input', 'a mensagem está vazia')
     }
     this.tasks.getTask(taskId)
-    this.deps.leaderNotices.notify(taskId, body, undefined, attachments)
+    this.deps.leaderNotices.notify(taskId, body, undefined, attachments, true)
     // Responder ao Lider conversando fecha as perguntas abertas, como o Enter no terminal.
     this.safely('fechar as perguntas respondidas no chat', () =>
       this.tasks.closeQuestionsAnsweredInTerminal(taskId),
@@ -1204,6 +1212,47 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   async cancelLeader(taskId: TaskId): Promise<void> {
     const live = this.tasks.getLiveLeaderSession(taskId)
     if (live?.kind === 'leader-acp') await this.deps.leaderAgents?.cancel(live.id)
+  }
+
+  /** Fila do chat sem as mensagens do lote que o Lider ja esta processando. */
+  listQueuedLeaderMessages(taskId: TaskId): QueuedLeaderMessage[] {
+    return this.tasks
+      .listQueuedLeaderMessages(taskId)
+      .filter((m) => !this.inFlightNotices.has(m.id))
+  }
+
+  /** Checar e gravar no mesmo trecho sincrono: sem await entre os dois. */
+  updateQueuedLeaderMessage(taskId: TaskId, id: number, text: string): QueuedLeaderMessage {
+    this.assertQueuedNotInFlight(id)
+    return this.tasks.updateQueuedLeaderMessage(taskId, id, text)
+  }
+
+  deleteQueuedLeaderMessage(taskId: TaskId, id: number): void {
+    this.assertQueuedNotInFlight(id)
+    this.tasks.deleteQueuedLeaderMessage(taskId, id)
+  }
+
+  private assertQueuedNotInFlight(id: number): void {
+    if (this.inFlightNotices.has(id)) {
+      throw new DomainError('conflict', 'A mensagem já foi enviada ao Líder.', { id })
+    }
+  }
+
+  /**
+   * Envia agora uma mensagem da fila: interrompe o turno em curso (como Parar) para a fila
+   * sair logo. Ao fechar, o turno emite idle e o relay oferece a fila de novo; ela sai em ordem,
+   * entao as mensagens anteriores a esta vao no mesmo prompt. Com o Lider ocioso, so pede a oferta.
+   */
+  async sendQueuedLeaderMessageNow(taskId: TaskId, id: number): Promise<void> {
+    this.assertRunning()
+    this.assertQueuedNotInFlight(id)
+    if (!this.tasks.listQueuedLeaderMessages(taskId).some((m) => m.id === id)) {
+      throw this.tasks.queuedLeaderMessageGone(taskId, id)
+    }
+    const live = this.tasks.getLiveLeaderSession(taskId)
+    if (live?.kind !== 'leader-acp') return
+    if (this.leaderBusy.has(live.id)) await this.cancelLeader(taskId)
+    else this.deps.emitLeaderEvent?.({ type: 'activity', sessionId: live.id, activity: 'idle' })
   }
 
   recordLeaderCommands(sessionId: SessionId, commands: readonly AvailableCommand[]): void {
@@ -1813,7 +1862,11 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const interrupted = new Set(report.interruptedLeaderTaskIds)
     for (const leader of report.leadersToResume) {
       // Lider pty: o transcript da sessao anterior diz se parou no meio do turno (ACP ja vem no relatorio).
-      if (leader.kind === 'leader-pty' && leader.providerSessionId && !interrupted.has(leader.taskId)) {
+      if (
+        leader.kind === 'leader-pty' &&
+        leader.providerSessionId &&
+        !interrupted.has(leader.taskId)
+      ) {
         const midTurn = await this.leader
           .wasMidTurn({
             provider: leader.provider,

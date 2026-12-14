@@ -166,6 +166,14 @@ describe('servidor remoto', () => {
 
   it('comando fora da lista dá forbidden e o permitido chega no route com senderId remoto', async () => {
     const { base } = await boot()
+    for (const channel of [
+      'leader.queue',
+      'leader.queue.update',
+      'leader.queue.delete',
+      'leader.queue.sendNow',
+    ]) {
+      expect(REMOTE_ALLOWED_COMMANDS).toContain(channel)
+    }
     const proibido = await json(await post(base, { channel: 'projects.remove', input: {} }))
     expect(proibido).toMatchObject({ ok: false, error: { code: 'forbidden' } })
     expect(proibido.error.message).toBe('Este comando só funciona no PC.')
@@ -178,7 +186,14 @@ describe('servidor remoto', () => {
 
   it('o celular chama os comandos do Líder; comando fora da lista segue recusado', async () => {
     const { base } = await boot()
-    for (const channel of ['tasks.running', 'leader.send', 'leader.cancel', 'leader.activity', 'leader.commands', 'leader.context']) {
+    for (const channel of [
+      'tasks.running',
+      'leader.send',
+      'leader.cancel',
+      'leader.activity',
+      'leader.commands',
+      'leader.context',
+    ]) {
       expect(REMOTE_ALLOWED_COMMANDS).toContain(channel)
       expect((await json(await post(base, { channel, input: {} }))).ok).toBe(true)
     }

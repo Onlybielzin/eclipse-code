@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { SUBTASK_STATE_LABELS, type JsonValue, type Subtask, type Task } from '@shared/domain'
+import type { QueuedLeaderMessage } from '@shared/ports'
 import { LEADER_MAX_ATTACHMENTS, LEADER_MAX_ATTACHMENT_BYTES } from '@shared/ipc'
 import { isRemote } from '../remote'
 import { useAppState, useStore } from '../store/context'
@@ -19,11 +20,13 @@ import { useTooltip } from './tooltip'
 import { QuestionBox } from './DeliveryView'
 import { ChevronDownIcon, ChevronRightIcon, CloseIcon, PlusIcon } from './icons'
 import { LeaderMarkdown } from './leaderMarkdown'
+import { QueuedMessages } from './QueuedMessages'
 import './leaderChat.css'
 
 type Item = ReturnType<typeof groupItems>[number]
 const EMPTY: never[] = []
 const EMPTY_SUBTASKS: Subtask[] = []
+const EMPTY_QUEUE: QueuedLeaderMessage[] = []
 const NOTICE = '[eclipse]'
 const noop = () => undefined
 
@@ -357,6 +360,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
   const events = useAppState((s) => s.leaderActivity[task.id]) ?? EMPTY
   const commands = useAppState((s) => s.leaderCommands[task.id]) ?? EMPTY
   const usage = useAppState((s) => s.leaderContext[task.id]) ?? null
+  const queue = useAppState((s) => s.leaderQueue[task.id]) ?? EMPTY_QUEUE
   const context = usage ? contextMeter(usage.used, usage.size) : null
   const question = useAppState(
     (s) =>
@@ -370,7 +374,6 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [queued, setQueued] = useState<{ text: string; afterId: number }[]>([])
   const [dismissed, setDismissed] = useState(false)
   const [active, setActive] = useState(0)
   const [now, setNow] = useState(() => Date.now())
@@ -389,6 +392,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     void store.loadLeaderActivity(task.id).then((ok) => live && setPhase(ok ? 'ready' : 'error'))
     void store.loadLeaderCommands(task.id)
     void store.loadLeaderContext(task.id)
+    void store.loadLeaderQueue(task.id)
     return () => {
       live = false
     }
@@ -432,18 +436,10 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     })
     return starts
   }, [events])
-  // A mensagem na fila some quando o prompt dela chega na lista.
-  const pending = queued.filter(
-    (q) =>
-      !events.some(
-        (e) => e.id > q.afterId && e.payload.kind === 'prompt' && e.payload.text.includes(q.text),
-      ),
-  )
-
   useEffect(() => {
     const el = threadRef.current
     if (el && stickRef.current) el.scrollTop = el.scrollHeight
-  }, [items, pending.length, question?.id, phase])
+  }, [items, queue.length, question?.id, phase])
 
   useEffect(() => {
     const el = areaRef.current
@@ -489,7 +485,6 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     if ((!body && files.length === 0) || busy) return
     setBusy(true)
     setError(null)
-    const afterId = events.at(-1)?.id ?? 0
     const ok = await store.sendToLeader(task.id, body, files)
     setBusy(false)
     if (!ok) {
@@ -497,8 +492,6 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
       store.clearError()
       return
     }
-    if (working)
-      setQueued((q) => [...q, { text: body || files.map((f) => f.name).join(', '), afterId }])
     setText('')
     setFiles([])
   }
@@ -555,7 +548,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
               </button>
             </p>
           )}
-          {phase === 'ready' && items.length === 0 && pending.length === 0 && (
+          {phase === 'ready' && items.length === 0 && queue.length === 0 && (
             <p className="lc-muted">O Líder ainda não começou.</p>
           )}
           {items.map((it) => (
@@ -615,16 +608,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
             </div>
           )}
           {/* Mensagem enviada com o Líder trabalhando fica presa na caixa até o turno dela começar. */}
-          {pending.length > 0 && (
-            <ul className="lc-queue" aria-label="Mensagens na fila">
-              {pending.map((q, i) => (
-                <li key={i} data-kind="queued">
-                  <span className="lc-queue-tag">Na fila</span>
-                  <span className="lc-queue-text">{splitAttachments(q.text).body || q.text}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <QueuedMessages taskId={task.id} queue={queue} working={working} onError={setError} />
           {files.length > 0 && (
             <div className="lc-files">
               {files.map((f, i) => (
