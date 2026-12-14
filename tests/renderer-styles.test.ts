@@ -22,12 +22,14 @@ describe('opção 1: fundos em camadas', () => {
   })
 
   it('usa as camadas nos seletores que vencem', () => {
-    expect(rule('.titlebar')).toContain('background: var(--surface)')
-    expect(rule('.side-head')).toContain('background: var(--surface)')
-    expect(rule('.colhead')).toContain('background: var(--surface)')
-    expect(rule('.side-panel')).toContain('background: var(--panel)')
-    expect(rule('.col-left')).toContain('background: var(--panel)')
-    expect(rule('.col-right')).toContain('background: var(--panel)')
+    // F1: o painel (.cols > .col) carrega a camada --surface; topo e cabeçalhos ficam transparentes sobre ela.
+    expect(css).toMatch(
+      /\.cols > :is\(\.col, \.settings-page, \.team-page\) \{[^}]*background: var\(--surface\)/,
+    )
+    expect(rule('.titlebar')).toContain('background: transparent')
+    expect(rule('.side-head')).toContain('background: transparent')
+    expect(rule('.colhead')).toContain('background: transparent')
+    expect(rule('.side-panel')).toContain('background: transparent')
     expect(rule('.mid')).toContain('background: var(--term)')
     expect(rule('.task-search-box')).toContain('background: var(--term)')
     expect(rule('.modal')).toContain('background: var(--raised)')
@@ -86,9 +88,9 @@ describe('blocos móveis (CSS lido como texto; o visual não é verificado no js
   })
 
   it('larguras das colunas vêm de variáveis definidas uma vez', () => {
-    expect(css.match(/--col-left-w:\s*304px/g)).toHaveLength(1)
-    expect(css.match(/--col-right-w:\s*344px/g)).toHaveLength(1)
-    expect(css).not.toMatch(/grid-template-columns:\s*(304|330|344)px/)
+    expect(css.match(/--col-left-w:\s*320px/g)).toHaveLength(1)
+    expect(css.match(/--col-right-w:\s*clamp\(280px, 24vw, 350px\)/g)).toHaveLength(1)
+    expect(css).not.toMatch(/grid-template-columns:\s*(320|330|344|350)px/)
   })
 
   it('Cérebro mostra o conteúdo inteiro, sem limite de 220 px', () => {
@@ -110,5 +112,38 @@ describe('blocos móveis (CSS lido como texto; o visual não é verificado no js
     expect(css).toContain('.add-agent .add-agent-main {')
     expect(css).toContain('.add-agent .add-agent-arrow {')
     expect(css).not.toContain('animation-iteration-count: 1 !important')
+  })
+})
+
+describe('F1: conflitos de cascata da moldura', () => {
+  const decl = (sel: string) => rule(sel.replace(/ /g, ' '))
+  it('Configurações sem projeto não força display: block', () => {
+    expect(css).not.toMatch(/\.cols\.alone \{[^}]*display:\s*block/)
+  })
+  it('o painel lateral vence o fundo transparente herdado', () => {
+    // O seletor do painel precisa pesar mais que `.col-left` (0,1,0): usa :is, não :where.
+    expect(css).toMatch(
+      /\.cols > :is\(\.col, \.settings-page, \.team-page\) \{[^}]*background: var\(--surface\)/,
+    )
+    expect(css).not.toMatch(
+      /\.col-left,\s*\.col-right,\s*\.side-panel \{[^}]*background: transparent/,
+    )
+    expect(decl('.side-panel')).toContain('background: transparent')
+  })
+  it('a compactação do topo no celular vem depois da regra base', () => {
+    const media = css.indexOf('.titlebar {\n    gap: 6px;')
+    const bases = [...css.matchAll(/\n\.titlebar \{[^}]*(?:gap|padding)[^}]*\}/g)]
+    expect(media).toBeGreaterThan(0)
+    for (const m of bases) expect(m.index!).toBeLessThan(media)
+  })
+  it('sem coluna lateral, o espaço entre painéis visíveis fica', () => {
+    expect(css).not.toMatch(/\.cols\.no-left,\s*\.cols\.no-right \{\s*gap: 0/)
+    expect(css).toMatch(/\.cols\.no-left > \.col-mid/)
+  })
+  it('sem regra .col + .col sobrando', () => {
+    expect(css.slice(css.indexOf('direção B, F1'))).not.toContain('.col + .col')
+  })
+  it('Parede e Time abertos usam o destaque de acento', () => {
+    expect(css).toMatch(/\.top-time\[aria-pressed='true'\] \{[^}]*var\(--accent\)/)
   })
 })

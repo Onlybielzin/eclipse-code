@@ -35,6 +35,8 @@ const task = (id, title, workflowStatus, extra = {}) => ({
   projectId: P,
   contextId: `ctx-${id}`,
   title,
+  name: title,
+  description: '',
   kind: 'team',
   worktreePath: `/home/dev/.eclipse/worktrees/${id}`,
   branch: `feat/${id}`,

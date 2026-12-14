@@ -44,4 +44,20 @@ describe('useTooltip', () => {
     expect(row.tabIndex).toBe(-1)
     expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull()
   })
+
+  it('placement bottom abre a dica abaixo do elemento', () => {
+    function Below() {
+      const { props, tip } = useTooltip('Configurações', { placement: 'bottom' })
+      return (
+        <button data-testid="b" {...props}>
+          x{tip}
+        </button>
+      )
+    }
+    render(<Below />)
+    fireEvent.mouseEnter(screen.getByTestId('b'))
+    const style = screen.getByRole('tooltip').style
+    expect(style.top).not.toBe('')
+    expect(style.bottom).toBe('')
+  })
 })

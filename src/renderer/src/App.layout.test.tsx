@@ -53,6 +53,14 @@ afterEach(() => {
   delete window.matchMedia
 })
 
+describe('topo (F1)', () => {
+  it('mostra a versão em uso e o botão Parede com texto visível', async () => {
+    await renderApp()
+    expect((await screen.findByTestId('app-version')).textContent).toBe('9.9.9')
+    expect(screen.getByRole('button', { name: 'Parede' }).textContent).toContain('Parede')
+  })
+})
+
 describe('blocos das colunas móveis', () => {
   it('começa com o padrão: Tarefas e Seguindo à esquerda, o resto à direita', async () => {
     await renderApp()

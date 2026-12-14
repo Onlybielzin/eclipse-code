@@ -2355,7 +2355,8 @@ button:disabled {
 /* ===== design C: cabecalhos, linhas e raios ===== */
 .titlebar {
   height: 48px;
-  padding: 0 12px 0 16px;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-4);
   background: var(--surface);
 }
 .app {
@@ -2404,8 +2405,8 @@ button:disabled {
   border-color: var(--line);
 }
 .cols {
-  --col-left-w: 304px;
-  --col-right-w: 344px;
+  --col-left-w: 320px;
+  --col-right-w: clamp(280px, 24vw, 350px);
   grid-template-columns: var(--col-left-w) minmax(0, 1fr) var(--col-right-w);
 }
 .colhead {
@@ -4479,4 +4480,168 @@ textarea.ui-field {
 }
 .ui-progress > i.doubt {
   background: var(--st-amber);
+}
+
+/* ===== direção B, F1: moldura (topo e colunas em painéis) ===== */
+.app {
+  background: var(--bg);
+}
+.titlebar {
+  height: 56px;
+  background: transparent;
+  border-bottom: 0;
+}
+.brand,
+.need {
+  white-space: nowrap;
+}
+/* Direita do topo: aviso, Parede, Time, configurações e versão. */
+.top-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    background var(--m-fast) var(--ease),
+    color var(--m-fast) var(--ease);
+}
+.top-time[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+@media (hover: hover) {
+  .top-time:hover {
+    background: var(--raised);
+    color: var(--fg);
+  }
+}
+.top-time.wall-btn {
+  /* o texto some em janela estreita; o nome acessível vem do aria-label */
+  white-space: nowrap;
+}
+/* Nada some do topo: os botões não encolhem e o texto longo cede antes de cortar. */
+.titlebar > button,
+.titlebar > .icon-btn {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .update-ver {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .need-label {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .app-version,
+  .brand-name {
+    display: none;
+  }
+  .top-time.wall-btn {
+    font-size: 0;
+    gap: 0;
+  }
+}
+.app-version {
+  margin-left: var(--sp-2);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  color: var(--faint);
+}
+/* "Precisam de você": selo rosa cheio (único bloco com preenchimento no topo). */
+.need:not(.none) {
+  background: var(--pink-fill);
+  border-color: transparent;
+  color: var(--pink-ink);
+  font-weight: 600;
+}
+.need:not(.none) .need-n {
+  background: var(--pink-ink);
+  color: var(--pink-fill);
+}
+.need:not(.none) .need-go {
+  opacity: 1;
+}
+/* Três painéis elevados com espaço entre eles. */
+.cols {
+  gap: var(--gap-panel);
+  padding: 0 var(--gap-panel) var(--gap-panel);
+}
+/* Coluna vazia ocupa trilha de 0 px, mas o gap dela continua: o meio recupera esse espaço. */
+.cols.no-left > .col-mid,
+.cols.no-left:not(.tasks-right) > :is(.settings-page, .team-page) {
+  margin-left: calc(-1 * var(--gap-panel));
+}
+.cols.no-right > .col-mid,
+.cols.no-right.tasks-right > :is(.settings-page, .team-page) {
+  margin-right: calc(-1 * var(--gap-panel));
+}
+.cols > :is(.col, .settings-page, .team-page) {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
+}
+.col[data-side] {
+  overflow-y: auto;
+}
+.cols > .col.col-mid {
+  background: var(--term);
+}
+/* Blocos dentro do painel: separados por linha fina, sem caixa dentro de caixa. */
+.side-panel {
+  background: transparent;
+  border-top: 1px solid var(--line);
+}
+/* Cabeçalho de bloco no padrão da B: título em caixa mista, contagem à direita. O título nunca encolhe. */
+.side-headrow {
+  min-height: 48px;
+  padding-right: var(--sp-2);
+  background: transparent;
+}
+.side-head {
+  background: transparent;
+  padding: 0 var(--sp-3) 0 var(--sp-4);
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fg);
+}
+.side-head .side-title {
+  flex: none;
+}
+.side-head .side-count {
+  font-family: var(--f-mono);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tasks-actions {
+  gap: var(--sp-2);
+  padding-right: 0;
+}
+.tasks-actions .add-agent {
+  margin-left: 0;
+}
+.colhead {
+  background: transparent;
+}
+.side-head:focus-visible,
+.top-time:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }

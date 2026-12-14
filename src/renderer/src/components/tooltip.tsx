@@ -15,7 +15,10 @@ type TipProps = {
  */
 export function useTooltip(
   text: string | null | undefined,
-  { focusable = true }: { focusable?: boolean } = {},
+  {
+    focusable = true,
+    placement = 'top',
+  }: { focusable?: boolean; placement?: 'top' | 'bottom' } = {},
 ): { props: Partial<TipProps>; tip: ReactNode } {
   const id = useId()
   const [pos, setPos] = useState<CSSProperties | null>(null)
@@ -31,8 +34,13 @@ export function useTooltip(
   if (!text) return { props: {}, tip: null }
   const show = (el: HTMLElement) => {
     const r = el.getBoundingClientRect()
-    // Acima do elemento: os blocos ficam no pé da coluna.
-    setPos({ left: Math.max(8, r.left), bottom: window.innerHeight - r.top + 4 })
+    // Acima do elemento: os blocos ficam no pé da coluna. Abaixo: elementos no topo da janela.
+    if (placement === 'bottom') {
+      // 288 = largura máxima da dica (280) + margem; evita sair pela direita.
+      setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 288)), top: r.bottom + 4 })
+    } else {
+      setPos({ left: Math.max(8, r.left), bottom: window.innerHeight - r.top + 4 })
+    }
   }
   return {
     props: {
