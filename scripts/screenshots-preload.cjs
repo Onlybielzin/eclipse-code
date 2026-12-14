@@ -21,17 +21,32 @@ const role = (id, name, extra = {}) => ({
   description: '',
   provider: 'claude',
   model: 'sonnet',
-  promptTemplate: '',
+  promptTemplate:
+    'Você é o {{role}} do projeto. Leia o pedido, faça só o que foi pedido e entregue com um resumo curto.',
+  access: 'no_commit',
   isLead: false,
   createdAt: min(900),
   updatedAt: min(900),
   ...extra,
 })
 const roles = [
-  role('lead', 'Líder', { model: 'opus', isLead: true }),
+  role('lead', 'Líder', { model: 'opus', isLead: true, access: 'full' }),
   role('dev', 'Dev'),
-  role('rev', 'Revisor', { provider: 'codex', model: null }),
+  role('rev', 'Revisor', { provider: 'codex', model: null, access: 'read_only' }),
 ]
+// break-ui (cena 'extremo'): 20 papéis, um com nome enorme e um com prompt de 5000 letras.
+if (scene === 'extremo') {
+  roles[1].promptTemplate = 'Escreva testes antes do código. '.repeat(160).slice(0, 5000)
+  for (let i = 0; i < 17; i += 1)
+    roles.push(
+      role(
+        `x${i}`,
+        i === 0
+          ? 'Especialista em migração de relatórios de vendas para a API versão dois'.repeat(2)
+          : `Agente ${i}`,
+      ),
+    )
+}
 const task = (id, title, workflowStatus, extra = {}) => ({
   id,
   projectId: P,
@@ -528,7 +543,57 @@ const handlers = {
     homeDir: '/home/dev',
     projects: [{ projectId: P, openTasks: 4, needsYou: 1 }],
   }),
-  'settings.get': () => ({ maxLiveAgents: 6, maxLiveMembersPerTask: 3 }),
+  'remote.get': () => ({
+    enabled: true,
+    port: 7788,
+    token: 'tok-falso-0000',
+    pairUrlPath: '/pair/falso',
+    running: true,
+    error: null,
+    ntfyEnabled: true,
+    ntfyServer: 'https://ntfy.sh',
+    ntfyTopic: 'eclipse-exemplo',
+    ntfyTokenSet: false,
+    publicUrl: 'https://meu-pc.exemplo.ts.net',
+  }),
+  // Só na cena 'extremo': status personalizado com nome de 40 letras (limite do main). Nas outras, o app usa os padrões.
+  ...(scene === 'extremo'
+    ? {
+        'taskStatuses.list': () =>
+          ['a_fazer', 'em_andamento', 'pergunta', 'em_revisao', 'em_espera', 'lancado']
+            .map((id, i) => ({
+              id,
+              builtin: true,
+              name: id.replace(/_/g, ' '),
+              defaultName: id.replace(/_/g, ' '),
+              color: i === 2 ? '#2dd4bf' : null,
+              taskCount: 0,
+              selectable: true,
+              behavior: null,
+              archives: false,
+            }))
+            .concat([
+              {
+                id: 'c-1',
+                builtin: false,
+                name: 'Aguardando aprovação do cliente e do jurídico'.slice(0, 40),
+                defaultName: null,
+                color: '#f2b84b',
+                taskCount: 1,
+                selectable: true,
+                behavior: 'standby',
+                archives: false,
+              },
+            ]),
+      }
+    : {}),
+  'settings.get': () => ({
+    maxLiveAgents: 6,
+    maxLiveMembersPerTask: 3,
+    idleStandbyHours: 12,
+    releasedDoneHours: 24,
+    leaderMode: 'chat',
+  }),
   'wall.snapshot': () => ({
     at: now,
     workingAgents: 3,

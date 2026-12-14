@@ -35,12 +35,12 @@ function ErrorBar() {
 function LeaveConfirm() {
   const store = useStore()
   const ask = useAppState((s) => s.leaveAsk)
+  const page = useAppState((s) => (s.teamOpen ? 'Time' : 'Configurações'))
   if (!ask) return null
   return (
     <Confirm
-      fixed
       title="Descartar alterações?"
-      body="Há alterações não salvas nesta página. Se você sair agora, elas serão perdidas."
+      body={`A página ${page} tem alterações não salvas. Descartar apaga essas alterações.`}
       confirmLabel="Descartar"
       cancelLabel="Continuar editando"
       onConfirm={() => store.confirmLeave()}

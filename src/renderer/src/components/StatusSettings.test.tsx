@@ -83,13 +83,12 @@ describe('seção Status das Configurações', () => {
     fireEvent.change(within(page).getByLabelText('Nome do novo status'), {
       target: { value: 'Bloqueada' },
     })
-    fireEvent.change(within(page).getByLabelText('Cor do novo status'), {
-      target: { value: '#ff0000' },
-    })
+    fireEvent.click(within(page).getByRole('combobox', { name: 'Cor do novo status' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Vermelho' }))
     fireEvent.click(within(page).getByRole('button', { name: 'Criar status' }))
     await waitFor(() =>
       expect(api.callsTo('taskStatuses.create')).toEqual([
-        { name: 'Bloqueada', color: '#ff0000', behavior: 'active' },
+        { name: 'Bloqueada', color: '#ff8080', behavior: 'active' },
       ]),
     )
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(11))
@@ -212,13 +211,12 @@ describe('seção Status das Configurações', () => {
     await waitFor(() =>
       expect(api.callsTo('taskStatuses.update')).toEqual([{ id: 'a_fazer', name: 'Backlog' }]),
     )
-    fireEvent.change(within(list).getByLabelText('Cor do status A fazer'), {
-      target: { value: '#00ff00' },
-    })
+    fireEvent.click(within(list).getByRole('combobox', { name: 'Cor do status A fazer' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Verde' }))
     await waitFor(() =>
       expect(api.callsTo('taskStatuses.update')).toContainEqual({
         id: 'a_fazer',
-        color: '#00ff00',
+        color: '#4ade80',
       }),
     )
     // Depois de editado, o nome acessível continua o padrão e o botão aparece.
@@ -236,6 +234,20 @@ describe('seção Status das Configurações', () => {
         (within(list).getByLabelText('Nome do status A fazer') as HTMLInputElement).value,
       ).toBe('A fazer'),
     )
+  })
+
+  it('Padrão mostra a cor real do status, e Home e End andam na lista de cores', async () => {
+    await renderApp()
+    const { list } = await openStatusSection()
+    const combo = within(list).getByRole('combobox', { name: 'Cor do status A fazer' })
+    fireEvent.click(combo)
+    const options = screen.getAllByRole('option')
+    expect(options[0]!.textContent).toContain('Padrão')
+    expect(options.map((o) => o.textContent)).toContain('Cinza')
+    fireEvent.keyDown(combo, { key: 'End' })
+    expect(combo.getAttribute('aria-activedescendant')).toBe(options[options.length - 1]!.id)
+    fireEvent.keyDown(combo, { key: 'Home' })
+    expect(combo.getAttribute('aria-activedescendant')).toBe(options[0]!.id)
   })
 
   it('mostra o erro do main na linha certa (nome repetido)', async () => {

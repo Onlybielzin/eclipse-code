@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   CUSTOM_STATUS_BEHAVIORS,
   TASK_STATUS_NAME_MAX,
@@ -7,6 +7,12 @@ import {
 } from '@shared/domain'
 import { useAppState, useStore } from '../store/context'
 import { Dropdown } from './settingsParts'
+import {
+  colorOptions,
+  DEFAULT_STATUS_COLOR,
+  defaultColorOptions,
+  defaultStatusColor,
+} from './statusColors'
 import { TaskStatusIcon } from './TaskStatusMenu'
 
 /** Cópia do registro sem a chave. */
@@ -18,7 +24,6 @@ const NEW_KEY = '__novo'
 const NAME_ERROR = `O nome precisa ter de 1 a ${TASK_STATUS_NAME_MAX} letras.`
 const nameInvalid = (name: string) =>
   name.trim().length < 1 || name.trim().length > TASK_STATUS_NAME_MAX
-const DEFAULT_COLOR = '#8891a1'
 const BEHAVIOR_LABELS: Record<CustomStatusBehavior, string> = {
   active: 'Continuam trabalhando',
   standby: 'Param (como Em espera)',
@@ -145,8 +150,9 @@ export function StatusSettings() {
                 />
                 <ColorField
                   label={`Cor do status ${label}`}
-                  value={def.color ?? DEFAULT_COLOR}
+                  value={def.color ?? defaultStatusColor(def.id)}
                   isDefault={def.color === null}
+                  statusId={def.id}
                   disabled={busy}
                   onCommit={(color) => void save(def, { color })}
                 />
@@ -253,7 +259,9 @@ export function StatusSettings() {
           <button
             type="button"
             className="primary"
-            onClick={() => setCreating({ name: '', color: DEFAULT_COLOR, behavior: 'active' })}
+            onClick={() =>
+              setCreating({ name: '', color: DEFAULT_STATUS_COLOR, behavior: 'active' })
+            }
           >
             Novo status
           </button>
@@ -264,43 +272,35 @@ export function StatusSettings() {
 }
 
 /**
- * Seletor de cor nativo. Só avisa quando o usuário fecha o seletor (evento "change" do
- * navegador), para não gravar a cada movimento do mouse.
+ * Seletor de cor próprio: lista de amostras (Dropdown). Sem cor escolhida, mostra "Padrão" e só
+ * troca por uma cor da lista; voltar ao padrão é o botão "Restaurar padrão" da linha.
  */
 function ColorField({
   label,
   value,
   isDefault,
+  statusId,
   disabled,
   onCommit,
 }: {
   label: string
   value: string
   isDefault: boolean
+  statusId?: string
   disabled: boolean
   onCommit: (color: string) => void
 }) {
-  const ref = useRef<HTMLInputElement>(null)
-  const commit = useRef(onCommit)
-  commit.current = onCommit
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const onChange = () => commit.current(el.value)
-    el.addEventListener('change', onChange)
-    return () => el.removeEventListener('change', onChange)
-  }, [value])
+  const options = isDefault ? defaultColorOptions(statusId ?? '') : colorOptions(value)
   return (
-    <input
-      ref={ref}
-      className={`status-color ${isDefault ? 'is-default' : ''}`}
-      type="color"
-      aria-label={label}
-      // Sem onChange do React: o evento nativo acima grava ao fechar. defaultValue segue o main.
-      key={value} // remonta quando o main troca a cor; o efeito acima religa o evento
-      defaultValue={value}
-      disabled={disabled}
-    />
+    <span className="status-color">
+      <Dropdown
+        label={label}
+        options={options}
+        value={isDefault ? '' : value.toLowerCase()}
+        disabled={disabled}
+        onChange={(color) => color !== '' && onCommit(color)}
+      />
+    </span>
   )
 }
 

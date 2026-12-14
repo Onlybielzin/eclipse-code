@@ -65,6 +65,23 @@ const keep = () =>
     within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Continuar editando' }),
   )
 
+describe('a pergunta de sair nomeia a página e o efeito', () => {
+  it('Time', async () => {
+    await teamDirty()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('alertdialog').textContent).toContain(
+      'A página Time tem alterações não salvas. Descartar apaga essas alterações.',
+    )
+  })
+  it('Configurações', async () => {
+    await settingsDirty()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('alertdialog').textContent).toContain(
+      'A página Configurações tem alterações não salvas. Descartar apaga essas alterações.',
+    )
+  })
+})
+
 describe('sair da página Time com alteração não salva', () => {
   const exits: [string, () => void, (s: AppStore) => boolean][] = [
     ['Esc', () => fireEvent.keyDown(window, { key: 'Escape' }), (s) => !s.getState().teamOpen],

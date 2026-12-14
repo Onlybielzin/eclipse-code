@@ -139,3 +139,9 @@ export function removeRoleBody(pending: number): string {
       : `${pending} subtarefas deste papel ainda não terminaram`
   return `${count}: as que estão na fila ou paradas vão falhar ao abrir o membro. Quem já está rodando continua. ${base}`
 }
+
+/** Inicial do avatar: primeiro caractere completo (emoji inteiro), "?" se o nome está vazio. */
+export function agentInitial(name: string): string {
+  const first = Array.from(name.trim())[0]
+  return first ? first.toLocaleUpperCase() : '?'
+}

@@ -119,7 +119,7 @@ export function Dropdown<T extends string>({
   onChange,
 }: {
   label: string
-  options: { id: T; label: string; hint?: string }[]
+  options: { id: T; label: string; hint?: string; color?: string }[]
   value: T
   disabled?: boolean
   onChange: (next: T) => void
@@ -164,6 +164,9 @@ export function Dropdown<T extends string>({
       if (!open) return show()
       const d = e.key === 'ArrowDown' ? 1 : -1
       setActive((a) => (a + d + options.length) % options.length)
+    } else if ((e.key === 'Home' || e.key === 'End') && open) {
+      e.preventDefault()
+      setActive(e.key === 'Home' ? 0 : options.length - 1)
     } else if ((e.key === 'Enter' || e.key === ' ') && open) {
       e.preventDefault()
       pick(options[active]!.id)
@@ -184,7 +187,12 @@ export function Dropdown<T extends string>({
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : show())}
       >
-        <span>{current?.label ?? ''}</span>
+        <span className="dd-val">
+          {current?.color && (
+            <i className="dd-dot" style={{ background: current.color }} aria-hidden="true" />
+          )}
+          <span>{current?.label ?? ''}</span>
+        </span>
         <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
           <path
             d="M3.5 6L8 10.5L12.5 6"
@@ -208,7 +216,12 @@ export function Dropdown<T extends string>({
               onMouseEnter={() => setActive(i)}
               onClick={() => pick(o.id)}
             >
-              <span>{o.label}</span>
+              <span className="dd-val">
+                {o.color && (
+                  <i className="dd-dot" style={{ background: o.color }} aria-hidden="true" />
+                )}
+                <span>{o.label}</span>
+              </span>
               {o.hint && <small>{o.hint}</small>}
             </li>
           ))}

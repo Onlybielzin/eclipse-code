@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Role, Subtask, Task } from '@shared/domain'
 import { makeRole, makeSubtask, makeTask } from '../test/fakeApi'
 import {
+  agentInitial,
   buildActiveNow,
   draftFromRole,
   emptyDraft,
@@ -107,5 +108,17 @@ describe('rascunho da ficha', () => {
   it('valida o nome', () => {
     expect(validateDraft({ ...emptyDraft(), name: '  ' })).toBe('Informe o nome do agente.')
     expect(validateDraft({ ...emptyDraft(), name: 'Dev' })).toBeNull()
+  })
+})
+
+describe('agentInitial', () => {
+  it('usa o primeiro caractere em maiúscula', () => {
+    expect(agentInitial('  líder')).toBe('L')
+  })
+  it('não quebra um emoji ao meio', () => {
+    expect(agentInitial('🧪 Testes')).toBe('🧪')
+  })
+  it('nome vazio vira "?"', () => {
+    expect(agentInitial('   ')).toBe('?')
   })
 })
