@@ -142,11 +142,14 @@ function LeaderPane({
         <span className="leader-bar-switch" {...blockedTip.props}>
           <button
             type="button"
-            className="ghost"
+            className="ui-btn mode-switch"
             disabled={switching || blocked}
             onClick={() => void switchMode()}
           >
-            {switching ? 'Trocando...' : chat ? 'Abrir no terminal' : 'Voltar para o chat'}
+            <TabIcon id={chat ? 'terminal' : 'leader'} />
+            <span className="mode-switch-label">
+              {switching ? 'Trocando...' : chat ? 'Abrir no terminal' : 'Voltar para o chat'}
+            </span>
           </button>
           {blockedTip.tip}
         </span>
@@ -296,7 +299,7 @@ export function MiddlePane() {
                 onClick={() => store.setMidTab(t.id)}
               >
                 <TabIcon id={t.id} />
-                {t.label}
+                <span className="tab-label">{t.label}</span>
               </button>
             ))}
           </div>

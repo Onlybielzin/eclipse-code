@@ -14,7 +14,7 @@ const rule = (sel: string): string => {
 
 describe('opção 1: fundos em camadas', () => {
   it('define os tokens de camada', () => {
-    expect(css).toMatch(/--term:\s*#07090e;/)
+    expect(css).toMatch(/--term:\s*#07080b;/)
     expect(css).toMatch(/--panel:\s*#07080b;/)
     expect(css).toMatch(/--surface:\s*#12141a;/)
     expect(css).not.toMatch(/--head:/)
@@ -40,8 +40,8 @@ describe('opção 1: fundos em camadas', () => {
     expect(css).toContain("fill-rule='evenodd'")
     expect(css).not.toContain("r='2' fill='%230f131c'")
     expect(
-      readFileSync(resolve(__dirname, '../src/renderer/src/terminal/createXterm.ts'), 'utf8'),
-    ).toContain("background: '#07090e'")
+      readFileSync(resolve(__dirname, '../src/renderer/src/terminal/theme.ts'), 'utf8'),
+    ).toContain("background: '#07080b'")
   })
 })
 

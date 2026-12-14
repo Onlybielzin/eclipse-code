@@ -383,6 +383,121 @@ const scrollbacks = {
   ]),
 }
 
+// Terminais da aba Terminal (so na tarefa busca-categoria; as outras ficam vazias, para o estado vazio).
+const terminals = [
+  {
+    id: 'tt1',
+    taskId: 'busca-categoria',
+    title: 'Shell',
+    command: null,
+    shortcutId: null,
+    status: 'running',
+    exitCode: null,
+    ptyId: 'pty-tt1',
+    createdAt: min(30),
+  },
+  {
+    id: 'tt2',
+    taskId: 'busca-categoria',
+    title: 'Testes',
+    command: 'pnpm test',
+    shortcutId: 'sc1',
+    status: 'exited',
+    exitCode: 1,
+    ptyId: 'pty-tt2',
+    createdAt: min(20),
+  },
+]
+const ANSI = (n) => `\x1b[${n}m`
+const termScroll = {
+  'pty-tt1': [
+    `${ANSI(32)}dev@loja${ANSI(0)}:${ANSI(34)}~/loja-exemplo${ANSI(0)}$ git status -sb`,
+    `## feat/busca-categoria...origin/main [ahead 2]`,
+    ` ${ANSI(33)}M${ANSI(0)} src/busca/search.ts`,
+    `${ANSI(31)}??${ANSI(0)} src/busca/categorias.ts`,
+    `${ANSI(32)}dev@loja${ANSI(0)}:${ANSI(34)}~/loja-exemplo${ANSI(0)}$ ls --color`,
+    `${ANSI(34)}src${ANSI(0)}  ${ANSI(34)}tests${ANSI(0)}  package.json  ${ANSI(36)}README.md${ANSI(0)}  ${ANSI(35)}logo.png${ANSI(0)}  ${ANSI(90)}.gitignore (cinza)${ANSI(0)}`,
+    `${ANSI(32)}dev@loja${ANSI(0)}:${ANSI(34)}~/loja-exemplo${ANSI(0)}$ `,
+  ].join('\r\n'),
+  'pty-tt2': [
+    `$ pnpm test`,
+    ` ${ANSI(32)}PASS${ANSI(0)}  src/busca/search.test.ts`,
+    ` ${ANSI(31)}FAIL${ANSI(0)}  src/busca/categorias.test.ts`,
+    `${ANSI(90)}  esperado 3, recebido 2 (linha cinza)${ANSI(0)}`,
+    ...(scene === 'extremo' ? ['x'.repeat(2000)] : []),
+  ].join('\r\n'),
+}
+// Revisao: tres arquivos mudados; o diff de search.ts e comprido. Em 'extremo', um diff de 3000 linhas e uma linha de 2000 letras.
+const reviewFiles = [
+  { path: 'src/busca/search.ts', oldPath: null, status: 'M', added: 18, removed: 4, binary: false },
+  {
+    path: 'src/busca/categorias.ts',
+    oldPath: null,
+    status: 'A',
+    added: 42,
+    removed: 0,
+    binary: false,
+  },
+  {
+    path: 'src/busca/search.test.ts',
+    oldPath: null,
+    status: 'M',
+    added: 31,
+    removed: 2,
+    binary: false,
+  },
+  { path: 'public/banner.png', oldPath: null, status: 'M', added: 0, removed: 0, binary: true },
+  {
+    path: 'src/busca/componentes/campo/CampoDeCategoriaComNomeMuitoLongoQueNaoCabeNaColuna/index.tsx',
+    oldPath: null,
+    status: 'A',
+    added: 3000,
+    removed: 0,
+    binary: false,
+  },
+]
+const diffLines = (path) => {
+  if (path.includes('CampoDeCategoria')) {
+    const lines = [{ kind: 'hunk', oldNo: null, newNo: null, text: '@@ -0,0 +1,3000 @@' }]
+    for (let i = 1; i <= 3000; i += 1)
+      lines.push({
+        kind: 'add',
+        oldNo: null,
+        newNo: i,
+        text: i === 2 ? 'const longa = "' + 'x'.repeat(2000) + '"' : `const linha${i} = ${i}`,
+      })
+    return lines
+  }
+  return [
+    {
+      kind: 'hunk',
+      oldNo: null,
+      newNo: null,
+      text: '@@ -12,8 +12,22 @@ export function buscar(termo: string) {',
+    },
+    { kind: 'ctx', oldNo: 12, newNo: 12, text: '  const itens = carregar()' },
+    {
+      kind: 'del',
+      oldNo: 13,
+      newNo: null,
+      text: '  return itens.filter((i) => i.nome.includes(termo))',
+    },
+    {
+      kind: 'add',
+      oldNo: null,
+      newNo: 13,
+      text: '  const porNome = itens.filter((i) => i.nome.includes(termo))',
+    },
+    {
+      kind: 'add',
+      oldNo: null,
+      newNo: 14,
+      text: '  return porCategoria(porNome, categoriasDaTela())',
+    },
+    { kind: 'ctx', oldNo: 14, newNo: 15, text: '}' },
+  ]
+}
+
 const listeners = new Map()
 const handlers = {
   'app.info': () => ({
@@ -543,6 +658,33 @@ const handlers = {
     endedAt: null,
     endReason: null,
     exitCode: null,
+  }),
+  'taskTerminals.list': ({ taskId }) => terminals.filter((t) => t.taskId === taskId),
+  'taskTerminals.attach': ({ terminalId }) => {
+    const terminal = terminals.find((t) => t.id === terminalId)
+    return {
+      terminal,
+      cols: 80,
+      rows: 24,
+      scrollback: termScroll[terminal.ptyId] ?? '',
+      cwd: '/home/dev/.eclipse/worktrees/busca-categoria',
+    }
+  },
+  'review.changes': () => ({
+    base: 'main',
+    hasWorktree: true,
+    files: scene === 'extremo' ? reviewFiles : reviewFiles.slice(0, 4),
+  }),
+  'review.tree': () => ({
+    paths: reviewFiles.map((f) => f.path).concat(['package.json', 'src/busca/index.ts']),
+    truncated: false,
+  }),
+  'review.diff': ({ path }) => ({ path, binary: false, truncated: false, lines: diffLines(path) }),
+  'review.file': ({ path }) => ({
+    path,
+    content: 'linha 1\nlinha 2',
+    truncated: false,
+    binary: false,
   }),
   'terminal.attach': ({ sessionId }) => ({
     sessionId,

@@ -34,11 +34,12 @@
   }
 }
 .ov-head h1 {
-  font-size: 22px;
+  font-size: var(--t-title);
   line-height: 1.25;
-  font-weight: 600;
+  font-weight: 650;
   margin: 0 0 6px;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 .ov-head p {
   color: var(--muted);
@@ -47,13 +48,16 @@
 }
 .ov-chip {
   display: inline-flex;
-  font-size: 12px;
+  font-size: var(--t-small);
   font-weight: 500;
   padding: 2px 9px;
   margin-left: 10px;
   border: 1px solid var(--line-2);
-  border-radius: 999px;
-  color: var(--muted);
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  color: var(--fg);
+  letter-spacing: 0;
+  font-weight: 500;
   vertical-align: 3px;
 }
 .ov-empty {
@@ -75,7 +79,7 @@
 }
 .ov-step {
   padding: 10px 12px;
-  border-radius: var(--r-md);
+  border-radius: var(--r-card);
   background: var(--surface);
   border: 1px solid var(--line);
   min-width: 0;
@@ -122,7 +126,7 @@
 .ov-step .bar.working i,
 .ov-step .bar.question i {
   width: 100%;
-  background: repeating-linear-gradient(-45deg, var(--role) 0 6px, rgb(233 237 243 / 12%) 6px 12px);
+  background: repeating-linear-gradient(-45deg, var(--role) 0 6px, var(--hover) 6px 12px);
   background-size: 17px 17px;
   animation: ov-stripes 1s linear infinite;
 }
@@ -149,7 +153,9 @@
 }
 .ov-ev time {
   color: var(--faint);
-  font-size: 12px;
+  font-family: var(--f-mono);
+  font-size: var(--t-tiny);
+  font-variant-numeric: tabular-nums;
   text-align: right;
   padding-top: 2px;
 }
@@ -185,7 +191,7 @@
 }
 @keyframes ov-pulse {
   50% {
-    box-shadow: 0 0 0 5px rgb(233 237 243 / 12%);
+    box-shadow: 0 0 0 5px var(--hover);
   }
 }
 .ov-ev .what {
@@ -228,7 +234,7 @@
   overflow: hidden;
 }
 .ov-card.bad {
-  border-color: rgb(248 113 113 / 35%);
+  border-color: color-mix(in srgb, var(--st-red) 35%, transparent);
 }
 .ov-card header {
   display: flex;
@@ -278,8 +284,10 @@
 .ov-done {
   margin-top: 10px;
   border-radius: var(--r-lg);
-  border: 1px solid rgb(167 139 250 / 35%);
-  background: linear-gradient(180deg, rgb(167 139 250 / 9%), transparent 70%), var(--surface);
+  border: 1px solid color-mix(in srgb, var(--st-violet) 35%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--st-violet) 9%, transparent), transparent 70%),
+    var(--surface);
   overflow: hidden;
 }
 .ov-done header {
@@ -318,7 +326,7 @@
     animation: none;
   }
 }
-@media (max-width: 720px) {
+@container (max-width: 560px) {
   .ov-grid {
     padding: 18px 14px 60px;
   }
