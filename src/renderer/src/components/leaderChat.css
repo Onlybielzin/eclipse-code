@@ -475,7 +475,7 @@
   border: 1px solid var(--line-2);
   border-radius: var(--r-lg);
   padding: 6px;
-  box-shadow: 0 16px 40px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-float);
 }
 .lc-cmd {
   display: grid;
@@ -496,7 +496,7 @@
 .lc-cmd[aria-selected='true'] {
   background: var(--accent-soft);
 }
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .lc-meter-note {
     display: none;
   }

@@ -342,15 +342,17 @@ afterEach(() => {
 })
 
 describe('tela de 3 colunas', () => {
-  it('a lista mostra o nome da tarefa e o pedido original fica no title', async () => {
+  it('a lista mostra o nome da tarefa e o pedido original fica na dica própria', async () => {
     const d = mockupData()
     const task = d.tasks.find((t) => t.id === 'solo1')!
     task.name = 'Nome curto'
     await renderApp(d)
     const row = screen.getByTestId('task-solo1')
     const label = within(row).getByText('Nome curto')
-    expect(label.getAttribute('title')).toBe('conversa solta')
-    expect(within(row).queryByText('conversa solta')).toBeNull()
+    expect(label.querySelector('[role="tooltip"]')).toBeNull()
+    fireEvent.mouseEnter(label)
+    expect(screen.getByRole('tooltip').textContent).toBe('conversa solta')
+    expect(label.getAttribute('title')).toBeNull()
   })
 
   it('pergunta de tarefa Em espera não conta no "precisa de você"', async () => {
@@ -369,10 +371,10 @@ describe('tela de 3 colunas', () => {
     await renderApp()
     const list = screen.getByRole('region', { name: 'Tarefas' })
     expect(within(list).queryByRole('group', { name: 'Em andamento' })).toBeNull()
-    expect(within(list).getByText('conversa solta')).toBeTruthy()
-    expect(
-      within(list).getByTestId('task-solo1').querySelector('.m')?.getAttribute('title'),
-    ).toContain('avulso')
+    expect(within(list).getAllByText('conversa solta').length).toBeGreaterThan(0)
+    fireEvent.mouseEnter(within(list).getByTestId('task-solo1').querySelector('.m')!)
+    expect(screen.getByRole('tooltip').textContent).toContain('avulso')
+    fireEvent.mouseLeave(within(list).getByTestId('task-solo1').querySelector('.m')!)
     expect(screen.getByTestId('need-you').textContent).toMatch(/^1 precisa de você/)
 
     const right = screen.getByRole('region', { name: 'Subtarefas' })
@@ -687,8 +689,10 @@ describe('status da tarefa na lista', () => {
     )
     await waitFor(() =>
       expect(
-        within(screen.getByTestId('task-t1')).getByRole('button', { name: /Status de/ }),
-      ).toHaveProperty('title', expect.stringContaining('Em revisão')),
+        within(screen.getByTestId('task-t1')).getByRole('button', {
+          name: /Status de.*Em revisão/,
+        }),
+      ).toBeTruthy(),
     )
     expect(groupLabels()).toEqual(['Encerradas'])
   })
@@ -805,7 +809,7 @@ describe('seletor de projeto do topo', () => {
     const p1 = within(picker()).getByTestId('project-option-p1')
     expect(p1.getAttribute('aria-current')).toBe('true')
     expect(p1.querySelector('.proj-check svg')).not.toBeNull()
-    expect(within(p1).getByText('/repo/ereemby')).toBeTruthy()
+    expect(within(p1).getAllByText('/repo/ereemby').length).toBeGreaterThan(0)
     // t1 e solo1 abertas; old1 arquivada fica fora.
     expect(within(picker()).getByTestId('project-open-p1').textContent).toBe('2')
     expect(within(picker()).getByTestId('project-need-p1').textContent).toBe('1 precisa de você')
@@ -1117,7 +1121,7 @@ describe('modal Adicionar projeto', () => {
       alreadyAdded: false,
     }
     fireEvent.click(within(dialog).getByRole('button', { name: /Escolher pasta/ }))
-    await within(dialog).findByText('/data/Projects/vingsdev')
+    await within(dialog).findAllByText('/data/Projects/vingsdev')
     expect(within(dialog).getByText('Repositório git encontrado.')).toBeTruthy()
     expect(api.callsTo('projects.pickFolder')).toHaveLength(1)
 
@@ -1300,14 +1304,20 @@ describe('cartão de pergunta com 2 itens', () => {
   it('Ctrl+Enter segue a mesma regra', async () => {
     const card = await openTwoItems()
     fireEvent.click(within(card).getByText('Sem origem').closest('button')!)
-    fireEvent.keyDown(within(card).getByTitle('Ctrl+Enter'), { key: 'Enter', ctrlKey: true })
+    fireEvent.keyDown(card.querySelector('[aria-keyshortcuts="Control+Enter"]')!, {
+      key: 'Enter',
+      ctrlKey: true,
+    })
     expect(api.callsTo('questions.answer')).toHaveLength(0)
     expect(within(card).getByText('Segunda pergunta?')).toBeTruthy()
 
     fireEvent.change(within(card).getByPlaceholderText('Outra resposta: escreva aqui…'), {
       target: { value: 'ok' },
     })
-    fireEvent.keyDown(within(card).getByTitle('Ctrl+Enter'), { key: 'Enter', ctrlKey: true })
+    fireEvent.keyDown(card.querySelector('[aria-keyshortcuts="Control+Enter"]')!, {
+      key: 'Enter',
+      ctrlKey: true,
+    })
     await waitFor(() => expect(api.callsTo('questions.answer')).toHaveLength(1))
   })
 })
@@ -1775,8 +1785,10 @@ describe('design C: topo, lista e subtarefas', () => {
     const row = screen.getByTestId('task-t1')
     expect(row.textContent).not.toContain('opus')
     expect(row.textContent).not.toContain('Líder')
-    expect(row.querySelector('.m')?.getAttribute('title')).toBe('Líder · opus')
-    expect(row.querySelector('.m')?.textContent).toMatch(/^(agora|\d+ (min|h|d))$/)
+    const m = row.querySelector('.m')!
+    expect(m.textContent).toMatch(/^(agora|\d+ (min|h|d))$/)
+    fireEvent.mouseEnter(m)
+    expect(screen.getByRole('tooltip').textContent).toBe('Líder · opus')
   })
 
   it('barra segmentada tem um segmento por subtarefa e a linha de resumo', async () => {

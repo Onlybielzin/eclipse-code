@@ -1,7 +1,7 @@
 /*
- * Parede. Tudo sob .wall para nao vazar. Usa os tokens da paleta C (styles.css);
- * a maquete e ~/eclipse-code-planos/parede-eclipse.html.
+ * Parede. Tudo sob .wall para nao vazar. Usa os tokens da direcao B (styles.css, DESIGN.md).
  */
+/* O painel do meio (container mid) tem largura variavel: os pontos de quebra sao container queries. */
 .wall {
   position: relative;
   --heat: 0;
@@ -129,7 +129,7 @@
   display: block;
 }
 .wall-spark-fill {
-  fill: rgb(90 185 252 / 18%);
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .wall-spark-line {
   fill: none;
@@ -148,7 +148,7 @@
   display: block;
   height: 100%;
   width: calc(6% + 94% * var(--heat));
-  background: linear-gradient(90deg, #2d6f9c, var(--accent), #bfe5ff);
+  background: linear-gradient(90deg, var(--accent-fill), var(--accent));
   transition: width 0.5s;
 }
 
@@ -225,28 +225,24 @@
   gap: 9px;
   min-width: 0;
   overflow: hidden;
+  /* Sem transform: ele viraria a referencia do position: fixed da dica de arquivo. */
   transition:
-    transform var(--m-in) var(--ease),
     border-color var(--m-in),
     background var(--m-in);
 }
 .wall-card:hover {
-  transform: translateY(-1px);
   border-color: var(--line-2);
-  background: #151b29;
-}
-.wall-card:active {
-  transform: scale(0.985);
+  background: var(--raised);
 }
 .wall-card.ask {
-  border-color: rgb(242 184 75 / 55%);
+  border-color: color-mix(in srgb, var(--st-pink) 55%, transparent);
   animation: wall-qpulse 2.2s ease-in-out infinite;
 }
 @keyframes wall-qpulse {
   50% {
     box-shadow:
-      0 0 0 1px rgb(242 184 75 / 40%),
-      0 0 22px rgb(242 184 75 / 25%);
+      0 0 0 1px color-mix(in srgb, var(--st-pink) 40%, transparent),
+      0 0 22px color-mix(in srgb, var(--st-pink) 25%, transparent);
   }
 }
 .wall-flash {
@@ -262,7 +258,7 @@
   top: 42%;
   transform: translate(-50%, -50%);
   background: var(--st-green);
-  color: #052e16;
+  color: var(--on-ic);
   font-size: 12.5px;
   padding: 5px 11px;
   border-radius: var(--r-md);
@@ -273,7 +269,7 @@
   0% {
     box-shadow:
       inset 0 0 0 2px var(--st-green),
-      inset 0 0 40px rgb(74 222 128 / 40%);
+      inset 0 0 40px color-mix(in srgb, var(--st-green) 40%, transparent);
   }
   100% {
     box-shadow: inset 0 0 0 0 transparent;
@@ -326,7 +322,7 @@
   color: var(--st-blue);
 }
 .wall-chip.st-pergunta {
-  color: var(--st-amber);
+  color: var(--st-pink);
 }
 .wall-chip.st-em_revisao {
   color: var(--st-violet);
@@ -422,13 +418,13 @@
   font-weight: 600;
 }
 .wall-ln.add {
-  background: rgb(90 185 252 / 7%);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .wall-ln.add .wall-mk {
   color: var(--accent);
 }
 .wall-ln.del {
-  background: rgb(248 113 113 / 8%);
+  background: color-mix(in srgb, var(--st-red) 10%, transparent);
 }
 .wall-ln.del .wall-mk {
   color: var(--bad);
@@ -505,7 +501,7 @@
   from {
     opacity: 0;
     transform: translateY(-8px);
-    background: rgb(90 185 252 / 14%);
+    background: var(--accent-soft);
   }
 }
 
@@ -527,8 +523,8 @@
   color: var(--accent);
   letter-spacing: -0.04em;
   text-shadow:
-    0 0 36px rgb(90 185 252 / 55%),
-    0 0 110px rgb(90 185 252 / 35%);
+    0 0 36px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 110px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .wall-banner .sm {
   font-size: 15px;
@@ -559,7 +555,11 @@
   inset: 0;
   z-index: 15;
   pointer-events: none;
-  background: radial-gradient(circle at 25% 22%, rgb(90 185 252 / 22%), transparent 55%);
+  background: radial-gradient(
+    circle at 25% 22%,
+    color-mix(in srgb, var(--accent) 22%, transparent),
+    transparent 55%
+  );
   animation: wall-sweep 1.3s ease-out forwards;
 }
 @keyframes wall-sweep {
@@ -593,7 +593,7 @@
   color: var(--accent);
 }
 
-@media (max-width: 900px) {
+@container mid (max-width: 760px) {
   .wall-hero {
     grid-template-columns: minmax(0, 1fr);
   }

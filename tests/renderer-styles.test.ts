@@ -32,7 +32,7 @@ describe('opção 1: fundos em camadas', () => {
     expect(rule('.side-panel')).toContain('background: transparent')
     expect(rule('.mid')).toContain('background: var(--term)')
     expect(rule('.task-search-box')).toContain('background: var(--term)')
-    expect(rule('.modal')).toContain('background: var(--raised)')
+    expect(rule('.modal')).toContain('background: var(--surface)')
     expect(rule('.sub-item.sel')).toContain('background: var(--accent-soft)')
   })
 
@@ -145,5 +145,37 @@ describe('F1: conflitos de cascata da moldura', () => {
   })
   it('Parede e Time abertos usam o destaque de acento', () => {
     expect(css).toMatch(/\.top-time\[aria-pressed='true'\] \{[^}]*var\(--accent\)/)
+  })
+})
+
+describe('janela de PC estreita (721 a 900 px)', () => {
+  it('o modo celular vale até 720 px e as laterais encolhem entre 721 e 900 px', () => {
+    const remote = readFileSync(resolve(__dirname, '../src/renderer/src/remote.ts'), 'utf8')
+    expect(remote).toContain("'(max-width: 720px)'")
+    expect(css).toMatch(
+      /@media \(min-width: 721px\) and \(max-width: 900px\)\s*\{\s*\.cols\s*\{[^}]*--col-right-w: 192px/,
+    )
+    // A regra do .mobile-nav/.cols em coluna única acompanha o corte do useIsPhone.
+    expect(css).toMatch(/@media \(max-width: 720px\)\s*\{\s*html,/)
+  })
+})
+
+describe('cores soltas (F6)', () => {
+  // O SVG em data URI não aceita var(): o hex copia o token --st-*; se o token mudar e o SVG não, falha aqui.
+  it('todo hex de SVG de status é um token --st-* ou um miolo escuro conhecido', () => {
+    const tokens = new Set(
+      [...css.matchAll(/--st-[a-z]+:\s*(#[0-9a-f]{6})/g)].map((m) => m[1]!.toLowerCase()),
+    )
+    const inks = new Set(['#04211d', '#052e14', '#1f0614'])
+    const used = [...css.matchAll(/data:image\/svg[^"]*"/g)]
+      .flatMap((m) => [...m[0].matchAll(/%23([0-9a-f]{6})/g)])
+      .map((m) => `#${m[1]}`)
+    expect(used.length).toBeGreaterThan(0)
+    for (const hex of used) expect(tokens.has(hex) || inks.has(hex), hex).toBe(true)
+  })
+  it('o azul antigo da Parede e o violeta antigo do Time não voltam', () => {
+    const wall = readFileSync(resolve(__dirname, '../src/renderer/src/wall/wall.css'), 'utf8')
+    expect(wall).not.toMatch(/rgb\(90 185 252/)
+    expect(css).not.toMatch(/rgb\(167 139 250/)
   })
 })

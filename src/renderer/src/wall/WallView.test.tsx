@@ -65,7 +65,9 @@ describe('Parede', () => {
     const { api } = await setup()
     const btn = screen.getByRole('button', { name: 'Parede' })
     expect(btn.getAttribute('title')).toBeNull()
-    expect(btn.querySelector('[role="tooltip"]')?.textContent).toBe('Parede')
+    fireEvent.mouseEnter(btn)
+    expect(screen.getByRole('tooltip').textContent).toBe('Parede')
+    fireEvent.mouseLeave(btn)
     expect(screen.queryByTestId('wall-view')).toBeNull()
 
     fireEvent.click(btn)

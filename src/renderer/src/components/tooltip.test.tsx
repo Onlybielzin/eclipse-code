@@ -20,7 +20,7 @@ describe('useTooltip', () => {
     render(<Row text="Descrição do agente" />)
     const row = screen.getByTestId('row')
     expect(row.getAttribute('title')).toBeNull()
-    expect(screen.getByRole('tooltip', { hidden: true }).hasAttribute('hidden')).toBe(true)
+    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull()
     fireEvent.mouseEnter(row)
     expect(screen.getByRole('tooltip').textContent).toBe('Descrição do agente')
     expect(row.getAttribute('aria-describedby')).toBe(screen.getByRole('tooltip').id)
@@ -36,6 +36,18 @@ describe('useTooltip', () => {
     expect(screen.getByRole('tooltip')).toBeTruthy()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('sai por portal no body, fora do contêiner com container-type', () => {
+    render(
+      <div data-testid="mid" style={{ containerType: 'inline-size' }}>
+        <Row text="Dica" />
+      </div>,
+    )
+    fireEvent.mouseEnter(screen.getByTestId('row'))
+    const tip = screen.getByRole('tooltip')
+    expect(tip.parentElement).toBe(document.body)
+    expect(screen.getByTestId('mid').contains(tip)).toBe(false)
   })
 
   it('sem texto não muda o elemento', () => {

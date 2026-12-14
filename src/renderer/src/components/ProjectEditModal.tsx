@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { Project } from '@shared/domain'
 import {
   BG_COLORS,
@@ -15,6 +9,7 @@ import {
   type ColorChoice,
 } from '@shared/projectColor'
 import { useStore } from '../store/context'
+import { Scrim, useDialog } from './Modal'
 
 /** Estado de uma fileira de cor: paleta ou "Personalizada" com campo hex. */
 function useColorField(initial: string | null, choices: ColorChoice[]) {
@@ -140,14 +135,7 @@ export function ProjectEditModal({ project, onClose }: { project: Project; onClo
   const fg = useColorField(project.textColor, FG_COLORS)
   const bg = useColorField(project.bgColor, BG_COLORS)
 
-  useEffect(() => {
-    input.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const dialog = useDialog<HTMLFormElement>(onClose, input)
 
   const trimmed = name.trim()
   const run = async (work: () => Promise<boolean>) => {
@@ -177,14 +165,9 @@ export function ProjectEditModal({ project, onClose }: { project: Project; onClo
   const hasColor = fg.value !== null || bg.value !== null
 
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
+    <Scrim onDismiss={onClose}>
       <form
+        ref={dialog}
         className="modal"
         role="dialog"
         aria-modal="true"
@@ -286,6 +269,6 @@ export function ProjectEditModal({ project, onClose }: { project: Project; onClo
           {colorInvalid && <span className="pc-err">Salvar indisponível: corrija a cor.</span>}
         </footer>
       </form>
-    </div>
+    </Scrim>
   )
 }

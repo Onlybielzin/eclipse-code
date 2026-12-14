@@ -342,3 +342,7 @@ Desvios que o código tem hoje em relação às regras acima. A F0 (tokens e com
 13. ~~`prefers-reduced-motion` não global~~ Resolvido na F0: bloco global em `styles.css` (único).
 14. **Cor de projeto:** `src/shared/projectColor.ts` mede contraste contra `PANEL_HEX = #0f131c` (painel antigo) e oferece o azul `#5ab9fc`. Atualizar para `--surface` (`#12141a`) e ao índigo é decisão de produto (muda cor salva no banco); não feito.
 15. **Terminal:** `terminal/createXterm.ts` ainda usa o azul antigo (`#5ab9fc`) no cursor e na cor azul do xterm. Fica para a F4 (aba Terminal).
+
+## Modais (F6)
+
+Todo diálogo usa `components/Modal.tsx`: `useDialog` (foco inicial, Tab preso, Esc fecha só o de cima, foco volta a quem abriu) e `Scrim` (portal no body com o véu `.ui-scrim`). Não crie outro mecanismo. O corpo é `.modal` (surface, `--r-lg`, `--shadow-float`). Ponto de quebra do celular: 900 px (`useIsPhone` e `@media` de coluna única).

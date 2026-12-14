@@ -11,9 +11,9 @@ export interface ColorChoice {
   value: string | null
 }
 
-/** Fundo do painel (--panel) e cor de texto sem escolha (--faint): base do contraste. */
-export const PANEL_HEX = '#0f131c'
-export const FAINT_HEX = '#7a8495'
+/** Fundo do painel elevado (--surface, o mais claro sob o texto) e cor sem escolha (--faint): base do contraste. Tema, não dado do usuário. */
+export const PANEL_HEX = '#12141a'
+export const FAINT_HEX = '#939bab'
 
 export const FG_COLORS: ColorChoice[] = [
   { label: 'Sem cor', value: null },

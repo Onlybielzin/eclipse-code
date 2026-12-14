@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import type { PickedFolder } from '@shared/ipc'
 import { useStore } from '../store/context'
+import { Scrim, useDialog } from './Modal'
+import { Tip } from './tooltip'
 
 /**
  * Modal "Adicionar projeto": o botão abre o explorador de pastas do sistema,
@@ -15,14 +17,7 @@ export function AddProjectModal({ onClose }: { onClose: () => void }) {
   const [initGit, setInitGit] = useState(true)
   const pickButton = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    pickButton.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const dialog = useDialog<HTMLFormElement>(onClose, pickButton)
 
   const pick = async () => {
     setPicking(true)
@@ -49,14 +44,9 @@ export function AddProjectModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
+    <Scrim onDismiss={onClose}>
       <form
+        ref={dialog}
         className="modal"
         role="dialog"
         aria-modal="true"
@@ -89,7 +79,9 @@ export function AddProjectModal({ onClose }: { onClose: () => void }) {
           {folder ? (
             <span className="folder-text">
               <b>{folder.name}</b>
-              <code title={folder.path}>{folder.path}</code>
+              <Tip text={folder.path}>
+                <code>{folder.path}</code>
+              </Tip>
               <small>Clique para trocar a pasta</small>
             </span>
           ) : (
@@ -157,6 +149,6 @@ export function AddProjectModal({ onClose }: { onClose: () => void }) {
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   )
 }

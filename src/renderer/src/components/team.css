@@ -551,3 +551,19 @@ textarea.tm-field {
     max-height: 136px;
   }
 }
+/* Painel estreito: uma rolagem só (a página). Faixa, lista e ficha empilham sem rolagem própria
+   e as trilhas da grade acompanham o conteúdo; sem isso a ficha cobria a lista. */
+@container team (max-width: 820px) {
+  .team-page {
+    overflow-y: auto;
+  }
+  .tm-live {
+    max-height: none;
+    overflow: visible;
+  }
+  .tm-work {
+    flex: none;
+    overflow: visible;
+    grid-template-rows: max-content max-content;
+  }
+}

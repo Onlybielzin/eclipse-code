@@ -152,6 +152,9 @@ export function WallView() {
 
       <section className="wall-log" aria-label="Log da sessão">
         <h3>Log da sessão</h3>
+        {session.log.length === 0 && (
+          <p className="wall-empty">Nenhum evento desde que a Parede foi aberta.</p>
+        )}
         {session.log.slice(0, 5).map((l) => (
           <div key={l.id} className="wall-row">
             <span className="tm">{clock(l.at)}</span>

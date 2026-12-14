@@ -1,13 +1,18 @@
 import { SUBTASK_STATE_LABELS } from '@shared/domain'
 import type { WallTask } from '@shared/wall'
 import { TaskStatusIcon } from '../components/TaskStatusMenu'
+import { useTooltip } from '../components/tooltip'
 
 const fmt = (n: number) => n.toLocaleString('pt-BR')
-const STATE_CLASS = { working: 'hot', input_required: 'ask', completed: 'ok' } as Record<string, string>
+const STATE_CLASS = { working: 'hot', input_required: 'ask', completed: 'ok' } as Record<
+  string,
+  string
+>
 
 /** Um cartao da grade: projeto, titulo, status, membros, arquivo, codigo ao vivo e contagem. */
 export function WallCard({ task, flash }: { task: WallTask; flash: number }) {
   const asking = task.openQuestions > 0
+  const fileTip = useTooltip(task.lastFile)
   return (
     <article
       className={`wall-card ${asking ? 'ask' : ''}`}
@@ -37,17 +42,20 @@ export function WallCard({ task, flash }: { task: WallTask; flash: number }) {
           </div>
         ))}
       </div>
-      <div className="wall-file" title={task.lastFile ?? undefined}>
+      <div className="wall-file" {...fileTip.props}>
         {task.lastFile ?? 'sem alterações ainda'}
+        {fileTip.tip}
       </div>
-      <div className="wall-code" aria-hidden="true">
-        {task.lastLines.map((l, i) => (
-          <div key={`${i}-${l}`} className={`wall-ln ${l.startsWith('+') ? 'add' : 'del'}`}>
-            <span className="wall-mk">{l.slice(0, 1)}</span>
-            <span className="wall-ln-t">{l.slice(1) || ' '}</span>
-          </div>
-        ))}
-      </div>
+      {task.lastLines.length > 0 && (
+        <div className="wall-code" aria-hidden="true">
+          {task.lastLines.map((l, i) => (
+            <div key={`${i}-${l}`} className={`wall-ln ${l.startsWith('+') ? 'add' : 'del'}`}>
+              <span className="wall-mk">{l.slice(0, 1)}</span>
+              <span className="wall-ln-t">{l.slice(1) || ' '}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="wall-foot">
         <span className="a">+{fmt(task.linesAdded)}</span>
         <span className="d">−{fmt(task.linesRemoved)}</span>

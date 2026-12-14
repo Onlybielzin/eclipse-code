@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   BG_COLORS,
   FG_COLORS,
+  FAINT_HEX,
   PANEL_HEX,
   contrastRatio,
   parseHexInput,
@@ -35,7 +38,7 @@ describe('contrastRatio', () => {
   })
   it('sem cor de texto usa --faint e sem fundo usa o painel', () => {
     expect(contrastRatio(null, null, PANEL_HEX)).toBeCloseTo(
-      contrastRatio('#7a8495', null, PANEL_HEX),
+      contrastRatio(FAINT_HEX, null, PANEL_HEX),
       5,
     )
   })
@@ -53,5 +56,15 @@ describe('paletas', () => {
       for (const c of list) expect(projectColorSchema.safeParse(c.value).success).toBe(true)
     }
     expect(BG_COLORS.find((c) => c.label === 'Azul suave')?.value).toBe('#5ab9fc29')
+  })
+})
+
+describe('base do contraste', () => {
+  // O contraste do editor de projeto precisa medir sobre o tema atual, não sobre um tema antigo.
+  it('PANEL_HEX e FAINT_HEX são --surface e --faint do styles.css', () => {
+    const css = readFileSync(resolve(__dirname, '../renderer/src/styles.css'), 'utf8')
+    const token = (name: string) => new RegExp(`${name}:\\s*(#[0-9a-f]{6})`).exec(css)?.[1]
+    expect(PANEL_HEX).toBe(token('--surface'))
+    expect(FAINT_HEX).toBe(token('--faint'))
   })
 })

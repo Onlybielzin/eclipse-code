@@ -94,10 +94,10 @@ function Shell() {
       ) : status === 'loading' ? (
         <div className="empty">Carregando...</div>
       ) : !hasProject ? (
-        <div className="empty">
+        <div className="empty empty-page">
           {isRemote()
             ? 'Nenhum projeto ainda. Adicione um projeto no app do computador.'
-            : 'Nenhum projeto ainda. Use "+ projeto" e informe a pasta do repositório.'}
+            : 'Nenhum projeto ainda. Abra o seletor de projeto (Ctrl+O), escolha "Adicionar projeto" e informe a pasta do repositório.'}
         </div>
       ) : (
         // Com Configurações aberta, o meio e a direita só ficam escondidos: o xterm do Líder continua montado.

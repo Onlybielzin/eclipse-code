@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { DEFAULT_BRANCH_PREFIX, slugify } from '@shared/branch'
 import { MAX_DESCRIPTION_CHARS, MAX_TASK_NAME_CHARS } from '@shared/schemas'
 import { truncateAtWord } from '@shared/taskName'
 import { useAppState, useStore } from '../store/context'
+import { Scrim, useDialog } from './Modal'
 
 type Kind = 'team' | 'term'
 
@@ -45,18 +46,16 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
   const [base, setBase] = useState('')
   const [busy, setBusy] = useState(false)
   // Sem título, a 1ª linha não vazia da descrição vira o nome (o Líder renomeia depois).
-  const firstLine = description.split('\n').find((l) => l.trim() !== '')?.trim() ?? ''
+  const firstLine =
+    description
+      .split('\n')
+      .find((l) => l.trim() !== '')
+      ?.trim() ?? ''
   const name = title.trim() || truncateAtWord(firstLine)
   const baseBranch = base.trim()
   const canCreate = name !== '' && !busy
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const dialog = useDialog<HTMLFormElement>(onClose)
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
@@ -77,17 +76,14 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
   }
 
   const second =
-    kind === 'team' ? 'Abre o Líder com o prompt da tarefa' : 'Abre só o shell. Não ocupa vaga de agente'
+    kind === 'team'
+      ? 'Abre o Líder com o prompt da tarefa'
+      : 'Abre só o shell. Não ocupa vaga de agente'
 
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
+    <Scrim onDismiss={onClose}>
       <form
+        ref={dialog}
         className="modal newtask-modal"
         role="dialog"
         aria-modal="true"
@@ -130,7 +126,7 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
             id="nt-title"
             aria-describedby="nt-title-count"
             className="field"
-            autoFocus
+            data-autofocus
             value={title}
             maxLength={MAX_TASK_NAME_CHARS}
             placeholder="ex: relatório por oferta (opcional se houver descrição)"
@@ -202,7 +198,9 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
           </span>
           <span>{second}</span>
           {!worktree && kind === 'team' && (
-            <span className="nt-warn">O Líder e os membros mexem direto na branch atual do projeto</span>
+            <span className="nt-warn">
+              O Líder e os membros mexem direto na branch atual do projeto
+            </span>
           )}
         </div>
 
@@ -216,6 +214,6 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   )
 }

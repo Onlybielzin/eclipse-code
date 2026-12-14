@@ -334,7 +334,7 @@ export function QuestionBox({ question }: { question: UserQuestion }) {
           aria-describedby={!canAct && !busy ? hintId : undefined}
           className="primary"
           disabled={!canAct}
-          title="Ctrl+Enter"
+          aria-keyshortcuts="Control+Enter"
           onClick={advance}
         >
           {pending >= 0 ? 'Próxima' : 'Responder'} <kbd>Ctrl ↵</kbd>

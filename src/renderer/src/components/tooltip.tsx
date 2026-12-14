@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 type TipProps = {
   tabIndex?: 0
@@ -11,7 +12,7 @@ type TipProps = {
 
 /**
  * Dica própria (role=tooltip): aparece no hover e no foco, some com Esc. Substitui o title= nativo.
- * Espalhe `props` no elemento e renderize `tip` dentro dele. Sem texto, não faz nada.
+ * Espalhe `props` no elemento e renderize `tip` dentro dele (sai por portal no body). Sem texto, não faz nada.
  */
 export function useTooltip(
   text: string | null | undefined,
@@ -51,10 +52,36 @@ export function useTooltip(
       onFocus: (e) => show(e.currentTarget),
       onBlur: () => setPos(null),
     },
-    tip: (
-      <span role="tooltip" id={id} className="tip" style={pos ?? undefined} hidden={!open}>
-        {text}
-      </span>
-    ),
+    // Portal no body: o painel do meio é contêiner (container-type) e viraria a referência do
+    // position: fixed da dica. Fechada, a dica não existe no DOM.
+    tip: open
+      ? createPortal(
+          <span role="tooltip" id={id} className="tip" style={pos}>
+            {text}
+          </span>,
+          document.body,
+        )
+      : null,
   }
+}
+
+/** Texto cortado com a leitura completa numa dica própria (no lugar de title=). Só o foco por mouse e teclado. */
+export function Tip({
+  text,
+  className,
+  children,
+  focusable = false,
+}: {
+  text: string | null | undefined
+  className?: string
+  children: ReactNode
+  focusable?: boolean
+}) {
+  const { props, tip } = useTooltip(text, { focusable })
+  return (
+    <span className={className} {...props}>
+      {children}
+      {tip}
+    </span>
+  )
 }

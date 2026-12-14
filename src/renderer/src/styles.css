@@ -221,7 +221,7 @@ code {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 50%);
+  box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -340,7 +340,7 @@ button.danger {
 .proj-need {
   font-size: 11px;
   color: var(--st-pink);
-  background: rgb(244 114 182 / 12%);
+  background: color-mix(in srgb, var(--st-pink) 12%, transparent);
   border-radius: 99px;
   padding: 1px 8px;
   white-space: nowrap;
@@ -647,9 +647,9 @@ button.danger {
 }
 .ts-custom {
   box-sizing: border-box;
-  border: 1.5px solid #8891a1;
+  border: 1.5px solid var(--st-gray);
   border-radius: 50%;
-  background-image: radial-gradient(circle, #8891a1 0 2.6px, transparent 3px);
+  background-image: radial-gradient(circle, var(--st-gray) 0 2.6px, transparent 3px);
 }
 
 /* ===== menu de status da tarefa ===== */
@@ -679,7 +679,7 @@ button.danger {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
 }
@@ -755,7 +755,7 @@ button.danger {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1008,7 +1008,7 @@ button.danger {
   color: var(--st-blue);
 }
 .b-input {
-  background: rgb(244 114 182 / 12%);
+  background: color-mix(in srgb, var(--st-pink) 12%, transparent);
   color: var(--st-pink);
 }
 .b-failed {
@@ -1073,7 +1073,7 @@ button.danger {
 }
 .answer button[aria-pressed='true'] {
   background: var(--warn);
-  color: #1a1200;
+  color: var(--on-ic);
 }
 .primary {
   border: 1px solid var(--accent);
@@ -1242,38 +1242,37 @@ button:disabled {
   gap: 6px;
 }
 
-/* Modal "Adicionar projeto" */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: rgba(5, 8, 12, 0.62);
-  backdrop-filter: blur(3px);
-  animation: modal-fade 120ms ease-out;
-}
+/* Modal: mesmo veu (.ui-scrim) e mesma superficie do Confirm. Largura e rolagem proprias. */
 .modal {
   width: min(520px, 100%);
+  max-height: calc(100dvh - 2 * var(--sp-4));
+  overscroll-behavior: contain;
+  overflow-y: auto;
   display: grid;
-  gap: 14px;
-  padding: 22px 22px 18px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding: var(--sp-5) var(--sp-5) var(--sp-4);
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
-  animation: modal-rise 140ms ease-out;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-float);
+}
+.modal > *,
+.modal-field,
+.pc-preview {
+  min-width: 0;
 }
 .modal-head h2 {
   margin: 0;
-  font-size: 18px;
-  font-weight: 800;
+  font-size: var(--t-head);
+  font-weight: 650;
+  overflow-wrap: anywhere;
 }
 .modal-head p {
   margin: 4px 0 0;
   color: var(--muted);
-  font-size: 13.5px;
+  font-size: var(--t-body);
+  overflow-wrap: anywhere;
 }
 .folder-pick {
   display: flex;
@@ -1358,6 +1357,10 @@ button:disabled {
   font-size: 13px;
   color: var(--muted);
 }
+.modal-field > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .nt-label {
   display: flex;
   justify-content: space-between;
@@ -1376,24 +1379,6 @@ button:disabled {
   gap: 8px;
   margin-top: 4px;
 }
-@keyframes modal-fade {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes modal-rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .modal-backdrop,
-  .modal {
-    animation: none;
-  }
-}
-
 /* ===== paineis do rodape da coluna esquerda (estilo Outline/Timeline) ===== */
 .side-panel {
   border-top: 1px solid var(--line);
@@ -1483,7 +1468,7 @@ button:disabled {
   background: var(--hover);
 }
 .rt.stopped {
-  background: rgb(242 184 75 / 7%);
+  background: color-mix(in srgb, var(--st-amber) 7%, transparent);
   box-shadow: inset 2px 0 var(--warn);
 }
 .rt.cur {
@@ -1819,7 +1804,7 @@ button:disabled {
   width: 30px;
   height: 30px;
   border-radius: var(--r-md);
-  background: rgb(167 139 250 / 18%);
+  background: color-mix(in srgb, var(--st-violet) 18%, transparent);
   color: var(--st-violet);
   display: grid;
   place-items: center;
@@ -1929,7 +1914,7 @@ button:disabled {
 }
 .ac-ic-new,
 .ac-ic-done {
-  background: rgb(74 222 128 / 14%);
+  background: color-mix(in srgb, var(--st-green) 14%, transparent);
   color: var(--st-green);
 }
 .ac-ic-cmd {
@@ -1937,7 +1922,7 @@ button:disabled {
   color: var(--st-amber);
 }
 .ac-ic-mcp {
-  background: rgb(167 139 250 / 14%);
+  background: color-mix(in srgb, var(--st-violet) 14%, transparent);
   color: var(--st-violet);
 }
 .ac-ic-plain {
@@ -2033,7 +2018,7 @@ button:disabled {
   padding: 1px 6px;
 }
 .ac-ok {
-  background: rgb(74 222 128 / 12%);
+  background: color-mix(in srgb, var(--st-green) 12%, transparent);
   color: var(--st-green);
 }
 .ac-run {
@@ -2091,8 +2076,8 @@ button:disabled {
   cursor: pointer;
 }
 .ac-deliver {
-  border: 1px solid rgb(74 222 128 / 30%);
-  background: rgb(74 222 128 / 5%);
+  border: 1px solid color-mix(in srgb, var(--st-green) 30%, transparent);
+  background: color-mix(in srgb, var(--st-green) 5%, transparent);
   border-radius: var(--r-md);
   padding: 8px 12px;
 }
@@ -2151,7 +2136,7 @@ button:disabled {
   padding: 1px 6px;
 }
 .ac-tag-n {
-  background: rgb(74 222 128 / 12%);
+  background: color-mix(in srgb, var(--st-green) 12%, transparent);
   color: var(--st-green);
 }
 .ac-tag-e {
@@ -2172,13 +2157,13 @@ button:disabled {
   user-select: none;
 }
 .ac-dl-add {
-  background: rgb(74 222 128 / 8%);
+  background: color-mix(in srgb, var(--st-green) 8%, transparent);
 }
 .ac-dl-add .ac-sg {
   color: var(--st-green);
 }
 .ac-dl-del {
-  background: rgb(248 113 113 / 9%);
+  background: color-mix(in srgb, var(--st-red) 9%, transparent);
 }
 .ac-dl-del .ac-sg {
   color: var(--st-red);
@@ -2343,7 +2328,7 @@ button:disabled {
 /* Opcao marcada precisa vencer a regra do botao normal (que tem dois :not). */
 .answer button[aria-pressed='true']:not(.ghost):not(.primary) {
   background: var(--warn);
-  color: #1a1200;
+  color: var(--on-ic);
   font-weight: 600;
 }
 .q-desc {
@@ -2394,9 +2379,9 @@ button:disabled {
   align-items: center;
   padding: 0 12px;
   font-weight: 500;
-  color: #f9a8d4;
-  background: rgb(244 114 182 / 12%);
-  border: 1px solid rgb(244 114 182 / 28%);
+  color: var(--st-pink);
+  background: color-mix(in srgb, var(--st-pink) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--st-pink) 28%, transparent);
   border-radius: var(--r-md);
 }
 .need.none {
@@ -2566,7 +2551,7 @@ button:disabled {
   background: var(--hover);
 }
 .ghost:hover:not(:disabled) {
-  background: rgb(233 237 243 / 5%);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
   color: var(--fg);
 }
 .ghost,
@@ -2589,13 +2574,11 @@ button:disabled {
 }
 .question-card {
   padding: 14px 16px 12px;
-  border: 1px solid rgb(244 114 182 / 28%);
+  border: 1px solid color-mix(in srgb, var(--st-pink) 28%, transparent);
   border-radius: var(--r-lg);
-  background: rgb(26 32 48 / 92%);
+  background: color-mix(in srgb, var(--raised) 92%, transparent);
   backdrop-filter: blur(14px);
-  box-shadow:
-    0 24px 48px -12px rgb(0 0 0 / 60%),
-    0 0 0 1px rgb(0 0 0 / 30%);
+  box-shadow: var(--shadow-float);
 }
 .question-card > h4 {
   margin: 0 0 12px;
@@ -2605,7 +2588,7 @@ button:disabled {
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.06em;
-  color: #f9a8d4;
+  color: var(--st-pink);
 }
 .q-prompt {
   margin: 0 0 4px;
@@ -2624,12 +2607,12 @@ button:disabled {
   font-size: 13px;
   font-weight: 500;
   color: var(--fg);
-  background: rgb(10 13 20 / 35%);
+  background: color-mix(in srgb, var(--bg) 35%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
 .q-item .answer button:hover:not(:disabled):not([aria-pressed='true']) {
-  background: rgb(233 237 243 / 3%);
+  background: color-mix(in srgb, var(--fg) 3%, transparent);
   border-color: var(--line-2);
 }
 .q-item .answer button[aria-pressed='true']:not(.ghost):not(.primary) {
@@ -2663,8 +2646,8 @@ button:disabled {
 }
 .question-card .primary kbd {
   margin-left: 10px;
-  border-color: rgb(6 18 31 / 25%);
-  color: rgb(6 18 31 / 70%);
+  border-color: color-mix(in srgb, var(--accent-ink) 25%, transparent);
+  color: color-mix(in srgb, var(--accent-ink) 70%, transparent);
   font-weight: 500;
 }
 .question-card .ghost {
@@ -2685,7 +2668,7 @@ button:disabled {
   padding: 0 5px;
   border-radius: 99px;
   background: var(--st-pink);
-  color: #2a0a1a;
+  color: var(--pink-ink);
   font-size: 11px;
   font-weight: 700;
 }
@@ -2754,6 +2737,14 @@ button:disabled {
   margin-left: auto;
   display: inline-flex;
   gap: 1px;
+}
+.add-agent-main-wrap,
+.proj-edit-tip {
+  display: inline-flex;
+}
+.add-agent .add-task,
+.tasks-actions .add-task {
+  white-space: nowrap;
 }
 .add-agent .add-task {
   margin-left: 0;
@@ -3027,7 +3018,7 @@ button[aria-pressed='true'] > .q-mark {
   margin-top: 8px;
   padding-left: 12px;
   color: var(--faint);
-  background: rgb(10 13 20 / 35%);
+  background: color-mix(in srgb, var(--bg) 35%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
@@ -3086,10 +3077,6 @@ button[aria-pressed='true'] > .q-mark {
 }
 .side-panel {
   background: var(--panel);
-}
-.modal {
-  background: var(--raised);
-  border-color: var(--line-2);
 }
 
 /* abas Iniciar e Terminal */
@@ -3166,8 +3153,8 @@ button[aria-pressed='true'] > .q-mark {
   font-weight: 600;
 }
 .nt-ic.team {
-  color: var(--violet);
-  background: rgb(167 139 250 / 16%);
+  color: var(--st-violet);
+  background: color-mix(in srgb, var(--st-violet) 16%, transparent);
 }
 .nt-ic.solo {
   color: var(--accent);
@@ -3175,7 +3162,7 @@ button[aria-pressed='true'] > .q-mark {
 }
 .nt-ic.term {
   color: var(--st-teal);
-  background: rgb(45 212 191 / 14%);
+  background: color-mix(in srgb, var(--st-teal) 14%, transparent);
 }
 .nt-row {
   display: flex;
@@ -3245,16 +3232,16 @@ button[aria-pressed='true'] > .q-mark {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 340px;
-  z-index: 50;
+  width: min(340px, calc(100vw - 2 * var(--sp-4)));
+  z-index: 120;
 }
 .toast {
   display: flex;
   align-items: flex-start;
   background: var(--raised);
   border: 1px solid var(--line-2);
-  border-radius: 8px;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 40%);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-float);
 }
 .toast-open {
   flex: 1;
@@ -3268,6 +3255,7 @@ button[aria-pressed='true'] > .q-mark {
   border: 0;
   color: var(--fg);
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 .toast-close {
   padding: 6px 10px;
@@ -3479,10 +3467,10 @@ button[aria-pressed='true'] > .q-mark {
   user-select: none;
 }
 .review-line.add {
-  background: rgb(74 222 128 / 12%);
+  background: color-mix(in srgb, var(--st-green) 12%, transparent);
 }
 .review-line.del {
-  background: rgb(248 113 113 / 12%);
+  background: color-mix(in srgb, var(--st-red) 12%, transparent);
 }
 .review-line.hunk {
   color: var(--muted);
@@ -3511,7 +3499,7 @@ button[aria-pressed='true'] > .q-mark {
   color: var(--muted);
 }
 .leader-bar-note.bad {
-  color: var(--bad, #f87171);
+  color: var(--bad);
 }
 
 /* ===== menu Seguir (+ do bloco Seguindo) ===== */
@@ -3569,7 +3557,7 @@ button[aria-pressed='true'] > .q-mark {
   background: var(--raised);
   border: 1px solid var(--line-2);
   border-radius: var(--r-lg);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-float);
 }
 .follow-sub {
   margin-left: 4px;
@@ -3772,10 +3760,10 @@ button[aria-pressed='true'] > .q-mark {
   background: var(--faint);
 }
 .term-dot.run {
-  background: #4ade80;
+  background: var(--st-green);
 }
 .term-dot.fail {
-  background: var(--bad, #f87171);
+  background: var(--bad);
 }
 .term-plus {
   font-size: 16px;
@@ -3794,12 +3782,15 @@ button[aria-pressed='true'] > .q-mark {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
-  font-size: 12.5px;
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--t-small);
   border-bottom: 1px solid var(--line);
-  background: var(--code-bg);
+  border-left: 3px solid var(--warn);
+  background: var(--warn-soft);
 }
 .term-confirm > span {
+  overflow-wrap: anywhere;
   flex: 1;
   min-width: 0;
 }
@@ -3835,10 +3826,10 @@ button[aria-pressed='true'] > .q-mark {
 }
 .side-resize:hover::after,
 .side-resize:focus-visible::after {
-  background: var(--accent, #7c9cff);
+  background: var(--accent);
 }
 .side-resize:focus-visible {
-  outline: 2px solid var(--accent, #7c9cff);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -3885,7 +3876,7 @@ button[aria-pressed='true'] > .q-mark {
   color: var(--fg);
 }
 .sc-main.run .sc-play {
-  color: var(--bad, #f87171);
+  color: var(--bad);
   border-color: currentColor;
 }
 .sc-text {
@@ -3910,7 +3901,7 @@ button[aria-pressed='true'] > .q-mark {
 }
 .sc-live {
   font-size: 10.5px;
-  color: var(--ok, #4ade80);
+  color: var(--st-green);
 }
 .sc-scope {
   font-size: 10px;
@@ -3949,7 +3940,7 @@ button[aria-pressed='true'] > .q-mark {
 }
 .sc-main:focus-visible,
 .sc-acts button:focus-visible {
-  outline: 2px solid var(--accent, #7c9cff);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .sc-seg {
@@ -3970,11 +3961,11 @@ button[aria-pressed='true'] > .q-mark {
   color: var(--fg);
 }
 .sc-seg button:focus-visible {
-  outline: 2px solid var(--accent, #7c9cff);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .sc-err {
-  color: var(--bad, #f87171);
+  color: var(--bad);
   font-size: 12px;
 }
 .sc-cmd-field {
@@ -4132,7 +4123,7 @@ button[aria-pressed='true'] > .q-mark {
   background: var(--raised);
   border: 1px solid var(--line-2);
   border-radius: var(--r-lg);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-float);
 }
 .pm-item {
   display: flex;
@@ -4221,9 +4212,18 @@ button[aria-pressed='true'] > .q-mark {
   border-radius: 8px;
   font-size: 12px;
 }
+.pc-preview > .rt-proj {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pc-ratio {
+  flex: none;
   margin-left: auto;
-  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+  font-family: var(--f-mono);
   color: var(--muted);
 }
 
@@ -5448,4 +5448,35 @@ button[aria-pressed='true'] > .q-mark {
 }
 .review-bar .ghost {
   margin-left: auto;
+}
+
+/* F6: estado vazio da janela (nenhum projeto) como cartão, não texto solto no canto. */
+.empty-page {
+  width: min(440px, calc(100% - 2 * var(--sp-4)));
+  margin: var(--sp-5) auto;
+  padding: var(--sp-5);
+  line-height: 1.5;
+  text-align: center;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-panel);
+  overflow-wrap: anywhere;
+}
+/* Aviso com texto longo: no máximo 6 linhas; abrir a tarefa mostra o resto. */
+.toast-open > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  overflow: hidden;
+}
+
+/* Janela de PC estreita (721 a 900 px): continua no modo de 3 colunas, com a lateral direita mais estreita (a esquerda segue em 320 px, que o cabeçalho de Tarefas pede)
+   para o meio ficar com 209 px ou mais (320 + 192 no mínimo). Abaixo de 720 px vale o modo celular. */
+@media (min-width: 721px) and (max-width: 900px) {
+  .cols {
+    --col-right-w: 192px;
+  }
 }

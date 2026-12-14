@@ -9,8 +9,14 @@ const P = 'p1'
 
 const project = {
   id: P,
-  name: 'loja-exemplo',
+  // break-ui: cena 'extremo' usa um nome de 60 letras.
+  name:
+    scene === 'extremo'
+      ? 'loja-exemplo-com-um-nome-de-projeto-muito-comprido-de-sessenta'
+      : 'loja-exemplo',
   rootPath: '/home/dev/loja-exemplo',
+  textColor: null,
+  bgColor: null,
   createdAt: min(900),
   updatedAt: min(900),
 }
@@ -538,7 +544,7 @@ const handlers = {
     // O fundo do modal borra o topo; por isso o botao "Fechar e instalar" fica fora desta cena.
     ({ status: 'idle', version: null }),
   'update.install': () => undefined,
-  'projects.list': () => [project],
+  'projects.list': () => (scene === 'zero' ? [] : [project]),
   'projects.summary': () => ({
     homeDir: '/home/dev',
     projects: [{ projectId: P, openTasks: 4, needsYou: 1 }],
@@ -656,6 +662,20 @@ const handlers = {
         ],
       }),
       wallTask('t4', 'Página de pedidos', 'a_fazer', null, 40),
+      // break-ui: 46 tarefas a mais (50 no total), uma com título de 200 letras.
+      ...(scene === 'extremo'
+        ? Array.from({ length: 46 }, (_, i) =>
+            wallTask(
+              `x${i}`,
+              i === 0
+                ? 'Título muito comprido '.repeat(10).slice(0, 200)
+                : `Tarefa de carga ${i + 1}`,
+              ['em_andamento', 'a_fazer', 'em_revisao', 'pergunta'][i % 4],
+              `feat/carga-${i}`,
+              i + 2,
+            ),
+          )
+        : []),
     ],
   }),
   'brain.status': () => ({ hasKey: false, keyLast4: null, connected: false, lastError: null }),
@@ -760,6 +780,24 @@ const handlers = {
   }),
   'terminal.write': () => undefined,
   'terminal.resize': () => undefined,
+}
+
+// break-ui: aviso com texto longo, disparado pelo canal de eventos depois da carga.
+if (scene === 'extremo') {
+  globalThis.setTimeout(() => {
+    for (const l of listeners.get('notice.created') ?? [])
+      l({
+        id: 'n1',
+        taskId: 'busca-categoria',
+        taskName: 'Adicionar busca por categoria com um nome de tarefa bem comprido',
+        projectId: P,
+        projectName: 'loja-exemplo-com-um-nome-de-projeto-muito-comprido-de-sessenta',
+        text: 'O Dev terminou a parte 2 e precisa de uma decisão sobre o formato do filtro. '.repeat(
+          4,
+        ),
+        createdAt: Date.now(),
+      })
+  }, 1500)
 }
 
 globalThis.eclipse = {

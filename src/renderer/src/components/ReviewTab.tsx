@@ -9,7 +9,7 @@ import type {
 } from '@shared/review'
 import { useStore } from '../store/context'
 import { SidePanel } from './SidePanels'
-import { useTooltip } from './tooltip'
+import { Tip, useTooltip } from './tooltip'
 
 type Selection = { kind: 'diff'; file: ReviewFile } | { kind: 'file'; path: string } | null
 
@@ -231,11 +231,15 @@ export function ReviewTab({ task }: { task: Task }) {
                       type="button"
                       className={`side-row review-row${path === f.path && selection?.kind === 'diff' ? ' on' : ''}`}
                       data-testid={`change-${f.path}`}
-                      title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
                       onClick={() => pickChange(f)}
                     >
                       <span className={`review-st st-${f.status}`}>{f.status}</span>
-                      <span className="side-name">{f.path}</span>
+                      <Tip
+                        className="side-name"
+                        text={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+                      >
+                        {f.path}
+                      </Tip>
                       <span className="review-num">
                         {f.binary ? (
                           'bin'

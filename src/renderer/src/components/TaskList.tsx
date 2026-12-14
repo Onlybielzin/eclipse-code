@@ -19,6 +19,7 @@ import { clearTaskFilters, filterTasks, isDoneSubtask, orderSubtasks } from '../
 import { useAppState, useStore } from '../store/context'
 import { FollowStar } from './FollowStar'
 import { NewTaskModal } from './NewTaskModal'
+import { Tip } from './tooltip'
 import { plural } from './plural'
 import { SidePanel, useSidePanelCollapsed } from './SidePanels'
 import { SoloAgentButton } from './SoloAgentButton'
@@ -158,9 +159,9 @@ export function TaskList() {
             >
               {subs.length > 0 ? (open ? '⌄' : '›') : ''}
             </span>
-            <span className="t" title={task.title}>
+            <Tip className="t" text={task.title}>
               {task.name}
-            </span>
+            </Tip>
             <FollowStar taskId={task.id} taskName={task.name} />
           </span>
           <span className="task-card-meta">
@@ -171,9 +172,9 @@ export function TaskList() {
               onChange={(status) => void store.setTaskStatus(task.id, status)}
               openAt={statusMenuAt?.taskId === task.id ? statusMenuAt : null}
             />
-            <span className="m" title={leadMeta(task)}>
+            <Tip className="m" text={leadMeta(task)}>
               <ShortAgo at={task.updatedAt} />
-            </span>
+            </Tip>
           </span>
           <TaskProgress subs={subs} />
         </div>

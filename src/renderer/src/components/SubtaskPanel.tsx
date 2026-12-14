@@ -46,12 +46,12 @@ export function SubtaskPanel() {
         data-testid={`subtask-${sub.id}`}
         onClick={() => void store.selectSubtask(sub.id)}
       >
-        <i className={`ic ${STATE_ICON_CLASS[sub.state]}`} title={stateLabel} />
+        <i className={`ic ${STATE_ICON_CLASS[sub.state]}`} aria-hidden="true" />
         <span className="head">
           <span className="nm">{role?.name ?? 'Membro'}</span>
           <span className="ds">{sub.title}</span>
         </span>
-        <span className="who" title={stateLabel}>
+        <span className="who">
           <span className="who-state" data-state={sub.state}>
             {stateLabel}
           </span>
