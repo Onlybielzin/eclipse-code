@@ -143,6 +143,15 @@ describe('parseIpcInvokeRequest', () => {
     expect(create('a'.repeat(20_001))).toBe(false)
   })
 
+  it('tasks.gitInfo aceita taskId e refresh e recusa campo extra', () => {
+    const gi = (input: unknown) => parseIpcInvokeRequest({ channel: 'tasks.gitInfo', input }).ok
+    expect(gi({ taskId: 't1' })).toBe(true)
+    expect(gi({ taskId: 't1', refresh: true })).toBe(true)
+    expect(gi({ taskId: 't1', refresh: 'sim' })).toBe(false)
+    expect(gi({ taskId: 't1', extra: 1 })).toBe(false)
+    expect(gi({})).toBe(false)
+  })
+
   it('projects.update exige nome e recusa campo extra; projects.add aceita initGit', () => {
     const update = (input: unknown) =>
       parseIpcInvokeRequest({ channel: 'projects.update', input }).ok

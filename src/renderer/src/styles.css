@@ -5604,3 +5604,90 @@ button[aria-pressed='true'] > .q-mark {
     padding: 0 7px;
   }
 }
+
+/* Bloco GitHub: texto sempre diz o estado; a cor só reforça. */
+.gh-refresh {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .gh-refresh:hover:not(:disabled) {
+    color: var(--fg);
+  }
+}
+.gh-refresh:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.gh-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 14px 8px 28px;
+  font-size: 12px;
+  line-height: 17px;
+  min-width: 0;
+}
+.gh-body p {
+  margin: 0;
+}
+.gh-task {
+  color: var(--fg);
+}
+.gh-branch {
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.gh-note {
+  font-family: inherit;
+  color: var(--muted);
+}
+.gh-line {
+  color: var(--muted);
+}
+.gh-key {
+  color: var(--fg);
+}
+.gh-warn {
+  color: var(--warn);
+}
+.gh-pr {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+.gh-pr-link {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.gh-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gh-badge {
+  font-size: 10.5px;
+  border: 1px solid currentColor;
+  border-radius: 99px;
+  padding: 0 6px;
+}
+.gh-good {
+  color: var(--st-green);
+}
+.gh-bad {
+  color: var(--bad);
+}
+.gh-info {
+  color: var(--st-violet);
+}
+.gh-muted {
+  color: var(--muted);
+}

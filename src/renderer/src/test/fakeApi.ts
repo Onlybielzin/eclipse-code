@@ -26,6 +26,7 @@ import type { MoveToDefaultResult } from '@shared/ports'
 import { describeTaskWait } from '@shared/taskWorkflow'
 import type {
   StackInfo,
+  TaskGitInfo,
   TaskTerminal,
   EclipseApi,
   IpcCommandChannel,
@@ -197,6 +198,20 @@ export class FakeApi implements EclipseApi {
   statusDefs: TaskStatusDefinition[] = DEFAULT_STATUS_DEFS.map((d) => ({ ...d }))
   /** Resposta de tasks.stackInfo; null = tarefa nao empilhada. */
   stackInfo: StackInfo | null = null
+  /** Resposta de tasks.gitInfo; um Error faz a chamada falhar. */
+  gitInfo: TaskGitInfo | Error = {
+    taskName: 'Tarefa',
+    branch: 'feat/x',
+    baseBranch: 'main',
+    ownWorktree: true,
+    ahead: 0,
+    behind: 0,
+    dirty: false,
+    pushed: false,
+    unpushed: 0,
+    pr: null,
+    github: { available: true, reason: null },
+  }
   moveResult: MoveToDefaultResult = { ok: true, target: 'origin/main' }
 
   /** Chave do Cerebro guardada pelo fake (so o final sai em brain.status). */
@@ -562,6 +577,9 @@ export class FakeApi implements EclipseApi {
       }
       case 'tasks.stackInfo':
         return this.stackInfo
+      case 'tasks.gitInfo':
+        if (this.gitInfo instanceof Error) throw this.gitInfo
+        return this.gitInfo
       case 'tasks.moveToDefaultBranch':
         this.stackInfo = null
         return this.moveResult

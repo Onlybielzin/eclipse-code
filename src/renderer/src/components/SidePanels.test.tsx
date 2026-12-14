@@ -137,7 +137,7 @@ describe('SidePanel: arrastar pelo cabeçalho', () => {
     ptr(head, 'pointerUp', 100, 150)
     expect(JSON.parse(localStorage.getItem('eclipse.panelLayout')!)).toEqual({
       left: ['tasks', 'shortcuts', 'running'],
-      right: ['subtasks', 'brain'],
+      right: ['subtasks', 'brain', 'github'],
     })
     expect(document.querySelector('.panel-drop-line')).toBeNull()
   })

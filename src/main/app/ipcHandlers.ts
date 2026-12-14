@@ -17,6 +17,7 @@ import {
   readTree,
   type ReviewContext,
 } from '../review/reviewService'
+import { createGitInfoReader } from '../worktree/gitInfo'
 import { buildRunningTasks, buildWallSnapshot, coalesced } from '../wall'
 import type { AppServices } from './services'
 
@@ -55,6 +56,7 @@ export function createIpcHandlers(
       baseBranch: task.worktreePath ? task.baseBranch : null,
     }
   }
+  const gitInfo = createGitInfoReader()
   const wallSnapshot = coalesced(() => buildWallSnapshot(tasks))
   return {
     'projects.list': async () => tasks.listProjects(),
@@ -130,6 +132,20 @@ export function createIpcHandlers(
     'taskStatuses.delete': async (input) => tasks.deleteTaskStatus(input.id),
     'tasks.waitInfo': async (input) => coordinator.getTaskWaitInfo(input.taskId),
     'tasks.stackInfo': (input) => coordinator.getTaskStackInfo(input.taskId),
+    'tasks.gitInfo': async (input) => {
+      const task = tasks.getTask(input.taskId)
+      const own = task.worktreePath !== null
+      return gitInfo.read(
+        {
+          taskId: task.id,
+          taskName: task.name,
+          cwd: task.worktreePath ?? tasks.getProject(task.projectId).rootPath,
+          baseBranch: own ? task.baseBranch : null,
+          ownWorktree: own,
+        },
+        { refresh: input.refresh },
+      )
+    },
     'tasks.moveToDefaultBranch': (input) => coordinator.moveTaskToDefaultBranch(input.taskId),
 
     'subtasks.list': async (input) => tasks.listSubtasks(input.taskId),

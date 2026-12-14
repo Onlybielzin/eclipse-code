@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TaskGitInfo } from '@shared/ipc'
+import { AppStore } from '../store/appStore'
+import { StoreProvider } from '../store/context'
+import { FakeApi, mockupData } from '../test/fakeApi'
+import { GitHubPanel } from './GitHubPanel'
+
+const info = (extra: Partial<TaskGitInfo> = {}): TaskGitInfo => ({
+  taskName: 'Minha tarefa',
+  branch: 'feat/minha',
+  baseBranch: 'main',
+  ownWorktree: true,
+  ahead: 3,
+  behind: 1,
+  dirty: true,
+  pushed: true,
+  unpushed: 2,
+  pr: null,
+  github: { available: true, reason: null },
+  ...extra,
+})
+
+async function setup(gitInfo: TaskGitInfo | Error, openTask = true) {
+  const data = mockupData()
+  if (!openTask) data.tasks = []
+  const api = new FakeApi(data)
+  api.gitInfo = gitInfo
+  const store = new AppStore(api)
+  await store.start()
+  render(
+    <StoreProvider store={store}>
+      <GitHubPanel />
+    </StoreProvider>,
+  )
+  return { api, store }
+}
+
+const panel = () => screen.getByTestId('panel-github')
+const gitCalls = (api: FakeApi) => api.calls.filter((c) => c.channel === 'tasks.gitInfo')
+
+beforeEach(() => localStorage.clear())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+describe('bloco GitHub', () => {
+  it('sem tarefa aberta: vazio explícito', async () => {
+    const { api } = await setup(info(), false)
+    expect(within(panel()).getByText('Abra uma tarefa para ver a branch.')).toBeTruthy()
+    expect(gitCalls(api)).toHaveLength(0)
+  })
+
+  it('carregando, depois a parte local e o envio', async () => {
+    await setup(info())
+    expect(within(panel()).getByText('Carregando…')).toBeTruthy()
+    await screen.findByText('feat/minha')
+    expect(within(panel()).getByText('Minha tarefa')).toBeTruthy()
+    expect(within(panel()).getByText('Sai de main')).toBeTruthy()
+    expect(
+      within(panel()).getByText('3 commits à frente de main · 1 atrás · mudanças sem commit'),
+    ).toBeTruthy()
+    expect(within(panel()).getByText('Enviada · 2 commits não enviados')).toBeTruthy()
+    expect(within(panel()).getByText('Sem PR')).toBeTruthy()
+  })
+
+  it('com PR: link, estado, checks e revisão em texto', async () => {
+    await setup(
+      info({
+        pr: {
+          number: 12,
+          title: 'feat: algo',
+          url: 'https://github.com/o/r/pull/12',
+          state: 'draft',
+          checks: 'failing',
+          review: 'changes_requested',
+        },
+      }),
+    )
+    const link = (await screen.findByRole('link', { name: '#12 feat: algo' })) as HTMLAnchorElement
+    expect(link.getAttribute('href')).toBe('https://github.com/o/r/pull/12')
+    expect(link.getAttribute('target')).toBe('_blank')
+    for (const t of ['Rascunho', 'Falhando', 'Pede mudanças']) {
+      expect(within(panel()).getByText(t)).toBeTruthy()
+    }
+    expect(within(panel()).queryByText('Sem PR')).toBeNull()
+  })
+
+  it('GitHub indisponível: mostra o local e o motivo', async () => {
+    await setup(info({ pushed: false, unpushed: 0, github: { available: false, reason: 'gh não instalado' } }))
+    expect(await screen.findByText('GitHub indisponível: gh não instalado')).toBeTruthy()
+    expect(within(panel()).getByText('Não enviada')).toBeTruthy()
+    expect(within(panel()).getByText('feat/minha')).toBeTruthy()
+  })
+
+  it('erro do IPC não quebra a tela', async () => {
+    await setup(new Error('boom'))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+
+  it('Atualizar chama com refresh: true', async () => {
+    const { api } = await setup(info())
+    await screen.findByText('feat/minha')
+    expect(gitCalls(api)[0]?.input).toMatchObject({ refresh: false })
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar GitHub' }))
+    await waitFor(() => expect(gitCalls(api)).toHaveLength(2))
+    expect(gitCalls(api)[1]?.input).toMatchObject({ refresh: true })
+  })
+
+  it('recarrega a cada 60 s só com a janela visível e o bloco aberto', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { api } = await setup(info())
+    await screen.findByText('feat/minha')
+    const vis = vi.spyOn(document, 'visibilityState', 'get')
+    vis.mockReturnValue('hidden')
+    await act(async () => void vi.advanceTimersByTime(60_000))
+    expect(gitCalls(api)).toHaveLength(1)
+    vis.mockReturnValue('visible')
+    await act(async () => void vi.advanceTimersByTime(60_000))
+    expect(gitCalls(api)).toHaveLength(2)
+    fireEvent.click(panel().querySelector('.side-head')!)
+    await act(async () => void vi.advanceTimersByTime(120_000))
+    expect(gitCalls(api)).toHaveLength(2)
+    vis.mockRestore()
+  })
+})

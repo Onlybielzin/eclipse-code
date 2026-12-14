@@ -1,0 +1,186 @@
+/**
+ * Estado git e GitHub da tarefa (tasks.gitInfo). A parte local usa git so para leitura e nao faz
+ * fetch. A parte do GitHub usa `gh pr view` (execFile, sem shell) e nunca derruba a leitura local.
+ */
+import { execFile } from 'node:child_process'
+import type { GitHubChecks, GitHubPr, GitHubReview, TaskGitInfo } from '@shared/ipc'
+import { runGit } from './git'
+
+const GH_TIMEOUT_MS = 15_000
+const CACHE_MS = 20_000
+const GH_FIELDS = 'number,title,url,state,isDraft,reviewDecision,statusCheckRollup'
+
+export interface GitInfoRequest {
+  taskId: string
+  taskName: string
+  cwd: string
+  baseBranch: string | null
+  ownWorktree: boolean
+}
+
+export type LocalGitInfo = Omit<TaskGitInfo, 'pr' | 'github'>
+
+/** Roda o gh e devolve o stdout; falha vira erro com `code` e `stderr` (como o execFile). */
+export type GhExec = (args: string[], cwd: string) => Promise<string>
+
+const defaultGh: GhExec = (args, cwd) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      'gh',
+      args,
+      { cwd, timeout: GH_TIMEOUT_MS, encoding: 'utf8', windowsHide: true },
+      (error, stdout, stderr) => {
+        if (error) reject(Object.assign(error, { stderr: String(stderr ?? '') }))
+        else resolve(String(stdout))
+      },
+    )
+  })
+
+const count = (text: string): number => {
+  const n = Number.parseInt(text.trim(), 10)
+  return Number.isFinite(n) ? n : 0
+}
+
+/** Contagens, sujeira e upstream da pasta. Erro de git em um item zera so aquele item. */
+export async function readLocalGit(req: Omit<GitInfoRequest, 'taskId'>): Promise<LocalGitInfo> {
+  const { cwd } = req
+  const git = (args: string[]) => runGit(args, cwd, 'observation')
+  const head = await git(['rev-parse', '--abbrev-ref', 'HEAD'])
+  const name = head.stdout.trim()
+  const branch = head.exitCode === 0 && name && name !== 'HEAD' ? name : null
+
+  let baseBranch: string | null = null
+  let ahead = 0
+  let behind = 0
+  if (req.baseBranch) {
+    // --left-right --count base...HEAD: esquerda = so na base (atras), direita = so no HEAD (a frente).
+    const lr = await git(['rev-list', '--left-right', '--count', `${req.baseBranch}...HEAD`])
+    if (lr.exitCode === 0) {
+      const [l, r] = lr.stdout.trim().split(/\s+/)
+      baseBranch = req.baseBranch
+      behind = count(l ?? '')
+      ahead = count(r ?? '')
+    }
+  }
+
+  const status = await git(['status', '--porcelain'])
+  const dirty = status.exitCode === 0 && status.stdout.trim() !== ''
+
+  const upstream = await git(['rev-parse', '--abbrev-ref', '@{upstream}'])
+  const pushed = upstream.exitCode === 0
+  const unpushed = pushed
+    ? count((await git(['rev-list', '--count', '@{upstream}..HEAD'])).stdout)
+    : 0
+
+  return {
+    taskName: req.taskName,
+    branch,
+    baseBranch,
+    ownWorktree: req.ownWorktree,
+    ahead,
+    behind,
+    dirty,
+    pushed,
+    unpushed,
+  }
+}
+
+const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'STARTUP_FAILURE', 'ACTION_REQUIRED', 'ERROR'])
+
+function checksOf(rollup: unknown): GitHubChecks {
+  if (!Array.isArray(rollup) || rollup.length === 0) return 'none'
+  let pending = false
+  for (const item of rollup as Record<string, unknown>[]) {
+    // CheckRun: status + conclusion. StatusContext: so state.
+    const verdict = String(item['conclusion'] || item['state'] || '').toUpperCase()
+    const running = item['status'] !== undefined && item['status'] !== 'COMPLETED'
+    if (FAILED.has(verdict)) return 'failing'
+    if (running || verdict === 'PENDING' || verdict === 'EXPECTED' || verdict === '') pending = true
+  }
+  return pending ? 'pending' : 'passing'
+}
+
+const REVIEWS: Record<string, GitHubReview> = {
+  APPROVED: 'approved',
+  CHANGES_REQUESTED: 'changes_requested',
+  REVIEW_REQUIRED: 'review_required',
+}
+
+/** Saida do `gh pr view --json ...` para o formato da tela; null se nao for uma PR valida. */
+export function parseGhPr(stdout: string): GitHubPr | null {
+  let raw: unknown
+  try {
+    raw = JSON.parse(stdout)
+  } catch {
+    return null
+  }
+  if (typeof raw !== 'object' || raw === null) return null
+  const o = raw as Record<string, unknown>
+  if (typeof o['number'] !== 'number' || typeof o['title'] !== 'string' || typeof o['url'] !== 'string') {
+    return null
+  }
+  const state =
+    o['state'] === 'MERGED' ? 'merged' : o['state'] === 'CLOSED' ? 'closed' : o['isDraft'] === true ? 'draft' : 'open'
+  return {
+    number: o['number'],
+    title: o['title'],
+    url: o['url'],
+    state,
+    checks: checksOf(o['statusCheckRollup']),
+    review: REVIEWS[String(o['reviewDecision'])] ?? 'none',
+  }
+}
+
+/** Motivo curto (para a tela) de o gh nao ter respondido. */
+function ghReason(error: unknown): string {
+  const e = error as { code?: unknown; killed?: unknown; stderr?: unknown; message?: unknown }
+  if (e.code === 'ENOENT') return 'gh não instalado'
+  if (e.killed === true) return 'gh demorou demais'
+  const text = `${String(e.stderr ?? '')} ${String(e.message ?? '')}`.toLowerCase()
+  if (/gh auth login|not logged in|authentication|gh_token/.test(text)) return 'sem login no gh'
+  if (/known github host/.test(text)) return 'sem remote do GitHub'
+  if (/error connecting|could not resolve|dial tcp|network|timed out|econnrefused/.test(text)) return 'sem rede'
+  return 'gh falhou'
+}
+
+type GithubPart = Pick<TaskGitInfo, 'pr' | 'github'>
+
+export function createGitInfoReader(
+  deps: {
+    gh?: GhExec
+    readLocal?: typeof readLocalGit
+    now?: () => number
+  } = {},
+) {
+  const gh = deps.gh ?? defaultGh
+  const readLocal = deps.readLocal ?? readLocalGit
+  const now = deps.now ?? Date.now
+  const cache = new Map<string, { at: number; part: GithubPart }>()
+
+  async function readGithub(cwd: string, branch: string): Promise<GithubPart> {
+    try {
+      const pr = parseGhPr(await gh(['pr', 'view', branch, '--json', GH_FIELDS], cwd))
+      return pr
+        ? { pr, github: { available: true, reason: null } }
+        : { pr: null, github: { available: false, reason: 'resposta do gh ilegível' } }
+    } catch (error) {
+      if (/no pull requests found/i.test(String((error as { stderr?: unknown }).stderr ?? ''))) {
+        return { pr: null, github: { available: true, reason: null } }
+      }
+      return { pr: null, github: { available: false, reason: ghReason(error) } }
+    }
+  }
+
+  return {
+    async read(req: GitInfoRequest, opts: { refresh?: boolean } = {}): Promise<TaskGitInfo> {
+      const local = await readLocal(req)
+      if (!local.branch) return { ...local, pr: null, github: { available: true, reason: null } }
+      const key = `${req.taskId}\0${local.branch}`
+      const hit = cache.get(key)
+      if (!opts.refresh && hit && now() - hit.at < CACHE_MS) return { ...local, ...hit.part }
+      const part = await readGithub(req.cwd, local.branch)
+      cache.set(key, { at: now(), part })
+      return { ...local, ...part }
+    },
+  }
+}

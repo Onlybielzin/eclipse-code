@@ -5,6 +5,7 @@ import { NoticeToasts } from './components/NoticeToasts'
 import { SettingsPage } from './components/SettingsPage'
 import { TeamPage } from './components/TeamPage'
 import { PanelLayoutProvider, usePanelLayout, usePanelMove } from './components/PanelMoveMenu'
+import { GitHubPanel } from './components/GitHubPanel'
 import { ShortcutsPanel } from './components/ShortcutsPanel'
 import { SidePanels } from './components/SidePanels'
 import { SubtaskPanel } from './components/SubtaskPanel'
@@ -55,6 +56,7 @@ const BLOCKS: Record<PanelId, () => React.JSX.Element> = {
   subtasks: SubtaskPanel,
   shortcuts: ShortcutsPanel,
   brain: () => <BrainSection />,
+  github: GitHubPanel,
 }
 
 /** Coluna lateral: os blocos na ordem salva. Coluna sem bloco nem é desenhada. */

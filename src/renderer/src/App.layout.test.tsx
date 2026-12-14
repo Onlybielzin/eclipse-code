@@ -147,7 +147,7 @@ describe('blocos das colunas móveis', () => {
     expect(sideOf('subtasks')).toBe('left')
     expect(saved()).toEqual({
       left: ['tasks', 'running', 'subtasks'],
-      right: ['shortcuts', 'brain'],
+      right: ['shortcuts', 'brain', 'github'],
     })
     // O foco volta ao botão Mover do bloco, que mudou de coluna.
     expect(document.activeElement).toBe(mover('Subtarefas'))

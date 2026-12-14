@@ -151,6 +151,41 @@ export interface StackInfo {
   message: string
 }
 
+/** PR da branch no GitHub (tasks.gitInfo). */
+export type GitHubPrState = 'open' | 'draft' | 'merged' | 'closed'
+export type GitHubChecks = 'passing' | 'failing' | 'pending' | 'none'
+export type GitHubReview = 'approved' | 'changes_requested' | 'review_required' | 'none'
+export interface GitHubPr {
+  number: number
+  title: string
+  url: string
+  state: GitHubPrState
+  checks: GitHubChecks
+  review: GitHubReview
+}
+
+/**
+ * Estado git e GitHub da tarefa (tasks.gitInfo). Todo campo sempre presente.
+ * baseBranch null = sem origem ou origem que o git nao acha (ahead/behind valem 0 e nao contam).
+ * pushed: o local tem upstream; unpushed so vale com pushed (senao 0).
+ * github.available false = a parte do GitHub falhou e reason diz o motivo curto; pr fica null.
+ */
+export interface TaskGitInfo {
+  taskName: string
+  /** null = HEAD solto (sem branch). */
+  branch: string | null
+  baseBranch: string | null
+  /** false = a tarefa roda na raiz do projeto (sem worktree propria). */
+  ownWorktree: boolean
+  ahead: number
+  behind: number
+  dirty: boolean
+  pushed: boolean
+  unpushed: number
+  pr: GitHubPr | null
+  github: { available: boolean; reason: string | null }
+}
+
 export interface ProjectSummary {
   projectId: string
   /** Tarefas nao arquivadas. */
@@ -440,6 +475,9 @@ export const ipcCommands = {
    * { baseBranch, defaultBranch, state: aberta | na_main | sumiu, message }. Nao faz fetch.
    */
   'tasks.stackInfo': command<StackInfo | null>()(z.object({ taskId: idSchema }).strict()),
+  'tasks.gitInfo': command<TaskGitInfo>()(
+    z.object({ taskId: idSchema, refresh: z.boolean().optional() }).strict(),
+  ),
   /**
    * "Mover para a main": fetch + rebase --onto da branch padrao, sem push. Worktree com mudanca
    * sem commit = conflict; base sumida = not_found. Conflito no rebase NAO e erro: volta
