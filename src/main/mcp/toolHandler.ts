@@ -46,6 +46,8 @@ export interface McpTeamActions {
     waitForTaskId?: TaskId | undefined
     baseBranch?: string | undefined
   }): Promise<Task>
+  /** Branch padrao e branches locais do projeto (git). */
+  projectBranches(projectId: string): Promise<{ defaultBranch: string | null; branches: string[] }>
   /** Passa a branch da tarefa para cima da branch padrao (tarefa empilhada). */
   moveTaskToDefaultBranch(taskId: TaskId): Promise<MoveToDefaultResult>
 }
@@ -64,6 +66,8 @@ export interface DisposableMcpToolHandler extends McpToolHandler {
   /** Solta quem esta em subtarefas_esperar (fecha com o resultado atual). */
   dispose(): void
 }
+
+const MAX_LISTED_BRANCHES = 200
 
 /** Escolhe o projeto por id; depois por nome sem caixa. Nome repetido e recusado com os ids. */
 export function findProject<P extends { id: string; name: string }>(
@@ -466,6 +470,39 @@ export function createMcpToolHandler(deps: McpToolHandlerDeps): DisposableMcpToo
         input.depois_de,
         input.base_branch,
       )
+    },
+
+    async projeto_branches(caller: McpCaller, input: McpToolInput<'projeto_branches'>) {
+      if (caller.role !== 'leader' || caller.subtaskId !== null) {
+        throw new DomainError('forbidden', 'so o Lider lista as branches do projeto')
+      }
+      const project = findProject(tasks.listProjects(), input.projeto)
+      const { defaultBranch, branches } = await actions.projectBranches(project.id)
+      const shown = branches.slice(0, MAX_LISTED_BRANCHES)
+      const cut = branches.length - shown.length
+      const open = tasks
+        .listTasks(project.id, { includeArchived: false })
+        .filter((t) => t.status === 'open' && t.branch)
+        .map((t) => ({ tarefa_id: t.id, nome: t.name, branch: t.branch as string }))
+      const lines = [
+        `Projeto ${project.name}. Branch padrão: ${defaultBranch ?? 'não encontrada'}.`,
+        `Branches locais (${shown.length}${cut > 0 ? ` de ${branches.length}` : ''}): ${shown.join(', ') || 'nenhuma'}.`,
+        ...(cut > 0 ? [`A lista foi cortada: faltam ${cut} branches.`] : []),
+        open.length > 0
+          ? `Tarefas abertas com branch (passe o id em base_branch): ${open.map((t) => `${t.tarefa_id} "${t.nome}" (${t.branch})`).join('; ')}.`
+          : 'Nenhuma tarefa aberta com branch.',
+      ]
+      return {
+        text: lines.join('\n'),
+        data: {
+          projeto_id: project.id,
+          projeto: project.name,
+          branch_padrao: defaultBranch,
+          branches: shown,
+          branches_cortadas: cut > 0,
+          tarefas: open,
+        },
+      }
     },
 
     async tarefa_mover_para_main(caller: McpCaller): Promise<McpToolResult> {

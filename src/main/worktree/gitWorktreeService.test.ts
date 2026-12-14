@@ -316,3 +316,15 @@ describe('GitWorktreeService', () => {
     expect(git(repo, 'branch', '--list', 'feat/sumiu')).toBe('')
   })
 })
+
+describe('GitWorktreeService.listLocalBranches', () => {
+  it('lista só as branches locais, em ordem', async () => {
+    git(repo, 'branch', 'feat/zeta')
+    git(repo, 'branch', 'feat/alfa')
+    expect(await service.listLocalBranches(repo)).toEqual(['feat/alfa', 'feat/zeta', 'main'])
+  })
+
+  it('recusa pasta que não é repositório', async () => {
+    expect(await code(service.listLocalBranches(base))).toBe('invalid_input')
+  })
+})

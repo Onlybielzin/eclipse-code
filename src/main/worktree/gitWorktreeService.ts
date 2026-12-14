@@ -211,6 +211,12 @@ export class GitWorktreeService implements WorktreeService {
     )
   }
 
+  async listLocalBranches(projectRoot: string): Promise<string[]> {
+    const root = requireAbsolute(projectRoot, 'projectRoot')
+    await this.ensureRepo(root)
+    return [...(await this.listBranches(root))].sort()
+  }
+
   private async listBranches(root: string): Promise<Set<string>> {
     const result = await runGit(
       ['for-each-ref', '--format=%(refname:short)', 'refs/heads'],
@@ -261,7 +267,7 @@ export class GitWorktreeService implements WorktreeService {
         'observation',
       )
       if (baseCheck.exitCode !== 0) {
-        throw new DomainError('invalid_input', `branch de origem não existe: ${baseBranch}`)
+        throw new DomainError('invalid_input', `branch de origem não existe: ${baseBranch}. Use projeto_branches para ver as branches do projeto.`)
       }
 
       const branches = await this.listBranches(root)

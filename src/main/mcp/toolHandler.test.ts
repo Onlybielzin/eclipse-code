@@ -24,6 +24,10 @@ function setup() {
       baseBranch: input.baseBranch ?? 'main',
     })),
     moveTaskToDefaultBranch: vi.fn(async () => ({ ok: true as const, target: 'origin/main' })),
+    projectBranches: vi.fn(async () => ({
+      defaultBranch: 'main' as string | null,
+      branches: ['main', 'feat/a'],
+    })),
   }
   const alerts = { publish: vi.fn() }
   const handler = createMcpToolHandler({ tasks, actions, alerts })
@@ -46,6 +50,7 @@ describe('autorizacao pelo papel do token', () => {
       'tarefa_renomear',
       'tarefa_iniciar',
       'tarefa_mover_para_main',
+      'projeto_branches',
       'avisar',
     ] as const) {
       await expect(handler.callTool(member, name, {})).rejects.toMatchObject({ code: 'forbidden' })
@@ -540,5 +545,45 @@ describe('tarefa_mover_para_main', () => {
     expect(result.isError).toBe(true)
     expect(result.text).toContain('a.ts')
     expect(result.data).toMatchObject({ ok: false, conflitos: ['a.ts'] })
+  })
+})
+
+describe('projeto_branches', () => {
+  it('devolve a branch padrão, as branches locais e as tarefas abertas com branch', async () => {
+    const { handler, actions } = setup()
+    const result = await handler.callTool(leader, 'projeto_branches', { projeto: 'eclipse code' })
+    expect(actions.projectBranches).toHaveBeenCalledWith('proj1')
+    expect(result.isError).toBeFalsy()
+    expect(result.text).toContain('main')
+    expect(result.text).toContain('feat/a')
+    expect(result.data).toMatchObject({
+      projeto_id: 'proj1',
+      branch_padrao: 'main',
+      branches: ['main', 'feat/a'],
+      branches_cortadas: false,
+    })
+    expect(result.data?.tarefas).toEqual([
+      { tarefa_id: 'task1', nome: 'Tarefa', branch: 'eclipse/x' },
+      { tarefa_id: 'task2', nome: 'Tarefa', branch: 'eclipse/x' },
+    ])
+  })
+
+  it('corta a lista em 200 branches e avisa no texto', async () => {
+    const { handler, actions } = setup()
+    vi.mocked(actions.projectBranches).mockResolvedValueOnce({
+      defaultBranch: 'main',
+      branches: Array.from({ length: 250 }, (_, i) => `b${i}`),
+    })
+    const result = await handler.callTool(leader, 'projeto_branches', { projeto: 'proj1' })
+    expect(result.data?.branches).toHaveLength(200)
+    expect(result.data).toMatchObject({ branches_cortadas: true })
+    expect(result.text).toContain('50')
+  })
+
+  it('projeto que não existe vira not_found', async () => {
+    const { handler } = setup()
+    await expect(
+      handler.callTool(leader, 'projeto_branches', { projeto: 'nada' }),
+    ).rejects.toMatchObject({ code: 'not_found' })
   })
 })

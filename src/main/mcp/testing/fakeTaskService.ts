@@ -143,6 +143,7 @@ export function createFakeTaskService(): FakeTaskService {
       { id: 'proj1', name: 'Eclipse Code', rootPath: '/tmp/p1', textColor: null, bgColor: null, createdAt: 1, updatedAt: 1 },
       { id: 'proj2', name: 'Ereemby', rootPath: '/tmp/p2', textColor: null, bgColor: null, createdAt: 1, updatedAt: 1 },
     ],
+    listTasks: (projectId) => [task, otherTask].filter((t) => t.projectId === projectId),
     listRoles: () => roles,
     getRole(id) {
       const r = roles.find((x) => x.id === id)

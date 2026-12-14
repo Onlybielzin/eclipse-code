@@ -802,6 +802,8 @@ export interface WorktreeService {
   /** git init + commit inicial vazio (a worktree precisa de HEAD). Se ja e repositorio, nao faz nada. */
   initRepository(path: string): Promise<void>
   getDefaultBranch(projectRoot: string): Promise<string | null>
+  /** Branches locais (refs/heads), em ordem alfabetica. */
+  listLocalBranches(projectRoot: string): Promise<string[]>
   /**
    * Cria worktree + branch. Nome em conflito ganha sufixo. Respeita symlinks
    * (correcao do app antigo: compara caminhos reais).

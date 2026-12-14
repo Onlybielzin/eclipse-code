@@ -180,6 +180,7 @@ function setup(
       return { path: `/wt/novo-${n}`, branch: `eclipse/novo-${n}`, baseBranch }
     },
     getDefaultBranch: async () => 'main',
+    listLocalBranches: async () => ['main', 'feat/a'],
     stackState: async () => stack.state,
     moveToDefaultBranch: async (request: (typeof stack.moves)[number]) => {
       stack.moves.push(request)

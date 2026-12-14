@@ -290,6 +290,7 @@ describe('servidor MCP com cliente MCP falso (ponta a ponta sem modelo)', () => 
         cancelSubtask: async (_c, id) => tasks.getSubtask(id),
         createTask: async () => tasks.getTask('task1'),
         moveTaskToDefaultBranch: async () => ({ ok: true, target: 'origin/main' }),
+        projectBranches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
       },
     })
     ;({ socketPath } = await bridge.start(handler))
@@ -314,6 +315,7 @@ describe('servidor MCP com cliente MCP falso (ponta a ponta sem modelo)', () => 
         [
           'avisar',
           'pergunta_repassar',
+          'projeto_branches',
           'subtarefa_cancelar',
           'subtarefa_criar',
           'subtarefa_responder',

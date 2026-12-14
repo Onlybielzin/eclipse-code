@@ -29,6 +29,8 @@ export function taskPromptVariables(task: Task, cwd: string): PromptVariables {
 
 const TASK_START_LINE =
   '- tarefa_iniciar (projeto, pedido, worktree?, depois_de?, base_branch?): cria uma tarefa com Líder em outro projeto (id ou nome); o Líder dela começa sozinho. Com depois_de (id de outra tarefa), ela espera essa subir e só então começa. Com base_branch (nome de branch ou id de outra tarefa), ela nasce em cima dessa branch, sem merge.'
+const PROJECT_BRANCHES_LINE =
+  '- projeto_branches (projeto): lista as branches e as tarefas abertas com branch, use antes de base_branch.'
 const TASK_MOVE_LINE =
   '- tarefa_mover_para_main: passa a branch desta tarefa para cima da branch padrão (fetch e rebase, sem push). Use só quando o vings pedir, depois que a branch base entrou na main.'
 
@@ -41,6 +43,7 @@ const LEADER_TOOLS_HINT = [
   '- avisar (texto): mostra um aviso rápido ao usuário, use quando terminar algo que ele precisa ver.',
   '- tarefa_renomear (nome): dê à tarefa um nome curto (até 80 letras) logo no começo; troque se o foco mudar.',
   TASK_START_LINE,
+  PROJECT_BRANCHES_LINE,
   TASK_MOVE_LINE,
   'O app avisa quando o turno de um membro acaba: o aviso [eclipse] chega como mensagem do app.',
 ].join('\n')
@@ -89,6 +92,7 @@ export function leaderAppContext(withWorktree: boolean): string {
     '  subtarefa_responder para retomar ou cancele com subtarefa_cancelar.',
     '- tarefa_renomear (nome): dê à tarefa um nome curto (até 80 letras) logo no começo; troque se o foco mudar.',
     TASK_START_LINE,
+    PROJECT_BRANCHES_LINE,
     TASK_MOVE_LINE,
     '- avisar (texto): mostra um aviso rápido ao usuário, use quando terminar algo que ele precisa ver.',
     '- Ao terminar tudo: tarefa_concluir (resumo). A tarefa vai para "Em revisão".',

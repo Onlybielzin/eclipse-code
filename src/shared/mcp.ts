@@ -183,6 +183,17 @@ export const mcpToolInputSchemas = {
       base_branch: baseBranchSchema,
     })
     .strict(),
+  /** Lider: branches locais, branch padrao e tarefas abertas com branch de um projeto. */
+  projeto_branches: z
+    .object({
+      projeto: z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .describe('Id ou nome do projeto (sem diferenciar maiúsculas).'),
+    })
+    .strict(),
   /** Lider: passa a branch da propria tarefa (empilhada) para cima da branch padrao. Sem push. */
   tarefa_mover_para_main: z.object({}).strict(),
 } as const
@@ -205,6 +216,7 @@ export const MCP_TOOL_ROLES: Record<McpToolName, readonly McpCallerRole[]> = {
   avisar: ['leader'],
   tarefa_renomear: ['leader'],
   tarefa_iniciar: ['leader'],
+  projeto_branches: ['leader'],
   tarefa_mover_para_main: ['leader'],
 }
 
@@ -228,6 +240,8 @@ export const MCP_TOOL_DESCRIPTIONS: Record<McpToolName, string> = {
   tarefa_renomear: 'Troca o nome curto da tarefa mostrado na lista. O pedido original não muda.',
   tarefa_iniciar:
     'Cria uma tarefa com Líder e time no projeto indicado (id ou nome), com pedido e descrição opcional. O Líder dela começa sozinho e roda o pedido, sem esperar o usuário. Com depois_de (id de outra tarefa), a nova fica em "Esperando outra" e só começa quando essa tarefa for lançada. Com base_branch (nome de branch ou id de outra tarefa), a nova nasce em cima dessa branch, sem merge (tarefa empilhada).',
+  projeto_branches:
+    'Lista a branch padrão, as branches locais e as tarefas abertas com branch de um projeto (id ou nome). Use antes de base_branch em tarefa_iniciar.',
   tarefa_mover_para_main:
     'Passa a branch desta tarefa para cima da branch padrão (git fetch e rebase), depois que a branch base entrou nela. Recusa com mudança sem commit; em conflito desfaz tudo e lista os arquivos. Não faz push nem edita a PR.',
 }

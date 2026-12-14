@@ -649,6 +649,16 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     return released
   }
 
+  /** Branch padrao e branches locais do projeto, para a ferramenta projeto_branches. */
+  async projectBranches(projectId: string): Promise<{ defaultBranch: string | null; branches: string[] }> {
+    const root = this.tasks.getProject(projectId).rootPath
+    const [defaultBranch, branches] = await Promise.all([
+      this.worktrees.getDefaultBranch(root),
+      this.worktrees.listLocalBranches(root),
+    ])
+    return { defaultBranch, branches }
+  }
+
   /** A branch padrao do projeto, ou null se nao da para saber. */
   private async defaultBranchOf(task: Task): Promise<string | null> {
     try {
