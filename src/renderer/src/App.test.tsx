@@ -492,7 +492,7 @@ describe('tela de 3 colunas', () => {
   })
 
   const openModal = () => {
-    fireEvent.click(screen.getByText('+ tarefa'))
+    fireEvent.click(screen.getByRole('button', { name: '+ tarefa' }))
     return screen.getByRole('dialog', { name: 'Nova tarefa' })
   }
 
@@ -624,7 +624,7 @@ describe('tela de 3 colunas', () => {
 
   it('Esc fecha o modal e devolve o foco ao botão', async () => {
     await renderApp()
-    const button = screen.getByText('+ tarefa')
+    const button = screen.getByRole('button', { name: '+ tarefa' })
     openModal()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Nova tarefa' })).toBeNull()

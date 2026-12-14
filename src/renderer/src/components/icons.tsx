@@ -16,6 +16,32 @@ export function PlusIcon({ size = 14 }: IconProps) {
   )
 }
 
+/** Agente: robô simples (cabeça, antena, dois olhos). Gerado pelo Codex, traço 1.5 como os demais. */
+export function AgentIcon({ size = 14 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect
+        x="2.5"
+        y="5"
+        width="11"
+        height="9"
+        rx="3"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8 5V2M5.5 9h0M10.5 9h0"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function CloseIcon({ size = 14 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">

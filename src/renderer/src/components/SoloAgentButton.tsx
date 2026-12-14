@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { PROVIDER_LABELS, PROVIDERS, type Provider } from '@shared/domain'
 import { readPref, savePref } from '../brain/prefs'
 import { useAppState, useStore } from '../store/context'
+import { AgentIcon, ChevronDownIcon } from './icons'
 import { useTooltip } from './tooltip'
 
 export const SOLO_PROVIDER_KEY = 'eclipse.soloProvider'
@@ -22,7 +23,7 @@ export function SoloAgentButton() {
     projectId === null
       ? 'Selecione um projeto para abrir um agente'
       : `Abre o ${PROVIDER_LABELS[provider]} na hora, sem perguntas`,
-    { focusable: false },
+    { focusable: false, placement: 'bottom' },
   )
   const [pos, setPos] = useState<CSSProperties>({})
   const arrowRef = useRef<HTMLButtonElement>(null)
@@ -84,25 +85,26 @@ export function SoloAgentButton() {
       <span className="add-agent-main-wrap" {...startTip.props}>
         <button
           type="button"
-          className="primary add-task add-agent-main"
+          className="ui-btn hd-btn add-agent-main"
+          aria-label="+ agente"
           disabled={projectId === null || busy}
           onClick={() => void start()}
         >
-          + agente
+          <AgentIcon size={14} />
         </button>
         {startTip.tip}
       </span>
       <button
         type="button"
         ref={arrowRef}
-        className="primary add-task add-agent-arrow"
+        className="ui-btn hd-btn add-agent-arrow"
         disabled={projectId === null}
         aria-label="Escolher agente padrão"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={toggle}
       >
-        ⌄
+        <ChevronDownIcon size={12} />
       </button>
       {open && (
         <div

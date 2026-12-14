@@ -552,7 +552,8 @@
   border-radius: 1px;
   background: var(--stripe-rail);
 }
-.lc-msg {
+.lc-msg,
+.lc-you {
   position: relative;
   width: fit-content;
   max-width: 100%;
@@ -573,7 +574,7 @@
 .lc-head b {
   font-weight: 650;
 }
-/* Marcador quadrado no trilho. Líder: cheio no acento. Você: vazado. */
+/* Marcador quadrado no trilho, só do Líder: cheio no acento. */
 .lc-msg::before {
   content: '';
   position: absolute;
@@ -588,9 +589,15 @@
     linear-gradient(var(--stripe-mark-ink), var(--stripe-mark-ink)) center / 3px 3px no-repeat,
     var(--stripe-mark);
 }
-.lc-you::before {
-  background: var(--bg);
-  border: 2px solid var(--stripe-mark);
+/* Mensagem do usuário: do lado oposto, fora do trilho, sem marcador; a hora fica no cabeçalho. */
+.lc-you {
+  margin-left: auto;
+  max-width: 70%;
+}
+.lc-you .lc-time {
+  position: static;
+  margin-left: auto;
+  font-size: 10.5px;
 }
 /* Hora em Geist Mono, à esquerda do trilho, alinhada ao marcador. */
 .lc-time {
@@ -628,29 +635,30 @@
   padding: 10px 12px;
   border-radius: var(--r-card);
 }
-.lc-card-top {
+/* Meta igual à da coluna Subtarefas: ícone, estado, papel e parte na mesma fonte, com " · ". */
+.lc-card-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px var(--sp-2);
+  gap: 2px 6px;
   min-width: 0;
+  font-family: var(--f-ui);
+  font-size: 12px;
+  color: var(--muted);
 }
-.lc-role {
-  max-width: 100%;
+.lc-card-meta > * + *::before {
+  content: '\00b7';
+  margin-right: 6px;
+  color: var(--faint);
+}
+.lc-card-meta .lc-card-state {
+  margin-left: 0;
+}
+.lc-role,
+.lc-part {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 1px 8px;
-  border-radius: var(--r-pill);
-  background: var(--raised);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-}
-.lc-part {
-  font-family: var(--f-mono);
-  font-size: 11px;
-  color: var(--faint);
   white-space: nowrap;
 }
 .lc-card-title {
@@ -659,8 +667,8 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 550;
   line-height: 1.35;
 }
 .lc-card-state.is-working {
@@ -706,6 +714,9 @@
   .lc-time {
     position: static;
     margin-left: auto;
+  }
+  .lc-you {
+    max-width: 88%;
   }
 }
 @media (prefers-reduced-motion: reduce) {

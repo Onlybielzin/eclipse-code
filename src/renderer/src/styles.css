@@ -2720,45 +2720,6 @@ button:disabled {
   border: 1px solid var(--line-2);
   border-radius: 4px;
 }
-.add-task {
-  margin-left: auto;
-  height: 28px;
-  padding: 0 12px;
-  font-weight: 600;
-  color: var(--accent-ink);
-  background: var(--accent);
-  border: 0;
-  border-radius: var(--r-md);
-}
-.add-task:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-.add-agent {
-  margin-left: auto;
-  display: inline-flex;
-  gap: 1px;
-}
-.add-agent-main-wrap,
-.proj-edit-tip {
-  display: inline-flex;
-}
-.add-agent .add-task,
-.tasks-actions .add-task {
-  white-space: nowrap;
-}
-.add-agent .add-task {
-  margin-left: 0;
-}
-.add-agent .add-agent-main {
-  border-radius: var(--r-md) 0 0 var(--r-md);
-}
-.add-agent .add-agent-arrow {
-  padding: 0 6px;
-  border-radius: 0 var(--r-md) var(--r-md) 0;
-}
-.add-agent + .add-task {
-  margin-left: 6px;
-}
 .task-search {
   padding: 4px 12px 2px;
 }
@@ -4078,15 +4039,6 @@ button[aria-pressed='true'] > .q-mark {
   flex: 1 1 auto;
   max-height: none !important;
 }
-.tasks-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-right: 4px;
-}
-.tasks-actions .add-task {
-  margin-left: 0;
-}
 .pm-wrap {
   flex: none;
   padding-right: 8px;
@@ -4296,15 +4248,6 @@ button.danger:active:not(:disabled) {
 .primary kbd {
   border-color: color-mix(in srgb, var(--ink) 33%, transparent);
   color: color-mix(in srgb, var(--ink) 87%, transparent);
-}
-
-/* Botões do cabeçalho da lista mantêm a altura e o padding próprios. */
-.primary.add-task {
-  min-height: 28px;
-  border-width: 0;
-}
-.primary.add-agent-arrow {
-  padding: 0 6px;
 }
 
 /* Chip de status: ícone + texto, nunca só cor. A cor vem de --tone (use --st-*). */
@@ -4629,13 +4572,6 @@ textarea.ui-field {
   font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
-}
-.tasks-actions {
-  gap: var(--sp-2);
-  padding-right: 0;
-}
-.tasks-actions .add-agent {
-  margin-left: 0;
 }
 .colhead {
   background: transparent;
@@ -5565,5 +5501,67 @@ button[aria-pressed='true'] > .q-mark {
 @media (prefers-reduced-motion: reduce) {
   .side-panel.dragging {
     transition: none;
+  }
+}
+
+/* ===== cabeçalho Tarefas: botões secundários e compactos ===== */
+/* O título e a contagem nunca encolhem: quem cede é o rótulo dos botões (container query abaixo). */
+.side-panel[data-panel-id='tasks'] .side-headrow {
+  container: hd / inline-size;
+}
+.side-panel[data-panel-id='tasks'] .side-headrow .side-head {
+  flex: 1 1 0;
+  width: auto;
+  min-width: max-content;
+}
+.tasks-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.hd-btn {
+  gap: 4px;
+  padding: 0 8px;
+  background: var(--raised);
+  border-color: var(--line-2);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hd-btn:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--accent-line);
+}
+/* Botão dividido: uma peça só, cantos retos na junção e divisor fino. */
+.add-agent {
+  display: inline-flex;
+}
+.add-agent .add-agent-main {
+  border-radius: var(--r-md) 0 0 var(--r-md);
+  border-right-width: 0;
+}
+.add-agent .add-agent-arrow {
+  padding: 0 6px;
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  border-left: 1px solid var(--line);
+}
+.add-agent-main-wrap,
+.proj-edit-tip {
+  display: inline-flex;
+}
+.add-agent .hd-btn:hover:not(:disabled),
+.add-agent .hd-btn:active:not(:disabled) {
+  transform: none;
+}
+/* Largura menor que a padrão: "+ tarefa" também fica só com o ícone (o nome fica no aria-label e na dica).
+   O botão de agente nunca tem texto: seu ícone próprio o distingue do "+". */
+@container hd (max-width: 280px) {
+  .hd-btn .hd-label {
+    display: none;
+  }
+  .hd-btn {
+    padding: 0 7px;
   }
 }

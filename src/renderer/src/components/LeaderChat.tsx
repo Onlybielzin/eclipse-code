@@ -28,7 +28,7 @@ const EMPTY_SUBTASKS: Subtask[] = []
 const NOTICE = '[eclipse]'
 const noop = () => undefined
 
-/** Hora HH:MM da mensagem. Na listra ela fica à esquerda do trilho (ver leaderChat.css). */
+/** Hora HH:MM da mensagem. Na listra ela fica à esquerda do trilho; na mensagem do usuário vai no cabeçalho (ver leaderChat.css). */
 function Stamp({ at }: { at?: number }) {
   return at === undefined ? null : <time className="lc-time">{clockHM(at)}</time>
 }
@@ -199,15 +199,15 @@ function McpCard({ block, taskId }: { block: ToolBlock; taskId: string }) {
           <span className="lc-card-title">Abrindo uma parte...</span>
         ) : (
           <>
-            <div className="lc-card-top">
-              <span className="lc-role">{role ?? 'Membro'}</span>
-              {part && <span className="lc-part">Parte {part}</span>}
+            <span className="lc-card-title">{title ?? 'sem título'}</span>
+            <div className="lc-card-meta">
               {failed && <CardState cls="st-failed" text="não abriu" />}
               {subtask && (
                 <CardState cls={`st-${subtask.state}`} text={SUBTASK_STATE_LABELS[subtask.state]} />
               )}
+              <span className="lc-role">{role ?? 'Membro'}</span>
+              {part && <span className="lc-part">Parte {part}</span>}
             </div>
-            <span className="lc-card-title">{title ?? 'sem título'}</span>
           </>
         )}
       </div>
@@ -226,7 +226,7 @@ function McpCard({ block, taskId }: { block: ToolBlock; taskId: string }) {
 function Bubble({ text, at }: { text: string; at?: number }) {
   const { body, names } = splitAttachments(text)
   return (
-    <div className="lc-you lc-msg" data-kind="prompt">
+    <div className="lc-you" data-kind="prompt" data-side="end">
       <header className="lc-head">
         <b>Você</b>
         <Stamp at={at} />
