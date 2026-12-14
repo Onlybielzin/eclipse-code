@@ -1,50 +1,89 @@
 /* Visual escuro da opção C (maquete opcao-c.html). */
 :root {
-  /* Design C: azul-preto, um azul de ação, status com forma própria. */
-  --bg: #0a0d14;
-  --surface: #131824;
-  --raised: #1a2030;
-  --fg: #e9edf3;
-  --muted: #8891a1;
-  --faint: #7a8495;
-  --line: rgb(233 237 243 / 8%);
-  --line-2: rgb(233 237 243 / 14%);
-  --accent: #5ab9fc;
-  --accent-ink: #06121f;
-  --accent-soft: rgb(90 185 252 / 12%);
+  /* Direção B (Painéis): camadas por superfície, acento índigo. Valores medidos em DESIGN.md. */
+  /* Camadas, da mais escura para a mais clara. */
+  --term: #07090e; /* igual ao fundo do xterm em terminal/createXterm.ts */
+  --bg: #07080b;
+  --panel: #07080b;
+  --surface: #12141a;
+  --raised: #1a1d25;
+  --hover: #ffffff0d;
+  /* Texto e linhas. */
+  --fg: #f3f5f9;
+  --muted: #a4abb9;
+  --faint: #939bab;
+  --line: #252935;
+  --line-2: #343949;
+  /* Acento: --accent é texto e foco; --accent-fill é preenchimento (botão primário, selecionado). */
+  --accent: #b4b2ff;
+  --accent-fill: #5b57d6;
+  --accent-fill-hover: #524ecb;
+  --ink: #ffffff; /* texto sobre --accent-fill */
+  --accent-ink: #0d0c24; /* texto sobre fundo --accent */
+  --accent-soft: #5b57d61f;
+  --accent-line: #5b57d666;
+  /* Alerta. */
   --warn: #f2b84b;
-  --warn-soft: rgb(242 184 75 / 12%);
-  --bad: #f87171;
-  --bad-soft: rgb(248 113 113 / 12%);
-  --code-bg: #1a2030;
-  --blue: #5ab9fc;
-  --blue-soft: rgb(90 185 252 / 12%);
-  --violet: #a78bfa;
-  /* Status: A fazer, Em andamento, Pergunta, Em revisão, Pronto pra lançar, Concluída,
-     bloqueada e cancelada. */
+  --warn-soft: #f2b84b1f;
+  --bad: #ff8080;
+  --bad-soft: #ff80801f;
+  --on-ic: #12141a;
+  /* Status: A fazer, Em andamento, Pergunta, Em revisão, Pronto pra lançar, Concluída, bloqueada. */
   --st-amber: #f2b84b;
-  --st-blue: #5ab9fc;
+  --st-blue: #6cb8ff;
+  --st-blue-soft: #6cb8ff1f;
   --st-pink: #f472b6;
-  --st-violet: #a78bfa;
+  --st-violet: #b59cff;
   --st-teal: #2dd4bf;
   --st-green: #4ade80;
-  --st-red: #f87171;
-  --st-gray: #8891a1;
-  --term: #07090e;
-  --app-bg: #0a0d14;
-  /* Camadas: terminal (mais escuro) < painéis laterais < topo e cabeçalhos. */
-  --panel: #0f131c;
-  --head: #131824;
-  --on-ic: #0f131c;
-  --hover: rgb(233 237 243 / 4%);
+  --st-red: #ff8080;
+  --st-gray: #a4abb9;
+  --pink-fill: #f472b6; /* selo "precisam de você" */
+  --pink-ink: #1e0612; /* texto sobre --pink-fill */
+  /* Listra do chat (direção C): trilho vertical e marcador quadrado. */
+  --stripe-rail: #343949;
+  --stripe-mark: #b4b2ff;
+  --stripe-mark-ink: #0d0c24;
+  --brand-deep: #2b2a6b; /* sombra do logotipo */
+  /* Aliases dos nomes antigos (Cérebro e telas atuais). Não use em código novo. */
+  --blue: var(--accent);
+  --blue-soft: var(--accent-soft);
+  --violet: var(--st-violet);
+  --code-bg: var(--raised);
+  --app-bg: var(--bg);
+  /* Raios. */
+  --r-xs: 5px;
   --r-sm: 6px;
-  --r-md: 8px;
-  --r-lg: 12px;
+  --r-md: 9px;
+  --r-card: 11px;
+  --r-lg: 14px;
+  --r-pill: 99px;
+  /* Elevação. Painel: borda e sombra curta. Flutuante (menu, dica, modal): sombra longa. */
+  --shadow-panel: 0 1px 0 #ffffff08 inset, 0 8px 24px #0006;
+  --shadow-float: 0 12px 32px #0008;
+  /* Espaço (base de 4px). */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --gap-panel: 10px;
+  /* Controles. */
+  --h-ctl: 30px;
+  --h-field: 32px;
+  /* Movimento. */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --m-in: 150ms;
   --m-out: 120ms;
+  --m-fast: 120ms;
+  /* Tipografia. */
   --f-ui: 'Geist Variable', system-ui, sans-serif;
   --f-mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
+  --t-title: 20px;
+  --t-head: 15px;
+  --t-body: 13px;
+  --t-small: 12px;
+  --t-tiny: 11px;
   color-scheme: dark;
   scrollbar-width: thin;
   scrollbar-color: var(--line-2) transparent;
@@ -136,10 +175,10 @@ code {
   border-radius: 50%;
   background:
     radial-gradient(circle at 64% 38%, var(--bg) 0 46%, transparent 47%),
-    conic-gradient(from 200deg, var(--accent), var(--st-violet), var(--accent));
+    conic-gradient(from 200deg, var(--accent-fill), var(--brand-deep), var(--accent-fill));
   box-shadow:
-    0 0 0 1px rgb(90 185 252 / 25%),
-    0 0 18px rgb(90 185 252 / 25%);
+    0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent),
+    0 0 18px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 /* Seletor de projeto (quick pick no estilo Linear / VS Code). */
 .proj-btn {
@@ -566,17 +605,17 @@ button.danger {
   background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%23f2b84b' stroke-width='1.5' stroke-dasharray='2.2 1.8'/></svg>");
 }
 .ts-progress {
-  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%235ab9fc' stroke-width='1.5'/><path d='M7 3.5a3.5 3.5 0 0 1 0 7z' fill='%235ab9fc'/></svg>");
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%236cb8ff' stroke-width='1.5'/><path d='M7 3.5a3.5 3.5 0 0 1 0 7z' fill='%236cb8ff'/></svg>");
 }
 .st-working {
-  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='rgba(90,185,252,.25)' stroke-width='1.5'/><path d='M7 1.5a5.5 5.5 0 0 1 5.5 5.5' fill='none' stroke='%235ab9fc' stroke-width='1.5' stroke-linecap='round'/></svg>");
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='rgba(108,184,255,.25)' stroke-width='1.5'/><path d='M7 1.5a5.5 5.5 0 0 1 5.5 5.5' fill='none' stroke='%236cb8ff' stroke-width='1.5' stroke-linecap='round'/></svg>");
 }
 .st-input,
 .ts-question {
   background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='6.25' fill='%23f472b6'/><path d='M5.4 5.4a1.7 1.7 0 1 1 2.3 1.6c-.5.2-.7.5-.7 1v.3' fill='none' stroke='%231f0614' stroke-width='1.4' stroke-linecap='round'/><circle cx='7' cy='10.1' r='.8' fill='%231f0614'/></svg>");
 }
 .ts-review {
-  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%23a78bfa' stroke-width='1.5'/><path d='M7 1.5a5.5 5.5 0 0 1 0 11zM7 5a2 2 0 1 0 0 4a2 2 0 1 0 0-4z' fill='%23a78bfa' fill-rule='evenodd' opacity='.9'/></svg>");
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%23b59cff' stroke-width='1.5'/><path d='M7 1.5a5.5 5.5 0 0 1 0 11zM7 5a2 2 0 1 0 0 4a2 2 0 1 0 0-4z' fill='%23b59cff' fill-rule='evenodd' opacity='.9'/></svg>");
 }
 .ts-ready {
   background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='6.25' fill='%232dd4bf'/><path d='M7 10V4.3M4.6 6.6 7 4.2l2.4 2.4' fill='none' stroke='%2304211d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
@@ -589,15 +628,15 @@ button.danger {
   background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='6.25' fill='%234ade80'/><path d='m4.4 7.2 1.8 1.8 3.5-3.7' fill='none' stroke='%23052e14' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
 }
 .st-failed {
-  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%23f87171' stroke-width='1.5'/><path d='M7 3.6v4' stroke='%23f87171' stroke-width='1.6' stroke-linecap='round'/><circle cx='7' cy='10' r='.9' fill='%23f87171'/></svg>");
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%23ff8080' stroke-width='1.5'/><path d='M7 3.6v4' stroke='%23ff8080' stroke-width='1.6' stroke-linecap='round'/><circle cx='7' cy='10' r='.9' fill='%23ff8080'/></svg>");
 }
 .st-waiting,
 .ts-waiting {
-  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%238891a1' stroke-width='1.5'/><path d='M5.6 4.6v4.8M8.4 4.6v4.8' stroke='%238891a1' stroke-width='1.5' stroke-linecap='round'/></svg>");
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%23a4abb9' stroke-width='1.5'/><path d='M5.6 4.6v4.8M8.4 4.6v4.8' stroke='%23a4abb9' stroke-width='1.5' stroke-linecap='round'/></svg>");
 }
 .st-canceled,
 .ts-canceled {
-  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%238891a1' stroke-width='1.5'/><path d='M3.2 10.8 10.8 3.2' stroke='%238891a1' stroke-width='1.5'/></svg>");
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><circle cx='7' cy='7' r='5.5' fill='none' stroke='%23a4abb9' stroke-width='1.5'/><path d='M3.2 10.8 10.8 3.2' stroke='%23a4abb9' stroke-width='1.5'/></svg>");
 }
 /* Status com cor escolhida e personalizados: circulo com contorno e miolo na cor (--ts-color). */
 .ts-colored {
@@ -965,8 +1004,8 @@ button.danger {
   color: var(--accent);
 }
 .b-working {
-  background: var(--blue-soft);
-  color: var(--blue);
+  background: var(--st-blue-soft);
+  color: var(--st-blue);
 }
 .b-input {
   background: rgb(244 114 182 / 12%);
@@ -1093,7 +1132,7 @@ button:disabled {
 }
 .act-tool b {
   font-weight: 600;
-  color: var(--blue);
+  color: var(--accent);
 }
 .act-io {
   display: block;
@@ -1367,7 +1406,7 @@ button:disabled {
   align-items: center;
   gap: 6px;
   width: 100%;
-  background: var(--head);
+  background: var(--surface);
   border: 0;
   padding: 5px 12px;
   font-size: 11px;
@@ -1773,7 +1812,7 @@ button:disabled {
   align-items: center;
   gap: 14px;
   padding: 10px 16px;
-  background: var(--head);
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .act2-av {
@@ -1885,7 +1924,7 @@ button:disabled {
   color: var(--muted);
 }
 .ac-ic-edit {
-  background: var(--blue-soft);
+  background: var(--st-blue-soft);
   color: var(--st-blue);
 }
 .ac-ic-new,
@@ -1998,7 +2037,7 @@ button:disabled {
   color: var(--st-green);
 }
 .ac-run {
-  background: var(--blue-soft);
+  background: var(--st-blue-soft);
   color: var(--st-blue);
 }
 .ac-sel.ac-bad {
@@ -2014,7 +2053,7 @@ button:disabled {
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background: var(--head);
+  background: var(--surface);
 }
 .ac-cmd-head code,
 .ac-crow code {
@@ -2097,7 +2136,7 @@ button:disabled {
   align-items: center;
   gap: 8px;
   padding: 7px 10px;
-  background: var(--head);
+  background: var(--surface);
 }
 .ac-path i {
   color: var(--muted);
@@ -2116,7 +2155,7 @@ button:disabled {
   color: var(--st-green);
 }
 .ac-tag-e {
-  background: var(--blue-soft);
+  background: var(--st-blue-soft);
   color: var(--st-blue);
 }
 .ac-diff {
@@ -2175,7 +2214,7 @@ button:disabled {
   padding-left: 28px;
 }
 .ac-sel-file {
-  background: var(--blue-soft);
+  background: var(--accent-soft);
   box-shadow: inset 2px 0 var(--accent);
 }
 .ac-name {
@@ -2317,11 +2356,16 @@ button:disabled {
 .titlebar {
   height: 48px;
   padding: 0 12px 0 16px;
-  background: var(--head);
+  background: var(--surface);
 }
 .app {
   background:
-    radial-gradient(900px 500px at 55% -10%, rgb(90 185 252 / 7%), transparent 70%), var(--app-bg);
+    radial-gradient(
+      900px 500px at 55% -10%,
+      color-mix(in srgb, var(--accent) 7%, transparent),
+      transparent 70%
+    ),
+    var(--app-bg);
 }
 .proj-btn {
   height: 32px;
@@ -2373,7 +2417,7 @@ button:disabled {
   letter-spacing: 0.02em;
   text-transform: none;
   color: var(--fg);
-  background: var(--head);
+  background: var(--surface);
 }
 .colhead .sp {
   font-weight: 500;
@@ -2430,7 +2474,7 @@ button:disabled {
   color: var(--faint);
 }
 .side-head {
-  background: var(--head);
+  background: var(--surface);
 }
 .sub-item {
   margin: 0 8px;
@@ -2589,8 +2633,8 @@ button:disabled {
 }
 .q-item .answer button[aria-pressed='true']:not(.ghost):not(.primary) {
   color: var(--fg);
-  background: rgb(90 185 252 / 7%);
-  border-color: rgb(90 185 252 / 55%);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   font-weight: 500;
 }
 .q-item > .field {
@@ -2713,10 +2757,10 @@ button:disabled {
 .add-agent .add-task {
   margin-left: 0;
 }
-.add-agent-main {
+.add-agent .add-agent-main {
   border-radius: var(--r-md) 0 0 var(--r-md);
 }
-.add-agent-arrow {
+.add-agent .add-agent-arrow {
   padding: 0 6px;
   border-radius: 0 var(--r-md) var(--r-md) 0;
 }
@@ -3239,7 +3283,7 @@ button[aria-pressed='true'] > .q-mark {
   gap: 6px;
   padding: 8px 10px;
   border-top: 1px solid var(--line);
-  background: var(--head);
+  background: var(--surface);
 }
 .type-row,
 .type-keys {
@@ -3257,7 +3301,7 @@ button[aria-pressed='true'] > .q-mark {
   flex: none;
   display: flex;
   border-top: 1px solid var(--line);
-  background: var(--head);
+  background: var(--surface);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .mobile-nav button {
@@ -3269,7 +3313,7 @@ button[aria-pressed='true'] > .q-mark {
 }
 .mobile-nav button[aria-pressed='true'] {
   color: var(--fg);
-  box-shadow: inset 0 2px 0 var(--accent, #5ab9fc);
+  box-shadow: inset 0 2px 0 var(--accent);
 }
 @media (max-width: 720px) {
   html,
@@ -3441,7 +3485,7 @@ button[aria-pressed='true'] > .q-mark {
 }
 .review-line.hunk {
   color: var(--muted);
-  background: var(--head);
+  background: var(--surface);
 }
 .review-note {
   padding: 6px 12px;
@@ -3473,7 +3517,7 @@ button[aria-pressed='true'] > .q-mark {
 .side-headrow {
   display: flex;
   align-items: center;
-  background: var(--head);
+  background: var(--surface);
 }
 .side-headrow .side-head {
   flex: 1;
@@ -3672,7 +3716,7 @@ button[aria-pressed='true'] > .q-mark {
   gap: 4px;
   padding: 0 10px;
   border-bottom: 1px solid var(--line);
-  background: var(--head);
+  background: var(--surface);
 }
 .term-tabs {
   display: flex;
@@ -4180,4 +4224,259 @@ button[aria-pressed='true'] > .q-mark {
   margin-left: auto;
   font-family: ui-monospace, monospace;
   color: var(--muted);
+}
+
+/* ===== direção B: componentes base (ver DESIGN.md) ===== */
+/* Botão. Variantes: .ui-btn (secundário), .primary, .ghost, button.danger. As classes antigas
+   .primary, .ghost e .danger ganham o visual novo, para as telas atuais já o usarem. */
+.ui-btn,
+.primary,
+.ghost,
+button.danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--h-ctl);
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background var(--m-fast) var(--ease),
+    border-color var(--m-fast) var(--ease),
+    color var(--m-fast) var(--ease),
+    transform var(--m-fast) var(--ease);
+}
+.primary {
+  background: var(--accent-fill);
+  border-color: transparent;
+  color: var(--ink);
+  font-weight: 600;
+}
+.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+button.danger {
+  background: var(--bad-soft);
+  border-color: var(--bad);
+  color: var(--bad);
+}
+@media (hover: hover) {
+  .ui-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--fg) 8%, var(--raised));
+  }
+  .primary:hover:not(:disabled) {
+    background: var(--accent-fill-hover);
+    transform: none;
+  }
+  .ghost:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  button.danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--bad) 20%, transparent);
+  }
+}
+.ui-btn:active:not(:disabled),
+.primary:active:not(:disabled),
+.ghost:active:not(:disabled),
+button.danger:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.ui-btn kbd,
+.primary kbd {
+  border-color: color-mix(in srgb, var(--ink) 33%, transparent);
+  color: color-mix(in srgb, var(--ink) 87%, transparent);
+}
+
+/* Botões do cabeçalho da lista mantêm a altura e o padding próprios. */
+.primary.add-task {
+  min-height: 28px;
+  border-width: 0;
+}
+.primary.add-agent-arrow {
+  padding: 0 6px;
+}
+
+/* Chip de status: ícone + texto, nunca só cor. A cor vem de --tone (use --st-*). */
+.ui-badge {
+  --tone: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 8px 1px 6px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.ui-badge > svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.ui-badge[data-tone='amber'] {
+  --tone: var(--st-amber);
+}
+.ui-badge[data-tone='blue'] {
+  --tone: var(--st-blue);
+}
+.ui-badge[data-tone='pink'] {
+  --tone: var(--st-pink);
+}
+.ui-badge[data-tone='violet'] {
+  --tone: var(--st-violet);
+}
+.ui-badge[data-tone='teal'] {
+  --tone: var(--st-teal);
+}
+.ui-badge[data-tone='green'] {
+  --tone: var(--st-green);
+}
+.ui-badge[data-tone='red'] {
+  --tone: var(--st-red);
+}
+.ui-badge[data-tone='gray'] {
+  --tone: var(--st-gray);
+}
+/* Selo cheio, para o que pede ação do vings ("precisam de você"). */
+.ui-badge.solid {
+  background: var(--pink-fill);
+  color: var(--pink-ink);
+  font-weight: 600;
+}
+
+/* Painel elevado (coluna) e cartão (unidade dentro do painel). Cartão não aninha cartão. */
+.ui-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-panel);
+}
+.ui-card {
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+.ui-card[aria-current='true'],
+.ui-card.sel {
+  background: var(--accent-soft);
+  border-color: var(--accent-fill);
+  box-shadow: 0 0 0 1px var(--accent-fill);
+}
+
+/* Campo de texto. Rótulo vem de <label> ou aria-label; erro vem em texto, com aria-invalid. */
+.ui-field {
+  width: 100%;
+  min-height: var(--h-field);
+  padding: 0 10px;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  color: var(--fg);
+  font: inherit;
+  transition: border-color var(--m-fast) var(--ease);
+}
+textarea.ui-field {
+  min-height: 64px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.ui-field::placeholder {
+  color: var(--faint);
+}
+.ui-field:focus-visible {
+  border-color: var(--accent-fill);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ui-field[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.ui-field:disabled {
+  opacity: 0.55;
+}
+
+/* Menu (role=menu) com itens (role=menuitem). Abre com --m-in, fecha com --m-out. */
+.ui-menu {
+  z-index: 60;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-float);
+}
+.ui-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.ui-menu-item[aria-checked='true'],
+.ui-menu-item[aria-current='true'] {
+  background: var(--accent-soft);
+}
+.ui-menu-item:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+@media (hover: hover) {
+  .ui-menu-item:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+
+/* Dica própria (useTooltip): elevação de elemento flutuante. */
+.tip {
+  box-shadow: var(--shadow-float);
+}
+
+/* Barra de progresso de subtarefas: um segmento por subtarefa.
+   <div class="ui-progress" role="img" aria-label="2 de 3 subtarefas prontas"><i class="ready"></i>... */
+.ui-progress {
+  display: flex;
+  gap: 3px;
+  min-width: 0;
+}
+.ui-progress > i {
+  flex: 1;
+  height: 4px;
+  border-radius: 3px;
+  background: var(--raised);
+}
+.ui-progress > i.ready {
+  background: var(--st-green);
+}
+.ui-progress > i.work {
+  background: var(--st-blue);
+}
+.ui-progress > i.doubt {
+  background: var(--st-amber);
 }

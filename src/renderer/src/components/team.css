@@ -23,7 +23,7 @@
 .top-time[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgb(90 185 252 / 35%);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .team-page {
   grid-column: 2 / -1;
@@ -84,7 +84,7 @@
   color: var(--accent);
 }
 .tm-btn.primary:hover {
-  background: rgb(90 185 252 / 20%);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 .tm-btn.solid {
   background: var(--accent);
@@ -243,7 +243,7 @@
 }
 .tm-arow[aria-current='true'] {
   background: var(--accent-soft);
-  border-color: rgb(90 185 252 / 35%);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .tm-n {
   display: flex;
@@ -377,7 +377,7 @@ textarea.tm-field {
 .tm-seg button[aria-checked='true'] {
   background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px rgb(90 185 252 / 40%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .tm-seg button[aria-disabled='true'] {
   cursor: not-allowed;

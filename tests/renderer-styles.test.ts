@@ -15,15 +15,16 @@ const rule = (sel: string): string => {
 describe('opção 1: fundos em camadas', () => {
   it('define os tokens de camada', () => {
     expect(css).toMatch(/--term:\s*#07090e;/)
-    expect(css).toMatch(/--panel:\s*#0f131c;/)
-    expect(css).toMatch(/--head:\s*#131824;/)
-    expect(css).toMatch(/--on-ic:\s*#0f131c;/)
+    expect(css).toMatch(/--panel:\s*#07080b;/)
+    expect(css).toMatch(/--surface:\s*#12141a;/)
+    expect(css).not.toMatch(/--head:/)
+    expect(css).toMatch(/--on-ic:\s*#12141a;/)
   })
 
   it('usa as camadas nos seletores que vencem', () => {
-    expect(rule('.titlebar')).toContain('background: var(--head)')
-    expect(rule('.side-head')).toContain('background: var(--head)')
-    expect(rule('.colhead')).toContain('background: var(--head)')
+    expect(rule('.titlebar')).toContain('background: var(--surface)')
+    expect(rule('.side-head')).toContain('background: var(--surface)')
+    expect(rule('.colhead')).toContain('background: var(--surface)')
     expect(rule('.side-panel')).toContain('background: var(--panel)')
     expect(rule('.col-left')).toContain('background: var(--panel)')
     expect(rule('.col-right')).toContain('background: var(--panel)')
@@ -93,5 +94,21 @@ describe('blocos móveis (CSS lido como texto; o visual não é verificado no js
   it('Cérebro mostra o conteúdo inteiro, sem limite de 220 px', () => {
     const brain = readFileSync(resolve(__dirname, '../src/renderer/src/brain/brain.css'), 'utf8')
     expect(brain).toMatch(/\.brain-panel > \.side-body\s*\{[^}]*max-height:\s*none/)
+  })
+
+  it('F0: sem cor solta fora de :root e sem --blue em uso', () => {
+    const team = readFileSync(resolve(__dirname, '../src/renderer/src/components/team.css'), 'utf8')
+    const body = css.slice(css.indexOf('\n}\n', css.indexOf(':root')))
+    for (const src of [body, team]) {
+      expect(src).not.toMatch(/#b4b2ff|rgb\(180 178 255|#2b2a6b|#222633|#ff808033|#fff5|#fffd/i)
+      expect(src).not.toMatch(/var\(--blue(-soft)?\)/)
+    }
+    expect(body).not.toContain('90,185,252')
+  })
+
+  it('F0: botão dividido Agente vence a regra do botão base e há um bloco reduced-motion', () => {
+    expect(css).toContain('.add-agent .add-agent-main {')
+    expect(css).toContain('.add-agent .add-agent-arrow {')
+    expect(css).not.toContain('animation-iteration-count: 1 !important')
   })
 })
