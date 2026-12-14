@@ -9,9 +9,11 @@ import { readLines, writeLine } from '../mcp/ndjson'
 
 export const CLI_USAGE = [
   'Uso: eclipse-code tarefa iniciar --projeto <id ou nome> --titulo "<texto>"',
-  '       [--descricao "<texto>" | --descricao -] [--depois-de <id da tarefa>] [--sem-worktree] [--json]',
+  '       [--descricao "<texto>" | --descricao -] [--depois-de <id da tarefa>]',
+  '       [--base <branch ou id da tarefa>] [--sem-worktree] [--json]',
   '  --descricao -   lê a descrição do stdin',
   '  --depois-de     a tarefa nova só começa quando essa tarefa for lançada',
+  '  --base          a tarefa nova nasce em cima dessa branch (ou da branch dessa tarefa), sem merge',
   'Precisa do Eclipse Code aberto nesta sessão gráfica.',
 ].join('\n')
 
@@ -25,6 +27,8 @@ export interface CliTaskArgs {
   worktree: boolean
   /** Id da tarefa que a nova espera. */
   depoisDe: string | undefined
+  /** Branch ou id de tarefa de onde a nova nasce. */
+  base: string | undefined
   json: boolean
   userDataDir: string | undefined
 }
@@ -36,7 +40,7 @@ export type CliParse =
 const CHROMIUM_FLAG =
   /^--(ozone-|no-sandbox|disable-|enable-|use-|force-|class|gtk-version|js-flags|inspect|remote-debugging|password-store|app-id|disk-cache)/
 
-const VALUE_FLAGS = new Set(['projeto', 'titulo', 'descricao', 'depois-de', 'user-data-dir'])
+const VALUE_FLAGS = new Set(['projeto', 'titulo', 'descricao', 'depois-de', 'base', 'user-data-dir'])
 
 /**
  * Lê process.argv. 'none' quando o subcomando `tarefa` não aparece (o app abre normal).
@@ -92,6 +96,7 @@ export function parseCliArgs(argv: readonly string[]): CliParse {
       descricao: values.get('descricao'),
       worktree: !semWorktree,
       depoisDe: values.get('depois-de')?.trim() || undefined,
+      base: values.get('base')?.trim() || undefined,
       json,
       userDataDir: values.get('user-data-dir'),
     },
@@ -129,6 +134,7 @@ async function callBridge(
     descricao?: string
     worktree: boolean
     depois_de?: string
+    base_branch?: string
   },
   timeoutMs: number,
 ): Promise<TaskData> {
@@ -214,6 +220,7 @@ export async function runCliTask(parse: CliParse, io: CliIo): Promise<number> {
         ...(descricao ? { descricao } : {}),
         worktree: args.worktree,
         ...(args.depoisDe ? { depois_de: args.depoisDe } : {}),
+        ...(args.base ? { base_branch: args.base } : {}),
       },
       io.timeoutMs ?? 120_000,
     )

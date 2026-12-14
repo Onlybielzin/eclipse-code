@@ -72,6 +72,19 @@ describe('prompts', () => {
     expect(semPapel).toContain('Tarefa: Login novo')
   })
 
+  it('Líder: tarefa empilhada recebe a linha da base, da PR e do Mover para a main', () => {
+    const com = composeLeaderPrompt({ task, cwd: '/wt/login', template: 'Lidere.', stackBase: 'feat/a' })
+    expect(com).toContain('nasceu em cima da branch feat/a')
+    expect(com).toContain('gh pr create --base feat/a')
+    expect(com).toContain('Mover para a main')
+    const sem = composeLeaderPrompt({ task, cwd: '/wt/login', template: null, stackBase: null })
+    expect(sem).not.toContain('nasceu em cima')
+    for (const prompt of [com, sem]) {
+      expect(prompt).toContain('base_branch')
+      expect(prompt).toContain('tarefa_mover_para_main')
+    }
+  })
+
   it('Líder: as duas listas de ferramentas citam avisar', () => {
     const sem = composeLeaderPrompt({ task, cwd: '/wt/login', template: null })
     const com = composeLeaderPrompt({ task, cwd: '/wt/login', template: 'Lidere.' })

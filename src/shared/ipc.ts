@@ -36,7 +36,7 @@ import {
   type BrainStatus,
   type MemoryDetail,
 } from './brain'
-import type { AgentLimitSettings } from './ports'
+import type { AgentLimitSettings, MoveToDefaultResult, StackState } from './ports'
 import { remoteSaveSchema, type RemoteStatus } from './remote'
 import type { LeaderActivityState, RunningTask } from './running'
 import type { WallSnapshot } from './wall'
@@ -140,6 +140,14 @@ export interface PickedFolder {
 
 /** Contadores de um projeto para o seletor do topo. */
 export interface TaskWaitInfo {
+  message: string
+}
+
+/** Linha de pilha da tarefa empilhada (tasks.stackInfo). message vem pronta para a tela. */
+export interface StackInfo {
+  baseBranch: string
+  defaultBranch: string
+  state: StackState
   message: string
 }
 
@@ -426,6 +434,21 @@ export const ipcCommands = {
    * o aviso de tarefa cancelada/apagada). null quando a tarefa nao espera nenhuma outra.
    */
   'tasks.waitInfo': command<TaskWaitInfo | null>()(z.object({ taskId: idSchema }).strict()),
+
+  /**
+   * Linha de pilha: null quando a tarefa nao tem worktree ou a base ja e a branch padrao. Senao
+   * { baseBranch, defaultBranch, state: aberta | na_main | sumiu, message }. Nao faz fetch.
+   */
+  'tasks.stackInfo': command<StackInfo | null>()(z.object({ taskId: idSchema }).strict()),
+  /**
+   * "Mover para a main": fetch + rebase --onto da branch padrao, sem push. Worktree com mudanca
+   * sem commit = conflict; base sumida = not_found. Conflito no rebase NAO e erro: volta
+   * { ok: false, conflicts } com a worktree como estava. Sucesso: { ok: true, target } e a
+   * baseBranch da tarefa passa a ser a branch padrao.
+   */
+  'tasks.moveToDefaultBranch': command<MoveToDefaultResult>()(
+    z.object({ taskId: idSchema }).strict(),
+  ),
 
   'subtasks.list': command<Subtask[]>()(z.object({ taskId: idSchema }).strict()),
   'subtasks.detail': command<SubtaskDetail>()(z.object({ subtaskId: idSchema }).strict()),

@@ -129,6 +129,8 @@ export function createIpcHandlers(
     'taskStatuses.update': async (input) => tasks.updateTaskStatus(input),
     'taskStatuses.delete': async (input) => tasks.deleteTaskStatus(input.id),
     'tasks.waitInfo': async (input) => coordinator.getTaskWaitInfo(input.taskId),
+    'tasks.stackInfo': (input) => coordinator.getTaskStackInfo(input.taskId),
+    'tasks.moveToDefaultBranch': (input) => coordinator.moveTaskToDefaultBranch(input.taskId),
 
     'subtasks.list': async (input) => tasks.listSubtasks(input.taskId),
     'subtasks.detail': async (input) => tasks.getSubtaskDetail(input.subtaskId),

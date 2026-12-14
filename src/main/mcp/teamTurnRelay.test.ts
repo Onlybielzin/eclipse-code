@@ -244,6 +244,7 @@ describe('aviso de subtarefa que o Lider ja viu', () => {
       answerSubtask: vi.fn(),
       cancelSubtask: vi.fn(),
       createTask: vi.fn(),
+      moveTaskToDefaultBranch: vi.fn(),
     }
     const handler = createMcpToolHandler({ tasks, actions, notices: team })
     return { tasks, team, handler, sent }

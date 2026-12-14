@@ -51,6 +51,16 @@ export const MCP_WAIT_MAX_SECONDS = 1_800
 /** Limite do texto da ferramenta avisar. */
 export const MAX_NOTICE_CHARS = 300
 
+const baseBranchSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(255)
+  .optional()
+  .describe(
+    'Nome de uma branch OU id de outra tarefa (usa a branch dela). A tarefa nova nasce em cima dela, sem merge. Padrão: a branch padrão do projeto.',
+  )
+
 export const mcpToolInputSchemas = {
   /** Lider: cria subtarefa "na fila" e abre o membro do papel. */
   subtarefa_criar: z
@@ -170,8 +180,11 @@ export const mcpToolInputSchemas = {
         .describe(
           'Id de outra tarefa. A nova só começa (e o Líder dela só abre) quando essa subir; se já subiu, começa na hora.',
         ),
+      base_branch: baseBranchSchema,
     })
     .strict(),
+  /** Lider: passa a branch da propria tarefa (empilhada) para cima da branch padrao. Sem push. */
+  tarefa_mover_para_main: z.object({}).strict(),
 } as const
 
 export type McpToolName = keyof typeof mcpToolInputSchemas
@@ -192,6 +205,7 @@ export const MCP_TOOL_ROLES: Record<McpToolName, readonly McpCallerRole[]> = {
   avisar: ['leader'],
   tarefa_renomear: ['leader'],
   tarefa_iniciar: ['leader'],
+  tarefa_mover_para_main: ['leader'],
 }
 
 export const MCP_TOOL_DESCRIPTIONS: Record<McpToolName, string> = {
@@ -213,7 +227,9 @@ export const MCP_TOOL_DESCRIPTIONS: Record<McpToolName, string> = {
     'Mostra um aviso rápido ao usuário (até 300 letras). Use quando terminar algo que ele precisa ver.',
   tarefa_renomear: 'Troca o nome curto da tarefa mostrado na lista. O pedido original não muda.',
   tarefa_iniciar:
-    'Cria uma tarefa com Líder e time no projeto indicado (id ou nome), com pedido e descrição opcional. O Líder dela começa sozinho e roda o pedido, sem esperar o usuário. Com depois_de (id de outra tarefa), a nova fica em "Esperando outra" e só começa quando essa tarefa for lançada.',
+    'Cria uma tarefa com Líder e time no projeto indicado (id ou nome), com pedido e descrição opcional. O Líder dela começa sozinho e roda o pedido, sem esperar o usuário. Com depois_de (id de outra tarefa), a nova fica em "Esperando outra" e só começa quando essa tarefa for lançada. Com base_branch (nome de branch ou id de outra tarefa), a nova nasce em cima dessa branch, sem merge (tarefa empilhada).',
+  tarefa_mover_para_main:
+    'Passa a branch desta tarefa para cima da branch padrão (git fetch e rebase), depois que a branch base entrou nela. Recusa com mudança sem commit; em conflito desfaz tudo e lista os arquivos. Não faz push nem edita a PR.',
 }
 
 export function isMcpToolName(value: unknown): value is McpToolName {
@@ -288,6 +304,7 @@ export const mcpBridgeRequestSchema = z.discriminatedUnion('method', [
           descricao: z.string().max(MAX_DESCRIPTION_CHARS).optional(),
           worktree: z.boolean(),
           depois_de: idSchema.optional(),
+          base_branch: z.string().trim().min(1).max(255).optional(),
         })
         .strict(),
     })

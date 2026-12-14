@@ -924,3 +924,22 @@ describe('nome da tarefa', () => {
     expect(service.getTask(fx.task.id).name).toBe('Corrigir login')
   })
 })
+
+describe('setTaskBaseBranch', () => {
+  it('troca a branch de origem, emite task.upserted e não mexe no resto', () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    const events: string[] = []
+    service.subscribe((env) => events.push(env.event.type))
+    const moved = service.setTaskBaseBranch(fx.task.id, 'main')
+    expect(moved).toMatchObject({ baseBranch: 'main', branch: fx.task.branch, name: fx.task.name })
+    expect(service.getTask(fx.task.id).baseBranch).toBe('main')
+    expect(events).toEqual(['task.upserted'])
+  })
+
+  it('branch em branco falha', () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    expect(errorCode(() => service.setTaskBaseBranch(fx.task.id, '  '))).toBe('invalid_input')
+  })
+})

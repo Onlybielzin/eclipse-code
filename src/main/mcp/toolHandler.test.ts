@@ -21,7 +21,9 @@ function setup() {
       title: input.title,
       name: input.title,
       branch: input.useWorktree ? 'eclipse/nova' : null,
+      baseBranch: input.baseBranch ?? 'main',
     })),
+    moveTaskToDefaultBranch: vi.fn(async () => ({ ok: true as const, target: 'origin/main' })),
   }
   const alerts = { publish: vi.fn() }
   const handler = createMcpToolHandler({ tasks, actions, alerts })
@@ -43,6 +45,7 @@ describe('autorizacao pelo papel do token', () => {
       'tarefa_concluir',
       'tarefa_renomear',
       'tarefa_iniciar',
+      'tarefa_mover_para_main',
       'avisar',
     ] as const) {
       await expect(handler.callTool(member, name, {})).rejects.toMatchObject({ code: 'forbidden' })
@@ -184,6 +187,7 @@ describe('tarefa_iniciar', () => {
       nome: 'Ajustar o login',
       branch: 'eclipse/nova',
       depois_de: null,
+      base_branch: 'main',
       aguardando: false,
     })
   })
@@ -218,6 +222,48 @@ describe('tarefa_iniciar', () => {
       expect.objectContaining({ projectId: 'proj1', useWorktree: false }),
     )
     expect(result.data).toMatchObject({ branch: null })
+  })
+
+  it('base_branch com nome de branch: repassa ao createTask e devolve no data', async () => {
+    const { handler, actions } = setup()
+    const result = await handler.callTool(leader, 'tarefa_iniciar', {
+      projeto: 'proj1',
+      pedido: 'B',
+      base_branch: 'feat/a',
+    })
+    expect(actions.createTask).toHaveBeenCalledWith(expect.objectContaining({ baseBranch: 'feat/a' }))
+    expect(result.data).toMatchObject({ base_branch: 'feat/a' })
+  })
+
+  it('base_branch com id de tarefa: usa a branch dela', async () => {
+    const { handler, actions } = setup()
+    const result = await handler.callTool(leader, 'tarefa_iniciar', {
+      projeto: 'proj1',
+      pedido: 'B',
+      base_branch: 'task1',
+    })
+    expect(actions.createTask).toHaveBeenCalledWith(expect.objectContaining({ baseBranch: 'eclipse/x' }))
+    expect(result.data).toMatchObject({ base_branch: 'eclipse/x' })
+  })
+
+  it('base_branch com id de tarefa sem branch: erro claro e nao cria nada', async () => {
+    const { handler, actions, tasks } = setup()
+    const original = tasks.getTask('task1')
+    vi.spyOn(tasks, 'getTask').mockImplementation(() => ({ ...original, branch: null, name: 'Sem branch' }))
+    await expect(
+      handler.callTool(leader, 'tarefa_iniciar', { projeto: 'proj1', pedido: 'B', base_branch: 'task1' }),
+    ).rejects.toMatchObject({
+      code: 'invalid_input',
+      message: 'A tarefa "Sem branch" não tem branch: ela roda sem worktree. Passe o nome de uma branch.',
+    })
+    expect(actions.createTask).not.toHaveBeenCalled()
+  })
+
+  it('sem base_branch o data devolve a branch de origem da tarefa criada', async () => {
+    const { handler, actions } = setup()
+    const result = await handler.callTool(leader, 'tarefa_iniciar', { projeto: 'proj1', pedido: 'B' })
+    expect(actions.createTask).toHaveBeenCalledWith(expect.not.objectContaining({ baseBranch: expect.anything() }))
+    expect(result.data).toMatchObject({ base_branch: 'main' })
   })
 
   it('depois_de valido: repassa o id e avisa que a tarefa espera', async () => {
@@ -474,5 +520,25 @@ describe('subtarefas_esperar', () => {
     await expect(
       handler.callTool(leader, 'subtarefas_esperar', { subtarefa_ids: ['alheia'] }),
     ).rejects.toMatchObject({ code: 'not_found' })
+  })
+})
+
+describe('tarefa_mover_para_main', () => {
+  it('Líder move a própria tarefa e o texto diz onde ela parou', async () => {
+    const { handler, actions } = setup()
+    const result = await handler.callTool(leader, 'tarefa_mover_para_main', {})
+    expect(actions.moveTaskToDefaultBranch).toHaveBeenCalledWith('task1')
+    expect(result.isError).toBeFalsy()
+    expect(result.text).toContain('origin/main')
+    expect(result.data).toMatchObject({ ok: true, destino: 'origin/main' })
+  })
+
+  it('conflito: devolve os arquivos e marca erro', async () => {
+    const { handler, actions } = setup()
+    vi.mocked(actions.moveTaskToDefaultBranch).mockResolvedValueOnce({ ok: false, conflicts: ['a.ts'] })
+    const result = await handler.callTool(leader, 'tarefa_mover_para_main', {})
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('a.ts')
+    expect(result.data).toMatchObject({ ok: false, conflitos: ['a.ts'] })
   })
 })

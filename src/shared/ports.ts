@@ -364,6 +364,8 @@ export interface TaskService {
   deleteTaskStatus(id: string): void
   /** Troca o nome curto mostrado na tela (title nao muda). Nome vazio = 'invalid_input'. */
   renameTask(id: TaskId, name: string): Task
+  /** Muda a branch de origem da tarefa (depois de mover para a branch padrao). Em branco = 'invalid_input'. */
+  setTaskBaseBranch(id: TaskId, baseBranch: string): Task
   /** Lider ou membro comecou a trabalhar: a_fazer | em_revisao -> em_andamento. */
   markTaskWorkStarted(id: TaskId): Task
   /** Conta como atividade: so avanca o updatedAt (status e arquivamento ficam). */
@@ -789,6 +791,12 @@ export interface CreateWorktreeRequest {
   baseBranch?: string | undefined
 }
 
+/** Estado da base de uma tarefa empilhada (tasks.stackInfo). */
+export type StackState = 'aberta' | 'na_main' | 'sumiu'
+
+/** Resultado de mover a branch da tarefa para cima da branch padrao. target = onde ela foi parar. */
+export type MoveToDefaultResult = { ok: true; target: string } | { ok: false; conflicts: string[] }
+
 export interface WorktreeService {
   isGitRepository(path: string): Promise<boolean>
   /** git init + commit inicial vazio (a worktree precisa de HEAD). Se ja e repositorio, nao faz nada. */
@@ -813,6 +821,18 @@ export interface WorktreeService {
    * Erro do git vira DomainError.
    */
   fastForwardToBase(request: { worktreePath: string; baseBranch: string }): Promise<boolean>
+  /** aberta, na_main (a base e ancestral da branch padrao) ou sumiu (nem local nem origin). Nao faz fetch. */
+  stackState(request: { cwd: string; baseBranch: string; defaultBranch: string }): Promise<StackState>
+  /**
+   * Passa a branch da worktree para cima da branch padrao (fetch, rebase --onto, sem push).
+   * Worktree com mudanca sem commit: DomainError 'conflict'. Base sumida: 'not_found'.
+   * Conflito: aborta o rebase, a worktree fica como estava e devolve { ok: false, conflicts }.
+   */
+  moveToDefaultBranch(request: {
+    worktreePath: string
+    baseBranch: string
+    defaultBranch: string
+  }): Promise<MoveToDefaultResult>
 }
 
 // ---------------------------------------------------------------------------

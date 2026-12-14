@@ -132,6 +132,12 @@ export function createFakeTaskService(): FakeTaskService {
       emit({ type: 'task.upserted', task })
       return task
     },
+    setTaskBaseBranch(id, baseBranch) {
+      if (id !== task.id) throw new DomainError('not_found', 'tarefa')
+      task = { ...task, baseBranch }
+      emit({ type: 'task.upserted', task })
+      return task
+    },
     listTaskStatuses: () => [],
     listProjects: () => [
       { id: 'proj1', name: 'Eclipse Code', rootPath: '/tmp/p1', textColor: null, bgColor: null, createdAt: 1, updatedAt: 1 },

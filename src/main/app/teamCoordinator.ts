@@ -58,7 +58,7 @@ import {
   type UserQuestion,
 } from '@shared/domain'
 import type { LeaderActivityState } from '@shared/running'
-import type { LeaderContextUsage, TaskWaitInfo, TerminalAttachResult } from '@shared/ipc'
+import type { LeaderContextUsage, StackInfo, TaskWaitInfo, TerminalAttachResult } from '@shared/ipc'
 import type { McpCaller, McpCliTaskInput, McpToolName, McpToolResult } from '@shared/mcp'
 import type {
   AgentLimits,
@@ -71,6 +71,8 @@ import type {
   PtyHost,
   TeamCoordinator,
   Unsubscribe,
+  MoveToDefaultResult,
+  StackState,
   WorktreeService,
 } from '@shared/ports'
 import { describeTaskWait, releasesWaitingTasks } from '@shared/taskWorkflow'
@@ -222,6 +224,12 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     (event: { sessionId: SessionId; exitCode: number | null; signal: string | null }) => void
   >()
   private readonly releasing = new Set<TaskId>()
+  /**
+   * Ultimo estado de pilha avisado por tarefa ("base:estado"), para um aviso por mudanca.
+   * shortcut: so em memoria; ao reabrir o app a tarefa na_main/sumiu avisa de novo uma vez.
+   * Guardar no banco quando esse aviso repetido incomodar.
+   */
+  private readonly stackNotified = new Map<TaskId, string>()
   /** Lideres ACP com turno em curso (marcado de forma sincrona: a fila nao abre dois turnos). */
   private readonly leaderBusy = new Set<SessionId>()
   /** Lideres ACP abrindo: a saida do processo da tentativa de retomada nao encerra a sessao. */
@@ -637,7 +645,111 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         }
       }
     }
+    await this.checkStackedTasks()
     return released
+  }
+
+  /** A branch padrao do projeto, ou null se nao da para saber. */
+  private async defaultBranchOf(task: Task): Promise<string | null> {
+    try {
+      return await this.worktrees.getDefaultBranch(this.tasks.getProject(task.projectId).rootPath)
+    } catch {
+      return null
+    }
+  }
+
+  /** A branch de origem da tarefa quando ela e outra que a padrao (tarefa empilhada); senao null. */
+  private async stackBaseOf(task: Task): Promise<string | null> {
+    if (!task.worktreePath || !task.baseBranch) return null
+    const defaultBranch = await this.defaultBranchOf(task)
+    return defaultBranch && defaultBranch !== task.baseBranch ? task.baseBranch : null
+  }
+
+  /** Linha de pilha da tela (tasks.stackInfo); null se a tarefa nao e empilhada. */
+  async getTaskStackInfo(taskId: TaskId): Promise<StackInfo | null> {
+    const task = this.tasks.getTask(taskId)
+    if (task.status !== 'open' || !task.worktreePath) return null
+    const baseBranch = await this.stackBaseOf(task)
+    const defaultBranch = baseBranch ? await this.defaultBranchOf(task) : null
+    if (!baseBranch || !defaultBranch) return null
+    try {
+      const state = await this.worktrees.stackState({
+        cwd: task.worktreePath,
+        baseBranch,
+        defaultBranch,
+      })
+      return { baseBranch, defaultBranch, state, message: describeStack(baseBranch, defaultBranch, state) }
+    } catch (error) {
+      // Worktree apagada ou git fora do ar: sem linha, a tela segue sem ela.
+      this.log.warn('estado da pilha indisponível', { taskId, error: errorMessage(error) })
+      return null
+    }
+  }
+
+  /**
+   * Quando a base de uma tarefa empilhada entra na main ou some, avisa o Lider e a tela uma vez
+   * por mudanca. Roda junto da checagem de depois_de.
+   */
+  private async checkStackedTasks(): Promise<void> {
+    for (const project of this.tasks.listProjects()) {
+      for (const listed of this.tasks.listTasks(project.id, { includeArchived: false })) {
+        try {
+          if (this.shuttingDown) return
+          const task = this.findTask(listed.id)
+          const info = task ? await this.getTaskStackInfo(listed.id) : null
+          if (!task || !info) {
+            this.stackNotified.delete(listed.id)
+            continue
+          }
+          const key = `${info.baseBranch}:${info.state}`
+          const last = this.stackNotified.get(task.id)
+          this.stackNotified.set(task.id, key)
+          if (info.state === 'aberta' || last === key) continue
+          this.deps.leaderNotices.notify(
+            task.id,
+            `[eclipse] ${info.message} O vings decide quando mover; não faça isso sozinho.`,
+          )
+          this.deps.alerts?.publish(task.id, `${task.name}: ${info.message}`)
+        } catch (error) {
+          this.log.warn('checar tarefa empilhada falhou', {
+            taskId: listed.id,
+            error: errorMessage(error),
+          })
+        }
+      }
+    }
+  }
+
+  /**
+   * "Mover para a main": passa a branch da tarefa para cima da branch padrao (fetch e rebase,
+   * sem push). Em conflito devolve { ok: false } e nada muda. Sucesso: a base da tarefa vira a
+   * branch padrao e o Lider recebe o aviso de como subir (o vings manda).
+   */
+  async moveTaskToDefaultBranch(taskId: TaskId): Promise<MoveToDefaultResult> {
+    const task = this.tasks.getTask(taskId)
+    if (task.status !== 'open' || !task.worktreePath || !task.baseBranch) {
+      throw new DomainError('invalid_input', 'A tarefa não tem worktree com branch de origem.')
+    }
+    const defaultBranch = await this.defaultBranchOf(task)
+    if (!defaultBranch) {
+      throw new DomainError('invalid_input', 'Não foi possível descobrir a branch padrão do projeto.')
+    }
+    if (task.baseBranch === defaultBranch) {
+      throw new DomainError('invalid_input', `A tarefa já está em cima da ${defaultBranch}.`)
+    }
+    const result = await this.worktrees.moveToDefaultBranch({
+      worktreePath: task.worktreePath,
+      baseBranch: task.baseBranch,
+      defaultBranch,
+    })
+    if (!result.ok) return result
+    this.tasks.setTaskBaseBranch(task.id, defaultBranch)
+    this.stackNotified.delete(task.id)
+    this.deps.leaderNotices.notify(
+      task.id,
+      `[eclipse] A branch foi movida para cima de ${result.target}. Quando o vings mandar: git push --force-with-lease e gh pr edit --base ${defaultBranch}. Não faça isso antes.`,
+    )
+    return result
   }
 
   /** A B pode sair da espera agora: aberta, esperando_outra e a A ainda subiu ou lancada. */
@@ -845,7 +957,12 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const leaderPrompt =
       task.kind === 'solo' && !role
         ? null
-        : composeLeaderPrompt({ task, cwd, template: role?.promptTemplate ?? null })
+        : composeLeaderPrompt({
+            task,
+            cwd,
+            template: role?.promptTemplate ?? null,
+            stackBase: await this.stackBaseOf(task),
+          })
     let launched
     try {
       launched = await this.leader.launcher.launch({
@@ -1048,7 +1165,12 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       model: role?.model ?? null,
       cwd,
       access: role?.access ?? 'full',
-      systemPrompt: composeLeaderPrompt({ task, cwd, template: role?.promptTemplate ?? null }),
+      systemPrompt: composeLeaderPrompt({
+        task,
+        cwd,
+        template: role?.promptTemplate ?? null,
+        stackBase: await this.stackBaseOf(task),
+      }),
       mcpServer: this.bridge.launchSpec(token),
       // Mesmo ambiente do Lider no pty (leader/commands.ts): lista de tarefas e prazo do MCP.
       env: {
@@ -1910,6 +2032,13 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       return null
     }
   }
+}
+
+/** Texto da linha de pilha (tasks.stackInfo e aviso ao Lider). */
+function describeStack(base: string, defaultBranch: string, state: StackState): string {
+  if (state === 'na_main') return `A branch ${base} entrou na ${defaultBranch}. Use Mover para a ${defaultBranch}.`
+  if (state === 'sumiu') return `A branch ${base} não existe mais. Use Mover para a ${defaultBranch}.`
+  return `Em cima de ${base}.`
 }
 
 /**

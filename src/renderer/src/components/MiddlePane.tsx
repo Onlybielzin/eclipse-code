@@ -22,6 +22,7 @@ import { FollowStar } from './FollowStar'
 import { ReviewTab } from './ReviewTab'
 import { TaskTerminalsTab } from './TaskTerminalsTab'
 import { TaskStatusMenu } from './TaskStatusMenu'
+import { TaskStackLine } from './TaskStackLine'
 import { TaskWaiting } from './TaskWaiting'
 import { useTooltip } from './tooltip'
 
@@ -288,6 +289,7 @@ export function MiddlePane() {
             </>
           )}
         </div>
+        {!full && !subtask && <TaskStackLine task={task} />}
         {!full && (
           <div className="mid-tabs" role="tablist" aria-label="Visão do meio">
             {tabs.map((t) => (

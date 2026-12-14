@@ -5567,3 +5567,42 @@ button[aria-pressed='true'] > .q-mark {
     transition: none;
   }
 }
+
+/* Linha da tarefa empilhada: em cima de qual branch ela esta e o botao de mover. */
+.stack-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  font-size: var(--t-small);
+  min-width: 0;
+}
+.stack-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.stack-msg {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.stack-line .term-confirm {
+  border-bottom: 0;
+}
+.stack-outcome {
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.stack-outcome.conflict,
+.stack-outcome.error {
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+}
+.stack-outcome ul {
+  margin: var(--sp-1) 0 0;
+  padding-left: var(--sp-4);
+}

@@ -27,6 +27,11 @@ export function taskPromptVariables(task: Task, cwd: string): PromptVariables {
   return { tarefa: task.title, worktree: cwd, branch: task.branch ?? '' }
 }
 
+const TASK_START_LINE =
+  '- tarefa_iniciar (projeto, pedido, worktree?, depois_de?, base_branch?): cria uma tarefa com Líder em outro projeto (id ou nome); o Líder dela começa sozinho. Com depois_de (id de outra tarefa), ela espera essa subir e só então começa. Com base_branch (nome de branch ou id de outra tarefa), ela nasce em cima dessa branch, sem merge.'
+const TASK_MOVE_LINE =
+  '- tarefa_mover_para_main: passa a branch desta tarefa para cima da branch padrão (fetch e rebase, sem push). Use só quando o vings pedir, depois que a branch base entrou na main.'
+
 const LEADER_TOOLS_HINT = [
   'Você é o Líder desta tarefa no Eclipse Code. Ferramentas do servidor MCP "eclipse":',
   '- subtarefa_criar (papel, titulo, instrucoes): abre um membro do time.',
@@ -35,7 +40,8 @@ const LEADER_TOOLS_HINT = [
   '- tarefa_concluir (resumo): declara a tarefa terminada.',
   '- avisar (texto): mostra um aviso rápido ao usuário, use quando terminar algo que ele precisa ver.',
   '- tarefa_renomear (nome): dê à tarefa um nome curto (até 80 letras) logo no começo; troque se o foco mudar.',
-  '- tarefa_iniciar (projeto, pedido, worktree?, depois_de?): cria uma tarefa com Líder em outro projeto (id ou nome); o Líder dela começa sozinho. Com depois_de (id de outra tarefa), ela espera essa subir e só então começa.',
+  TASK_START_LINE,
+  TASK_MOVE_LINE,
   'O app avisa quando o turno de um membro acaba: o aviso [eclipse] chega como mensagem do app.',
 ].join('\n')
 
@@ -82,7 +88,8 @@ export function leaderAppContext(withWorktree: boolean): string {
     '- Se o app reiniciar, subtarefas em andamento param e você recebe aviso: responda com',
     '  subtarefa_responder para retomar ou cancele com subtarefa_cancelar.',
     '- tarefa_renomear (nome): dê à tarefa um nome curto (até 80 letras) logo no começo; troque se o foco mudar.',
-    '- tarefa_iniciar (projeto, pedido, worktree?, depois_de?): cria uma tarefa com Líder em outro projeto (id ou nome); o Líder dela começa sozinho. Com depois_de (id de outra tarefa), ela espera essa subir e só então começa.',
+    TASK_START_LINE,
+    TASK_MOVE_LINE,
     '- avisar (texto): mostra um aviso rápido ao usuário, use quando terminar algo que ele precisa ver.',
     '- Ao terminar tudo: tarefa_concluir (resumo). A tarefa vai para "Em revisão".',
   ].join('\n')
@@ -90,17 +97,24 @@ export function leaderAppContext(withWorktree: boolean): string {
 
 export const LEADER_APP_CONTEXT = leaderAppContext(true)
 
+function leaderStackLine(base: string): string {
+  return `Esta tarefa nasceu em cima da branch ${base}, sem merge. Abra a PR com \`gh pr create --base ${base}\`. Quando a base entrar na main, o vings usa "Mover para a main" e você recebe um aviso.`
+}
+
 /** Prompt inicial do Lider: o prompt do papel com as variaveis da tarefa. */
 export function composeLeaderPrompt(input: {
   task: Task
   cwd: string
   template: string | null
+  /** Branch de onde a tarefa nasceu, quando difere da branch padrao do projeto. */
+  stackBase?: string | null
 }): string {
   const vars = taskPromptVariables(input.task, input.cwd)
   const rendered = input.template ? renderPromptTemplate(input.template, vars).trim() : ''
   const parts = [rendered || LEADER_TOOLS_HINT]
   if (!rendered.includes(input.task.title)) parts.push(`Tarefa: ${input.task.title}`)
   if (input.task.description) parts.push(`Descrição: ${input.task.description}`)
+  if (input.stackBase) parts.push(leaderStackLine(input.stackBase))
   if (input.task.name === input.task.title) parts.push(LEADER_NAME_RULE)
   if (!rendered.includes('tarefa_concluir')) parts.push(LEADER_FINISH_RULE)
   if (rendered) parts.push(leaderAppContext(input.task.worktreePath !== null))

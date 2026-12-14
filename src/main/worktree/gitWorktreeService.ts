@@ -12,6 +12,7 @@ import { DEFAULT_BRANCH_PREFIX, slugify } from '@shared/branch'
 import { DomainError } from '@shared/domain'
 import type { CreateWorktreeRequest, WorktreeInfo, WorktreeService } from '@shared/ports'
 import { fastForwardToBase } from './fastForward'
+import { moveToDefaultBranch, readStackState } from './stack'
 import {
   firstLine,
   runGit,
@@ -187,6 +188,14 @@ export class GitWorktreeService implements WorktreeService {
 
   fastForwardToBase(request: { worktreePath: string; baseBranch: string }): Promise<boolean> {
     return fastForwardToBase(request)
+  }
+
+  stackState(request: { cwd: string; baseBranch: string; defaultBranch: string }) {
+    return readStackState(request)
+  }
+
+  moveToDefaultBranch(request: { worktreePath: string; baseBranch: string; defaultBranch: string }) {
+    return moveToDefaultBranch(request)
   }
 
   async list(projectRoot: string): Promise<WorktreeInfo[]> {

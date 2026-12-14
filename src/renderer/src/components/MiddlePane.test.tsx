@@ -230,3 +230,60 @@ describe('Seguir no cabeçalho', () => {
     ).toBe('true')
   })
 })
+
+describe('Tarefa empilhada no cabeçalho', () => {
+  const info = {
+    baseBranch: 'feat/x',
+    defaultBranch: 'main',
+    state: 'aberta' as const,
+    message: 'Em cima de feat/x.',
+  }
+  function open(stack: typeof info | null) {
+    const api = new FakeApi(mockupData())
+    api.stackInfo = stack
+    render(<App store={new AppStore(api)} />)
+    return api
+  }
+
+  it('mostra a linha e o botão quando há pilha', async () => {
+    open(info)
+    fireEvent.click(await screen.findByTestId('task-t1'))
+    expect(await screen.findByText('Em cima de feat/x.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Mover para a main' })).toBeTruthy()
+  })
+
+  it('não mostra nada sem pilha', async () => {
+    open(null)
+    fireEvent.click(await screen.findByTestId('task-t1'))
+    await screen.findByTestId('mid-status')
+    expect(screen.queryByTestId('task-stack')).toBeNull()
+  })
+
+  it('confirmar chama moveToDefaultBranch, some a linha e avisa', async () => {
+    const api = open(info)
+    fireEvent.click(await screen.findByTestId('task-t1'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mover para a main' }))
+    expect(screen.getByText(/Refaz os commits desta tarefa em cima de origin\/main/)).toBeTruthy()
+    expect(api.callsTo('tasks.moveToDefaultBranch')).toHaveLength(0)
+    const bar = screen.getByRole('alertdialog')
+    fireEvent.click(within(bar).getByRole('button', { name: 'Mover para a main' }))
+    await waitFor(() =>
+      expect(api.callsTo('tasks.moveToDefaultBranch')).toEqual([{ taskId: 't1' }]),
+    )
+    expect(await screen.findByText(/Tarefa movida para origin\/main/)).toBeTruthy()
+    expect(screen.queryByText('Em cima de feat/x.')).toBeNull()
+  })
+
+  it('conflito lista os arquivos e diz que nada mudou', async () => {
+    const api = open(info)
+    api.moveResult = { ok: false, conflicts: ['src/a.ts', 'src/b.ts'] }
+    fireEvent.click(await screen.findByTestId('task-t1'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mover para a main' }))
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Mover para a main' }),
+    )
+    expect(await screen.findByText('src/a.ts')).toBeTruthy()
+    expect(screen.getByText('src/b.ts')).toBeTruthy()
+    expect(screen.getByText(/Nada mudou na worktree\. Resolva a ordem com o Líder\./)).toBeTruthy()
+  })
+})

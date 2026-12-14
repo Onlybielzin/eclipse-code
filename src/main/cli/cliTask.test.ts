@@ -30,6 +30,7 @@ describe('parseCliArgs', () => {
         descricao: undefined,
         worktree: false,
         depoisDe: undefined,
+        base: undefined,
         json: true,
         userDataDir: undefined,
       },
@@ -162,6 +163,16 @@ describe('runCliTask contra uma ponte de teste', () => {
     expect(startTaskFromCli).toHaveBeenCalledWith(expect.objectContaining({ depois_de: 'A1' }))
     expect(out.join('')).toContain('Ela começa quando a tarefa indicada em --depois-de for lançada.')
     expect(CLI_USAGE).toContain('--depois-de')
+  })
+
+  it('--base chega à ponte como base_branch e a ajuda cita a flag', async () => {
+    const code = await runCliTask(
+      run('--projeto', 'p', '--titulo', 't', '--base', 'feat/a'),
+      io(),
+    )
+    expect(code).toBe(0)
+    expect(startTaskFromCli).toHaveBeenCalledWith(expect.objectContaining({ base_branch: 'feat/a' }))
+    expect(CLI_USAGE).toContain('--base')
   })
 
   it('--depois-de com id inexistente: erro do app no stderr, código 1', async () => {

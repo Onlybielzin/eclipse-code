@@ -22,8 +22,10 @@ import type { WallSnapshot } from '@shared/wall'
 import type { RunningTask } from '@shared/running'
 import { isArchivedWorkflowStatus, taskStatusKey, type CustomStatusBehavior } from '@shared/domain'
 import { DEFAULT_STATUS_DEFS } from '../store/statusDefs'
+import type { MoveToDefaultResult } from '@shared/ports'
 import { describeTaskWait } from '@shared/taskWorkflow'
 import type {
+  StackInfo,
   TaskTerminal,
   EclipseApi,
   IpcCommandChannel,
@@ -193,6 +195,9 @@ export class FakeApi implements EclipseApi {
 
   /** Definicoes devolvidas por taskStatuses.list; create/update/delete do fake mexem aqui. */
   statusDefs: TaskStatusDefinition[] = DEFAULT_STATUS_DEFS.map((d) => ({ ...d }))
+  /** Resposta de tasks.stackInfo; null = tarefa nao empilhada. */
+  stackInfo: StackInfo | null = null
+  moveResult: MoveToDefaultResult = { ok: true, target: 'origin/main' }
 
   /** Chave do Cerebro guardada pelo fake (so o final sai em brain.status). */
   brainKey: string | null = null
@@ -555,6 +560,11 @@ export class FakeApi implements EclipseApi {
         const other = d.tasks.find((t) => t.id === current.waitForTaskId)
         return { message: describeTaskWait(other ?? null) }
       }
+      case 'tasks.stackInfo':
+        return this.stackInfo
+      case 'tasks.moveToDefaultBranch':
+        this.stackInfo = null
+        return this.moveResult
       case 'taskStatuses.list':
         return this.statusDefs.map((def) => ({
           ...def,

@@ -23,7 +23,7 @@ import {
   type McpToolName,
   type McpToolResult,
 } from '@shared/mcp'
-import type { McpToolHandler, TaskService } from '@shared/ports'
+import type { McpToolHandler, MoveToDefaultResult, TaskService } from '@shared/ports'
 
 /**
  * Operacoes com efeito fora do banco (abrir, retomar ou parar o membro). Quem
@@ -44,7 +44,10 @@ export interface McpTeamActions {
     kind: 'team'
     useWorktree: boolean
     waitForTaskId?: TaskId | undefined
+    baseBranch?: string | undefined
   }): Promise<Task>
+  /** Passa a branch da tarefa para cima da branch padrao (tarefa empilhada). */
+  moveTaskToDefaultBranch(taskId: TaskId): Promise<MoveToDefaultResult>
 }
 
 export interface McpToolHandlerDeps {
@@ -111,6 +114,23 @@ export function createMcpToolHandler(deps: McpToolHandlerDeps): DisposableMcpToo
   }
   const waiters = new Set<() => void>()
 
+  /** base_branch e o nome de uma branch ou o id de outra tarefa (usa a branch dela). */
+  const resolveBaseBranch = (value: string): string => {
+    let other: Task
+    try {
+      other = tasks.getTask(value)
+    } catch {
+      return value
+    }
+    if (!other.branch) {
+      throw new DomainError(
+        'invalid_input',
+        `A tarefa "${other.name}" não tem branch: ela roda sem worktree. Passe o nome de uma branch.`,
+      )
+    }
+    return other.branch
+  }
+
   /** Usada pelo tarefa_iniciar (Lider) e pelo comando de linha (token de CLI). */
   const startTeamTask = async (
     projeto: string,
@@ -118,6 +138,7 @@ export function createMcpToolHandler(deps: McpToolHandlerDeps): DisposableMcpToo
     description: string | undefined,
     useWorktree: boolean,
     afterTaskId?: TaskId,
+    baseInput?: string,
   ): Promise<McpToolResult> => {
     const project = findProject(tasks.listProjects(), projeto)
     let after: Task | null = null
@@ -128,6 +149,7 @@ export function createMcpToolHandler(deps: McpToolHandlerDeps): DisposableMcpToo
         throw new DomainError('not_found', `A tarefa indicada em depois_de não existe: ${afterTaskId}.`)
       }
     }
+    const baseBranch = baseInput === undefined ? undefined : resolveBaseBranch(baseInput)
     const task = await actions.createTask({
       projectId: project.id,
       title,
@@ -135,6 +157,7 @@ export function createMcpToolHandler(deps: McpToolHandlerDeps): DisposableMcpToo
       kind: 'team',
       useWorktree,
       waitForTaskId: afterTaskId,
+      ...(baseBranch ? { baseBranch } : {}),
     })
     const waiting = task.workflowStatus === 'esperando_outra'
     return {
@@ -148,6 +171,7 @@ export function createMcpToolHandler(deps: McpToolHandlerDeps): DisposableMcpToo
         nome: task.name,
         branch: task.branch,
         depois_de: afterTaskId ?? null,
+        base_branch: task.baseBranch,
         aguardando: waiting,
       },
     }
@@ -434,7 +458,32 @@ export function createMcpToolHandler(deps: McpToolHandlerDeps): DisposableMcpToo
       if (caller.role !== 'leader' || caller.subtaskId !== null) {
         throw new DomainError('forbidden', 'so o Lider inicia tarefa em outro projeto')
       }
-      return startTeamTask(input.projeto, input.pedido, input.descricao, input.worktree ?? true, input.depois_de)
+      return startTeamTask(
+        input.projeto,
+        input.pedido,
+        input.descricao,
+        input.worktree ?? true,
+        input.depois_de,
+        input.base_branch,
+      )
+    },
+
+    async tarefa_mover_para_main(caller: McpCaller): Promise<McpToolResult> {
+      if (caller.role !== 'leader' || caller.subtaskId !== null) {
+        throw new DomainError('forbidden', 'so o Lider move a branch da tarefa')
+      }
+      const result = await actions.moveTaskToDefaultBranch(caller.taskId)
+      if (!result.ok) {
+        return {
+          text: `Conflito ao mover a branch. O app desfez o rebase e a worktree ficou como estava. Arquivos em conflito: ${result.conflicts.join(', ')}. Avise o usuário; não resolva sozinho.`,
+          data: { ok: false, conflitos: result.conflicts },
+          isError: true,
+        }
+      }
+      return {
+        text: `A branch foi movida para cima de ${result.target}. Nada foi enviado: quando o usuário mandar, rode git push --force-with-lease e gh pr edit --base ${result.target.replace(/^origin\//, '')}.`,
+        data: { ok: true, destino: result.target },
+      }
     },
   } satisfies {
     [N in McpToolName]: (caller: McpCaller, input: McpToolInput<N>) => Promise<McpToolResult>
@@ -461,7 +510,14 @@ export function createMcpToolHandler(deps: McpToolHandlerDeps): DisposableMcpToo
       return fn(caller, parsed.data)
     },
     startTaskFromCli: (input) =>
-      startTeamTask(input.projeto, input.titulo, input.descricao, input.worktree, input.depois_de),
+      startTeamTask(
+        input.projeto,
+        input.titulo,
+        input.descricao,
+        input.worktree,
+        input.depois_de,
+        input.base_branch,
+      ),
     dispose() {
       for (const release of [...waiters]) release()
     },

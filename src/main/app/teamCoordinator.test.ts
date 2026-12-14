@@ -18,6 +18,8 @@ import type {
   MemberRuntime,
   MemberSessionStart,
   PtyHost,
+  MoveToDefaultResult,
+  StackState,
   WorktreeService,
 } from '@shared/ports'
 import type { LeaderModule, LeaderSessionEvent } from '../leader'
@@ -162,13 +164,26 @@ function setup(
   const removedWorktrees: string[] = []
   const createdWorktrees: unknown[] = []
   const fastForwards: { worktreePath: string; baseBranch: string }[] = []
+  const stack = {
+    state: 'aberta' as StackState,
+    moveResult: { ok: true, target: 'origin/main' } as MoveToDefaultResult,
+    moves: [] as { worktreePath: string; baseBranch: string; defaultBranch: string }[],
+  }
+  const published: { taskId: string; text: string }[] = []
   const worktrees = {
     create: async (request: unknown) => {
       createdWorktrees.push(request)
       if (!options.withWorktrees) throw new Error('create não deveria ser chamado')
       await options.createGate
       const n = createdWorktrees.length
-      return { path: `/wt/novo-${n}`, branch: `eclipse/novo-${n}`, baseBranch: 'main' }
+      const baseBranch = (request as { baseBranch?: string }).baseBranch ?? 'main'
+      return { path: `/wt/novo-${n}`, branch: `eclipse/novo-${n}`, baseBranch }
+    },
+    getDefaultBranch: async () => 'main',
+    stackState: async () => stack.state,
+    moveToDefaultBranch: async (request: (typeof stack.moves)[number]) => {
+      stack.moves.push(request)
+      return stack.moveResult
     },
     fastForwardToBase: async (request: { worktreePath: string; baseBranch: string }) => {
       fastForwards.push(request)
@@ -198,6 +213,7 @@ function setup(
     bridge,
     worktreesRoot: '/wt',
     leaderNotices: turnRelay,
+    alerts: { publish: (taskId, text) => void published.push({ taskId, text }) },
     onLeaderActivity: (taskId, activity) => activityEvents.push({ taskId, activity }),
     now: () => clock.now(),
     ...(options.taskTerminals ? { taskTerminals: options.taskTerminals } : {}),
@@ -231,6 +247,8 @@ function setup(
     removedWorktrees,
     createdWorktrees,
     fastForwards,
+    stack,
+    published,
     launches,
     killed,
     alive,
@@ -1782,5 +1800,139 @@ describe('troca do Líder entre chat e terminal', () => {
     expect(acp.starts.every((s, i) => i === 0 || s.resumeProviderSessionId === conversation)).toBe(
       true,
     )
+  })
+})
+
+describe('Tarefa empilhada (base em outra branch)', () => {
+  const createStacked = (h: ReturnType<typeof setup>) =>
+    h.coordinator.createTask({
+      projectId: h.fx.project.id,
+      title: 'B',
+      kind: 'team',
+      useWorktree: true,
+      baseBranch: 'feat/a',
+    })
+
+  /** Avisos ao Líder da tarefa: os que ainda esperam na fila e os já entregues ao Líder aberto. */
+  const notices = async (h: ReturnType<typeof setup>, taskId: string) => {
+    await h.settle()
+    return [
+      ...h.tasks.listPendingLeaderNotices(taskId).map((n) => n.text),
+      ...h.delivered.map((d) => d.text),
+    ]
+  }
+
+  it('createTask repassa a branch de origem à worktree e grava na tarefa', async () => {
+    const h = setup({ withWorktrees: true })
+    const b = await createStacked(h)
+    expect(h.createdWorktrees[0]).toMatchObject({ baseBranch: 'feat/a' })
+    expect(b.baseBranch).toBe('feat/a')
+  })
+
+  it('stackInfo: null sem worktree ou com a base igual à branch padrão', async () => {
+    const h = setup({ withWorktrees: true })
+    expect(await h.coordinator.getTaskStackInfo(h.fx.task.id)).toBeNull()
+    const semWorktree = h.tasks.createTask({
+      projectId: h.fx.project.id,
+      title: 'Sem',
+      kind: 'team',
+      worktreePath: null,
+      branch: null,
+      baseBranch: null,
+      leadRoleId: null,
+      soloProvider: null,
+    })
+    expect(await h.coordinator.getTaskStackInfo(semWorktree.id)).toBeNull()
+  })
+
+  it('stackInfo: aberta, na_main e sumiu com a frase pronta para a tela', async () => {
+    const h = setup({ withWorktrees: true })
+    const b = await createStacked(h)
+    const info = (state: StackState, message: string) => ({
+      baseBranch: 'feat/a',
+      defaultBranch: 'main',
+      state,
+      message,
+    })
+    expect(await h.coordinator.getTaskStackInfo(b.id)).toEqual(info('aberta', 'Em cima de feat/a.'))
+    h.stack.state = 'na_main'
+    expect(await h.coordinator.getTaskStackInfo(b.id)).toEqual(
+      info('na_main', 'A branch feat/a entrou na main. Use Mover para a main.'),
+    )
+    h.stack.state = 'sumiu'
+    expect(await h.coordinator.getTaskStackInfo(b.id)).toEqual(
+      info('sumiu', 'A branch feat/a não existe mais. Use Mover para a main.'),
+    )
+  })
+
+  it('mover para a main: grava a branch padrão como base e avisa o Líder sem fazer push', async () => {
+    const h = setup({ withWorktrees: true })
+    const b = await createStacked(h)
+    const result = await h.coordinator.moveTaskToDefaultBranch(b.id)
+    expect(result).toEqual({ ok: true, target: 'origin/main' })
+    expect(h.stack.moves).toEqual([
+      { worktreePath: b.worktreePath, baseBranch: 'feat/a', defaultBranch: 'main' },
+    ])
+    expect(h.tasks.getTask(b.id).baseBranch).toBe('main')
+    expect(await h.coordinator.getTaskStackInfo(b.id)).toBeNull()
+    const texts = await notices(h, b.id)
+    expect(
+      texts.some(
+        (t) =>
+          t.includes('movida para cima de origin/main') &&
+          t.includes('git push --force-with-lease') &&
+          t.includes('gh pr edit --base main'),
+      ),
+    ).toBe(true)
+  })
+
+  it('mover com conflito: a base não muda e o Líder não recebe aviso', async () => {
+    const h = setup({ withWorktrees: true })
+    const b = await createStacked(h)
+    h.stack.moveResult = { ok: false, conflicts: ['a.ts'] }
+    expect(await h.coordinator.moveTaskToDefaultBranch(b.id)).toEqual({ ok: false, conflicts: ['a.ts'] })
+    expect(h.tasks.getTask(b.id).baseBranch).toBe('feat/a')
+    expect((await notices(h, b.id)).filter((t) => t.includes('movida'))).toEqual([])
+  })
+
+  it('mover recusa tarefa sem worktree ou que já está na branch padrão', async () => {
+    const h = setup({ withWorktrees: true })
+    await expect(h.coordinator.moveTaskToDefaultBranch(h.fx.task.id)).rejects.toMatchObject({
+      code: 'invalid_input',
+    })
+    expect(h.stack.moves).toEqual([])
+  })
+
+  it('o aviso da mudança de estado sai uma vez por mudança, no Líder e na tela', async () => {
+    const h = setup({ withWorktrees: true })
+    const b = await createStacked(h)
+    await h.settle()
+    // Aberta: nada a avisar.
+    await h.coordinator.releaseWaitingTasks()
+    expect(h.published).toEqual([])
+
+    h.stack.state = 'na_main'
+    await h.coordinator.releaseWaitingTasks()
+    await h.coordinator.releaseWaitingTasks()
+    expect(h.published.filter((p) => p.taskId === b.id)).toHaveLength(1)
+    expect(h.published[0]?.text).toContain('feat/a')
+    expect(h.published[0]?.text).toContain('entrou na main')
+    expect((await notices(h, b.id)).filter((t) => t.includes('entrou na main'))).toHaveLength(1)
+
+    h.stack.state = 'sumiu'
+    await h.coordinator.releaseWaitingTasks()
+    await h.coordinator.releaseWaitingTasks()
+    expect(h.published.filter((p) => p.taskId === b.id)).toHaveLength(2)
+    expect(h.published[1]?.text).toContain('não existe mais')
+    expect((await notices(h, b.id)).filter((t) => t.includes('não existe mais'))).toHaveLength(1)
+  })
+
+  it('a subida da A dispara a checagem da B empilhada', async () => {
+    const h = setup({ withWorktrees: true })
+    const b = await createStacked(h)
+    h.stack.state = 'na_main'
+    await h.coordinator.setTaskStatus(h.fx.task.id, 'subiu')
+    await h.settle()
+    expect(h.published.filter((p) => p.taskId === b.id)).toHaveLength(1)
   })
 })

@@ -959,6 +959,17 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     })
   }
 
+  setTaskBaseBranch(id: TaskId, baseBranch: string): Task {
+    const trimmed = baseBranch.trim()
+    if (!trimmed) throw new DomainError('invalid_input', 'a branch de origem não pode ficar em branco')
+    return this.write(() => {
+      const next: Task = { ...this.getTask(id), baseBranch: trimmed, updatedAt: this.clock.now() }
+      this.store.updateTask(next)
+      this.emit({ type: 'task.upserted', task: next })
+      return next
+    })
+  }
+
   markTaskWorkStarted(id: TaskId): Task {
     return this.write(() => this.applyTaskSignal(id, 'work_started'))
   }

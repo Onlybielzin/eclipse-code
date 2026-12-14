@@ -74,6 +74,7 @@ export const REMOTE_ALLOWED_COMMANDS = [
   'tasks.setStatus',
   'taskStatuses.list',
   'tasks.waitInfo',
+  'tasks.stackInfo',
   'subtasks.list',
   'subtasks.detail',
   'activity.list',
