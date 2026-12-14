@@ -5,6 +5,7 @@ import type { ActivityPayload, LeaderActivityEvent } from '@shared/domain'
 import { AppStore } from '../store/appStore'
 import { StoreProvider } from '../store/context'
 import { FakeApi, makeSubtask, mockupData, type FakeData } from '../test/fakeApi'
+import { clockHM } from '../store/format'
 import { LeaderChat } from './LeaderChat'
 
 afterEach(cleanup)
@@ -51,6 +52,64 @@ const fromTerminal = (e: LeaderActivityEvent): LeaderActivityEvent => ({
 })
 
 const box = () => screen.getByRole('combobox', { name: 'Escreva para o Líder' })
+
+describe('LeaderChat: listra', () => {
+  it('cada mensagem do Líder e do usuário mostra o nome e a hora HH:MM', async () => {
+    const events = [prompt(1, 'Oi'), text(2, 'Olá, vou começar.'), end(3)]
+    await open(events)
+    const lead = (await screen.findByText('Olá, vou começar.')).closest('.lc-msg')!
+    expect(lead.querySelector('.lc-head b')?.textContent).toBe('Líder')
+    expect(lead.querySelector('.lc-time')?.textContent).toBe(clockHM(events[1]!.at))
+    expect(lead.querySelector('.lc-time')?.textContent).toMatch(/^\d{2}:\d{2}$/)
+    const you = screen.getByText('Oi').closest('.lc-you')!
+    expect(you.querySelector('.lc-head b')?.textContent).toBe('Você')
+    expect(you.querySelector('.lc-time')?.textContent).toBe(clockHM(events[0]!.at))
+  })
+
+  it('a mensagem do usuário fica do lado direito, sem marcador de trilho; a do Líder segue no trilho', async () => {
+    await open([prompt(1, 'Oi'), text(2, 'Olá, vou começar.'), end(3)])
+    const you = (await screen.findByText('Oi')).closest('.lc-you')!
+    expect(you.getAttribute('data-side')).toBe('end')
+    expect(you.classList.contains('lc-msg')).toBe(false)
+    expect(you.querySelector('.lc-time')?.closest('.lc-head')).not.toBeNull()
+    const lead = screen.getByText('Olá, vou começar.').closest('.lc-msg')!
+    expect(lead.classList.contains('lc-lead')).toBe(true)
+    expect(lead.hasAttribute('data-side')).toBe(false)
+  })
+
+  it('cartões de subtarefa seguidos ficam na mesma grade; aviso e ferramenta ficam fora', async () => {
+    const card = (id: number, c: string, titulo: string) => [
+      ev(id, {
+        kind: 'tool_call',
+        toolCallId: c,
+        title: 'mcp__eclipse__subtarefa_criar',
+        toolKind: 'other',
+        status: 'completed',
+        input: { papel: 'Dev', titulo, instrucoes: 'x' },
+      }),
+    ]
+    await open([
+      text(1, 'Plano'),
+      ...card(2, 'a', 'Parte A'),
+      ...card(3, 'b', 'Parte B'),
+      text(4, 'Depois'),
+      ...card(5, 'c', 'Parte C'),
+      end(6),
+    ])
+    const grids = await screen
+      .findAllByTestId('mcp-subtask')
+      .then(() => document.querySelectorAll('.lc-cards'))
+    expect(grids).toHaveLength(2)
+    expect(grids[0]!.querySelectorAll('[data-testid="mcp-subtask"]')).toHaveLength(2)
+    expect(grids[1]!.querySelectorAll('[data-testid="mcp-subtask"]')).toHaveLength(1)
+  })
+
+  it('conversa vazia não desenha o trilho', async () => {
+    await open([])
+    expect(await screen.findByText('O Líder ainda não começou.')).toBeTruthy()
+    expect(document.querySelector('.lc-col')?.getAttribute('data-rail')).toBe('false')
+  })
+})
 
 describe('LeaderChat: conversa', () => {
   it('mostra o prompt do usuário, o aviso [eclipse] e o texto do Líder', async () => {
@@ -139,7 +198,9 @@ describe('LeaderChat: conversa', () => {
     )
     const card = await screen.findByTestId('mcp-subtask')
     const n = data.subtasks.filter((s) => s.taskId === 't1').length
-    expect(card.textContent).toContain(`Abriu a parte ${n} para Dev: Filtro por categoria`)
+    expect(card.querySelector('.lc-role')?.textContent).toBe('Dev')
+    expect(card.querySelector('.lc-part')?.textContent).toBe(`Parte ${n}`)
+    expect(card.querySelector('.lc-card-title')?.textContent).toBe('Filtro por categoria')
     expect(card.textContent).toContain('pronto')
   })
 
@@ -186,7 +247,7 @@ describe('LeaderChat: conversa', () => {
     expect(card.textContent).toContain('pronto')
     expect(card.textContent).not.toContain('falhou')
     const n = data.subtasks.filter((s) => s.taskId === 't1').length + 1
-    expect(card.textContent).toContain(`Abriu a parte ${n} para`)
+    expect(card.querySelector('.lc-part')?.textContent).toBe(`Parte ${n}`)
   })
 
   it('chamada que falhou mostra "não abriu" e não consome número', async () => {
@@ -209,7 +270,7 @@ describe('LeaderChat: conversa', () => {
     )
     const cards = await screen.findAllByTestId('mcp-subtask')
     expect(cards[0]!.textContent).toContain('não abriu')
-    expect(cards[1]!.textContent).toContain(`Abriu a parte ${mine + 1} para`)
+    expect(cards[1]!.querySelector('.lc-part')?.textContent).toBe(`Parte ${mine + 1}`)
   })
 
   // Payloads reais gravados em leader_activity: o tool_call vem com input vazio.
@@ -256,7 +317,10 @@ describe('LeaderChat: conversa', () => {
       },
     )
     const card = await screen.findByTestId('mcp-subtask')
-    expect(card.textContent).toContain('para Dev: Criar src/calc.js e src/calc.test.js')
+    expect(card.querySelector('.lc-role')?.textContent).toBe('Dev')
+    expect(card.querySelector('.lc-card-title')?.textContent).toBe(
+      'Criar src/calc.js e src/calc.test.js',
+    )
     expect(card.textContent).not.toContain('sem título')
     const badge = card.querySelector('.lc-card-state')!
     expect(badge.textContent?.trim()).toBe('na fila')

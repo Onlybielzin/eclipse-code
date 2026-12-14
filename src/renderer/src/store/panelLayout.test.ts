@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_LAYOUT,
   isLastInColumn,
+  dropIndex,
+  moveTo,
   moveToSide,
   moveWithin,
   normalizeLayout,
@@ -65,5 +67,68 @@ describe('alça de altura', () => {
     expect(resizeSign('ArrowDown', true)).toBe(-1)
     expect(resizeSign('ArrowDown', false)).toBe(1)
     expect(resizeSign('ArrowUp', false)).toBe(-1)
+  })
+})
+
+describe('moveTo', () => {
+  const l: PanelLayout = DEFAULT_LAYOUT
+  it('leva para o meio da outra coluna', () => {
+    const out = moveTo(l, 'shortcuts', 'left', 1)
+    expect(out.left).toEqual(['tasks', 'shortcuts', 'running'])
+    expect(out.right).toEqual(['subtasks', 'brain'])
+    expect(normalizeLayout(out)).toEqual(out)
+  })
+  it('índice no fim e além do fim põem o bloco por último', () => {
+    expect(moveTo(l, 'tasks', 'right', 3).right).toEqual([
+      'subtasks',
+      'shortcuts',
+      'brain',
+      'tasks',
+    ])
+    expect(moveTo(l, 'tasks', 'right', 99).right).toEqual([
+      'subtasks',
+      'shortcuts',
+      'brain',
+      'tasks',
+    ])
+    expect(moveTo(l, 'tasks', 'left', 99).left).toEqual(['running', 'tasks'])
+  })
+  it('índice negativo vale o topo', () => {
+    expect(moveTo(l, 'brain', 'right', -4).right).toEqual(['brain', 'subtasks', 'shortcuts'])
+  })
+  it('na mesma coluna, o índice é a posição final', () => {
+    expect(moveTo(l, 'subtasks', 'right', 2).right).toEqual(['shortcuts', 'brain', 'subtasks'])
+    expect(moveTo(l, 'brain', 'right', 0).right).toEqual(['brain', 'subtasks', 'shortcuts'])
+  })
+  it('mesma posição devolve o mesmo layout', () => {
+    expect(moveTo(l, 'shortcuts', 'right', 1)).toBe(l)
+    expect(moveTo(l, 'brain', 'right', 99)).toBe(l)
+  })
+  it('coluna vazia recebe o bloco; a de origem pode esvaziar', () => {
+    const one: PanelLayout = {
+      left: [],
+      right: ['tasks', 'running', 'subtasks', 'shortcuts', 'brain'],
+    }
+    expect(moveTo(one, 'brain', 'left', 0)).toEqual({
+      left: ['brain'],
+      right: ['tasks', 'running', 'subtasks', 'shortcuts'],
+    })
+    const out = moveTo(
+      { left: ['tasks'], right: ['running', 'subtasks', 'shortcuts', 'brain'] },
+      'tasks',
+      'right',
+      0,
+    )
+    expect(out.left).toEqual([])
+    expect(normalizeLayout(out)).toEqual(out)
+  })
+})
+
+describe('dropIndex', () => {
+  it('conta quantos blocos (sem o arrastado) ficam acima do ponteiro', () => {
+    expect(dropIndex([50, 150, 250], 10)).toBe(0)
+    expect(dropIndex([50, 150, 250], 100)).toBe(1)
+    expect(dropIndex([50, 150, 250], 900)).toBe(3)
+    expect(dropIndex([], 5)).toBe(0)
   })
 })

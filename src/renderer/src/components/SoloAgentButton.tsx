@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { PROVIDER_LABELS, PROVIDERS, type Provider } from '@shared/domain'
 import { readPref, savePref } from '../brain/prefs'
 import { useAppState, useStore } from '../store/context'
+import { AgentIcon, ChevronDownIcon } from './icons'
+import { useTooltip } from './tooltip'
 
 export const SOLO_PROVIDER_KEY = 'eclipse.soloProvider'
 
@@ -16,6 +18,13 @@ export function SoloAgentButton() {
   )
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
+  // Botão desabilitado não recebe hover: a dica fica no invólucro e, sem projeto, diz o motivo.
+  const startTip = useTooltip(
+    projectId === null
+      ? 'Selecione um projeto para abrir um agente'
+      : `Abre o ${PROVIDER_LABELS[provider]} na hora, sem perguntas`,
+    { focusable: false, placement: 'bottom' },
+  )
   const [pos, setPos] = useState<CSSProperties>({})
   const arrowRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -73,26 +82,29 @@ export function SoloAgentButton() {
 
   return (
     <span className="add-agent">
-      <button
-        type="button"
-        className="primary add-task add-agent-main"
-        disabled={projectId === null || busy}
-        title={`Abre o ${PROVIDER_LABELS[provider]} na hora, sem perguntas`}
-        onClick={() => void start()}
-      >
-        + agente
-      </button>
+      <span className="add-agent-main-wrap" {...startTip.props}>
+        <button
+          type="button"
+          className="ui-btn hd-btn add-agent-main"
+          aria-label="+ agente"
+          disabled={projectId === null || busy}
+          onClick={() => void start()}
+        >
+          <AgentIcon size={14} />
+        </button>
+        {startTip.tip}
+      </span>
       <button
         type="button"
         ref={arrowRef}
-        className="primary add-task add-agent-arrow"
+        className="ui-btn hd-btn add-agent-arrow"
         disabled={projectId === null}
         aria-label="Escolher agente padrão"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={toggle}
       >
-        ⌄
+        <ChevronDownIcon size={12} />
       </button>
       {open && (
         <div

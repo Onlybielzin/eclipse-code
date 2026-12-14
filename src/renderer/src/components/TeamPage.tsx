@@ -8,6 +8,7 @@ import {
 } from '@shared/domain'
 import { sortTeamRoles } from '../store/format'
 import {
+  agentInitial,
   buildActiveNow,
   draftFromRole,
   emptyDraft,
@@ -249,12 +250,7 @@ export function TeamPage() {
           Time do projeto <span>{projectName}</span>
         </h1>
         {!readOnly && (
-          <button
-            type="button"
-            className="tm-btn primary"
-            style={{ marginLeft: 'auto' }}
-            onClick={() => go({ kind: 'new' })}
-          >
+          <button type="button" className="primary tm-new" onClick={() => go({ kind: 'new' })}>
             <PlusIcon />
             Novo agente
           </button>
@@ -318,9 +314,16 @@ export function TeamPage() {
               data-testid={`team-agent-${r.id}`}
               onClick={() => r.id !== selected && go({ kind: 'role', id: r.id })}
             >
+              <span className="tm-av" aria-hidden="true">
+                {agentInitial(r.name)}
+              </span>
               <span className="tm-n">
-                {r.name}
-                {r.isLead && <span className="tm-tag">Líder</span>}
+                <span className="tm-name">{r.name}</span>
+                {r.isLead && (
+                  <span className="ui-badge tm-tag" data-tone="violet">
+                    Líder
+                  </span>
+                )}
                 {active.busyRoleIds.has(r.id) && (
                   <>
                     <i className="ic st-working tm-busy" aria-hidden="true" />
@@ -467,7 +470,7 @@ export function TeamPage() {
                     <>
                       <button
                         type="button"
-                        className="tm-btn danger"
+                        className="danger"
                         aria-disabled={role.isLead || undefined}
                         aria-describedby={role.isLead ? 'tm-keep' : undefined}
                         onClick={() => !role.isLead && setRemoving(true)}
@@ -485,7 +488,7 @@ export function TeamPage() {
                   {!dirty && <span className="tm-reason">{noChange}</span>}
                   <button
                     type="button"
-                    className="tm-btn"
+                    className="ui-btn"
                     disabled={!dirty || saving}
                     onClick={() => show(selected)}
                   >
@@ -493,7 +496,7 @@ export function TeamPage() {
                   </button>
                   <button
                     type="button"
-                    className="tm-btn primary"
+                    className="primary"
                     disabled={!dirty || saving}
                     onClick={() => void save()}
                   >

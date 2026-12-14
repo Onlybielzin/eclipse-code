@@ -195,15 +195,6 @@ export function subtaskRowLabel(sub: Subtask): string {
   return SUBTASK_STATE_LABELS[sub.state]
 }
 
-/** Tempo curto da linha de tarefa: "agora", "3m", "1h", "2d". */
-export function formatShortElapsed(fromMs: number, toMs: number): string {
-  const min = Math.max(0, Math.floor((toMs - fromMs) / 60_000))
-  if (min < 1) return 'agora'
-  if (min < 60) return `${min}m`
-  if (min < 1440) return `${Math.floor(min / 60)}h`
-  return `${Math.floor(min / 1440)}d`
-}
-
 /** Ordem e rotulos (singular, plural) da linha de resumo das subtarefas. */
 const SUMMARY_PARTS: readonly [SubtaskState, string, string][] = [
   ['completed', 'pronta', 'prontas'],
@@ -222,4 +213,30 @@ export function subtaskSummary(subtasks: readonly Subtask[], nowMs: number): str
   })
   const total = subtasks.reduce((sum, s) => sum + ((s.finishedAt ?? nowMs) - s.createdAt), 0)
   return [...parts, formatElapsed(0, total)].join(' · ')
+}
+
+/** Tempo da tarefa no cartão: "agora", "3 min", "1 h", "2 d". */
+export function formatTaskAge(fromMs: number, toMs: number): string {
+  const min = Math.max(0, Math.floor((toMs - fromMs) / 60_000))
+  if (!(min >= 1)) return 'agora' // cobre NaN
+  if (min < 60) return `${min} min`
+  if (min < 1440) return `${Math.floor(min / 60)} h`
+  return `${Math.floor(min / 1440)} d`
+}
+
+/** Subtarefas prontas sobre o total da tarefa ("1/4"); 0/0 quando não há subtarefa. */
+export function subtaskProgress(subtasks: readonly Subtask[]): {
+  done: number
+  total: number
+  label: string
+} {
+  const done = countCompleted(subtasks)
+  return { done, total: subtasks.length, label: `${done}/${subtasks.length}` }
+}
+
+/** Hora local no formato HH:MM (a hora da listra do chat). Data inválida vira "". */
+export function clockHM(at: number): string {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }

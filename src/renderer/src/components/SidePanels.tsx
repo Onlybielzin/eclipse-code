@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useRef,
   useState,
@@ -6,9 +7,17 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
-import { isLastInColumn, isPanelId, resizeSign } from '../store/panelLayout'
+import { createPortal } from 'react-dom'
+import {
+  dropIndex,
+  isLastInColumn,
+  isPanelId,
+  moveTo,
+  resizeSign,
+  type PanelSide,
+} from '../store/panelLayout'
 import { ChevronDownIcon, ChevronRightIcon } from './icons'
-import { PanelMoveMenu, usePanelLayout } from './PanelMoveMenu'
+import { PanelMoveMenu, usePanelLayout, usePanelMove } from './PanelMoveMenu'
 import { RunningPanel } from './RunningPanel'
 
 /** Secoes do rodape da coluna esquerda. Estado recolhido salvo por secao. */
@@ -39,6 +48,29 @@ function saveCollapsed(state: Partial<Record<SidePanelId, boolean>>): void {
   } catch {
     // armazenamento indisponivel: so perde a lembranca de recolhido/expandido
   }
+}
+
+/** Movimento (px) antes de o arraste começar: abaixo disso o toque ainda é um clique. */
+const DRAG_START_PX = 5
+
+/** Destino do arraste: coluna, posição final e onde desenhar a linha (coordenadas da janela). */
+type DropTarget = { side: PanelSide; index: number; top: number; left: number; width: number }
+
+function dropTargetAt(x: number, y: number, selfId: string): DropTarget | null {
+  for (const col of document.querySelectorAll<HTMLElement>('.col[data-side]')) {
+    const r = col.getBoundingClientRect()
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue
+    const others = [...col.querySelectorAll<HTMLElement>('[data-panel-id]')]
+      .filter((el) => el.dataset.panelId !== selfId)
+      .map((el) => el.getBoundingClientRect())
+    const index = dropIndex(
+      others.map((b) => b.top + b.height / 2),
+      y,
+    )
+    const top = others[index]?.top ?? others.at(-1)?.bottom ?? r.top
+    return { side: col.dataset.side as PanelSide, index, top, left: r.left, width: r.width }
+  }
+  return null
 }
 
 const HEIGHTS_KEY = 'eclipse.sidePanels.height'
@@ -144,6 +176,100 @@ export function SidePanel({
         drag.current.h + (handleOnTop ? drag.current.y - e.clientY : e.clientY - drag.current.y),
       )
   }
+  const move = usePanelMove()
+  const hintId = useId()
+  const canDrag = move !== null && isPanelId(id)
+  const press = useRef<{ x: number; y: number; started: boolean } | null>(null)
+  const swallowClick = useRef(false)
+  const [target, setTarget] = useState<DropTarget | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const targetRef = useRef<DropTarget | null>(null)
+  const headRef = useRef<HTMLDivElement>(null)
+  const unlisten = useRef<(() => void) | null>(null)
+  const endDrag = () => {
+    unlisten.current?.()
+    unlisten.current = null
+    press.current = null
+    targetRef.current = null
+    setTarget(null)
+    setDragging(false)
+  }
+  // Avisa a tela do início e do fim do arraste (a coluna vazia vira alvo); ao sumir, também encerra.
+  const setDragFlag = move?.setDragging
+  useEffect(() => {
+    if (!dragging || !setDragFlag) return
+    setDragFlag(true)
+    return () => setDragFlag(false)
+  }, [dragging, setDragFlag])
+  useEffect(() => () => unlisten.current?.(), [])
+  // Esc cancela o arraste em andamento.
+  useEffect(() => {
+    if (!dragging) return
+    const onEsc = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') endDrag()
+    }
+    window.addEventListener('keydown', onEsc)
+    return () => window.removeEventListener('keydown', onEsc)
+  }, [dragging])
+  const onHeadDown = (e: PointerEvent<HTMLDivElement>) => {
+    endDrag()
+    if (!canDrag || e.button !== 0) return
+    const btn = (e.target as Element).closest('button')
+    // A pega é o cabeçalho; os botões de ação (+, Mover) ficam de fora. O título que recolhe serve.
+    if (btn && !btn.classList.contains('side-head')) return
+    press.current = { x: e.clientX, y: e.clientY, started: false }
+    // Ouvintes na janela: um movimento rápido que sai do cabeçalho antes dos 5 px não perde o arraste,
+    // e soltar fora também chega aqui. Capturar o ponteiro já no toque desviaria o click do botão do título.
+    const up = (ev: globalThis.PointerEvent) => onHeadUp(ev)
+    window.addEventListener('pointermove', onHeadMove)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', endDrag)
+    unlisten.current = () => {
+      window.removeEventListener('pointermove', onHeadMove)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', endDrag)
+    }
+  }
+  const onHeadMove = (e: globalThis.PointerEvent) => {
+    const p = press.current
+    if (!p) return
+    // Sem botão apertado o toque já acabou (soltou fora): não há arraste.
+    if (e.buttons === 0) {
+      endDrag()
+      return
+    }
+    if (!p.started) {
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_START_PX) return
+      p.started = true
+      // Capturar só aqui: capturar no toque desvia o click do botão do título para o cabeçalho.
+      headRef.current?.setPointerCapture?.(e.pointerId)
+      setDragging(true)
+    }
+    const next = dropTargetAt(e.clientX, e.clientY, id)
+    const prev = targetRef.current
+    if (
+      next?.side === prev?.side &&
+      next?.index === prev?.index &&
+      next?.top === prev?.top &&
+      (next === null) === (prev === null)
+    )
+      return
+    targetRef.current = next
+    setTarget(next)
+  }
+  const onHeadUp = (e: globalThis.PointerEvent) => {
+    // Solta a captura antes do clique, para o clique chegar ao botão e não ao cabeçalho.
+    if (headRef.current?.hasPointerCapture?.(e.pointerId))
+      headRef.current.releasePointerCapture(e.pointerId)
+    const p = press.current
+    const t = targetRef.current
+    if (p?.started) {
+      swallowClick.current = true
+      setTimeout(() => (swallowClick.current = false), 0)
+      if (t && move && isPanelId(id)) move.apply(id, (l) => moveTo(l, id, t.side, t.index))
+    }
+    endDrag()
+  }
   const handle = resizable && (
     <div
       className={`side-resize${handleOnTop ? '' : ' bottom'}`}
@@ -165,16 +291,28 @@ export function SidePanel({
   return (
     <section
       ref={rootRef}
-      className={`side-panel${grow && !collapsed ? ' grow' : ''}${className ? ` ${className}` : ''}`}
+      data-panel-id={id}
+      className={`side-panel${dragging ? ' dragging' : ''}${grow && !collapsed ? ' grow' : ''}${className ? ` ${className}` : ''}`}
       aria-label={title}
       data-testid={`panel-${id}`}
     >
-      <div className="side-headrow">
+      <div
+        className={`side-headrow${canDrag ? ' draggable' : ''}`}
+        ref={headRef}
+        onPointerDown={onHeadDown}
+        onLostPointerCapture={endDrag}
+        onClickCapture={(e) => {
+          if (!swallowClick.current) return
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+      >
         <button
           type="button"
           className="side-head"
           aria-expanded={!collapsed}
           aria-controls={bodyId}
+          aria-describedby={canDrag ? hintId : undefined}
           onClick={onToggle}
         >
           <span className="side-chev" aria-hidden="true">
@@ -188,6 +326,11 @@ export function SidePanel({
           )}
           {countLabel && <span className="sr-only">{countLabel}</span>}
         </button>
+        {canDrag && (
+          <span className="sr-only" id={hintId}>
+            Arraste para mover
+          </span>
+        )}
         {action}
         <PanelMoveMenu id={id} title={title} />
       </div>
@@ -204,6 +347,16 @@ export function SidePanel({
           {!handleOnTop && handle}
         </>
       )}
+      {dragging &&
+        target &&
+        createPortal(
+          <div
+            className="panel-drop-line"
+            aria-hidden="true"
+            style={{ top: target.top, left: target.left, width: target.width }}
+          />,
+          document.body,
+        )}
     </section>
   )
 }

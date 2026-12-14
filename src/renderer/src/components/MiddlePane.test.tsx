@@ -151,13 +151,11 @@ describe('Trocar o Líder entre chat e terminal', () => {
     const btn = await button('Abrir no terminal')
     await waitFor(() => expect(btn).toHaveProperty('disabled', true))
     // O motivo é dica no hover, não texto solto na barra.
-    const tip = screen
-      .getAllByRole('tooltip', { hidden: true })
-      .find((t) => t.textContent !== 'Mover bloco')!
-    expect(tip.textContent).toBe('Espere o Líder terminar o turno ou aperte Parar.')
-    expect(tip.hidden).toBe(true)
+    expect(screen.queryByText(/^Espere o Líder terminar/)).toBeNull()
     fireEvent.mouseEnter(btn.parentElement!)
-    expect(tip.hidden).toBe(false)
+    expect(screen.getByRole('tooltip').textContent).toBe(
+      'Espere o Líder terminar o turno ou aperte Parar.',
+    )
   })
 
   it('mostra a mensagem do main quando a troca falha', async () => {

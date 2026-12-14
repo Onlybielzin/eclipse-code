@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppStore } from '../store/appStore'
@@ -24,6 +25,29 @@ const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 describe('NewTaskModal', () => {
+  it('abre com o foco no Título e devolve o foco ao gatilho ao fechar', () => {
+    const store = new AppStore(new FakeApi(mockupData()))
+    function Host() {
+      const [on, setOn] = useState(false)
+      return (
+        <StoreProvider store={store}>
+          <button type="button" onClick={() => setOn(true)}>
+            Nova tarefa
+          </button>
+          {on && <NewTaskModal onClose={() => setOn(false)} />}
+        </StoreProvider>
+      )
+    }
+    render(<Host />)
+    const trigger = screen.getByRole('button', { name: 'Nova tarefa' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    expect(document.activeElement).toBe(screen.getByLabelText('Título'))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
   it('cria só com a descrição: o título vira a 1ª linha', async () => {
     const { createTask, button } = open()
     expect(button.disabled).toBe(true)

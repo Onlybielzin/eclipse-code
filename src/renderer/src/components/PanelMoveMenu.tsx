@@ -29,6 +29,9 @@ type Ctx = {
   apply: (id: PanelId, next: (l: PanelLayout) => PanelLayout) => void
   /** Falso no celular: layout fixo, sem menu Mover. */
   movable: boolean
+  /** Verdadeiro enquanto um bloco é arrastado: a coluna vazia vira alvo. */
+  dragging: boolean
+  setDragging: (v: boolean) => void
 }
 const PanelLayoutContext = createContext<Ctx | null>(null)
 
@@ -59,12 +62,22 @@ export function PanelLayoutProvider({
     if (id) document.querySelector<HTMLElement>(`[data-move-for="${id}"]`)?.focus()
   }, [stored])
   const movable = fixed === undefined
-  const value = useMemo(() => ({ layout, apply, movable }), [layout, apply, movable])
+  const [dragging, setDragging] = useState(false)
+  const value = useMemo(
+    () => ({ layout, apply, movable, dragging, setDragging }),
+    [layout, apply, movable, dragging],
+  )
   return <PanelLayoutContext.Provider value={value}>{children}</PanelLayoutContext.Provider>
 }
 
 export function usePanelLayout(): PanelLayout | null {
   return useContext(PanelLayoutContext)?.layout ?? null
+}
+
+/** Layout e gravação para arrastar o bloco; nulo no celular (layout fixo). */
+export function usePanelMove(): Pick<Ctx, 'layout' | 'apply' | 'dragging' | 'setDragging'> | null {
+  const ctx = useContext(PanelLayoutContext)
+  return ctx?.movable ? ctx : null
 }
 
 /** Menu "Mover" do cabeçalho de um bloco: lado, subir e descer, com o motivo quando não dá. */

@@ -92,7 +92,6 @@ export function TaskStatusMenu({
         ref={buttonRef}
         type="button"
         className={variant === 'pill' ? 'status-btn status-pill' : 'status-btn'}
-        title={`${label} · clique para trocar o status`}
         aria-label={`Status de ${taskTitle}: ${label}. Trocar status`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -133,21 +132,21 @@ export function TaskStatusMenu({
           {defs
             .filter((d) => d.selectable)
             .map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              role="menuitemradio"
-              aria-checked={d.id === status}
-              className={`status-opt ${d.id === status ? 'cur' : ''}`}
-              onClick={() => {
-                setOpen(false)
-                if (d.id !== status) onChange(d.id)
-              }}
-            >
-              <TaskStatusIcon status={d.id} color={d.color} />
-              {d.name}
-            </button>
-          ))}
+              <button
+                key={d.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={d.id === status}
+                className={`status-opt ${d.id === status ? 'cur' : ''}`}
+                onClick={() => {
+                  setOpen(false)
+                  if (d.id !== status) onChange(d.id)
+                }}
+              >
+                <TaskStatusIcon status={d.id} color={d.color} />
+                {d.name}
+              </button>
+            ))}
         </div>
       )}
     </span>

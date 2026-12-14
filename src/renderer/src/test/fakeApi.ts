@@ -331,6 +331,14 @@ export class FakeApi implements EclipseApi {
         return undefined
       case 'app.whatsNew':
         return this.whatsNew
+      case 'app.info':
+        return {
+          version: '9.9.9',
+          appId: 'app.eclipsecode.next',
+          userDataPath: '/tmp',
+          platform: 'linux',
+          electron: '41',
+        }
       case 'settings.get':
         return this.agentLimits
       case 'settings.save':

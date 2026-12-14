@@ -1,13 +1,17 @@
-import { useEffect, useRef } from 'react'
+import { useId, useRef } from 'react'
+import { Scrim, useDialog } from './Modal'
 
-/** Caixa de confirmação própria: foco em Cancelar, Esc cancela. */
+/**
+ * Caixa de confirmação própria: foco em Cancelar, Tab dá a volta no diálogo, Esc cancela de qualquer
+ * lugar e o foco volta a quem abriu. Fica no body: um contêiner com `container-type` viraria a
+ * referência do `position: fixed` e o véu não cobriria a janela.
+ */
 export function Confirm({
   title,
   body,
   confirmLabel,
   cancelLabel,
   danger,
-  fixed,
   onConfirm,
   onCancel,
 }: {
@@ -16,46 +20,33 @@ export function Confirm({
   confirmLabel: string
   cancelLabel: string
   danger?: boolean
-  /** Fora da página (posição na janela): para a pergunta de sair com alteração. */
-  fixed?: boolean
   onConfirm: () => void
   onCancel: () => void
 }) {
+  const id = useId()
   const cancel = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const from = document.activeElement as HTMLElement | null
-    cancel.current?.focus()
-    // Ao fechar, o foco volta ao que abriu a pergunta (se ele ainda existe).
-    return () => {
-      if (from?.isConnected) from.focus()
-    }
-  }, [])
+  const dialog = useDialog<HTMLDivElement>(onCancel, cancel)
   return (
-    <div
-      className={`tm-confirm${fixed ? ' fixed' : ''}`}
-      role="alertdialog"
-      aria-labelledby="tm-confirm-t"
-      aria-describedby="tm-confirm-d"
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        e.stopPropagation()
-        onCancel()
-      }}
-    >
-      <h3 id="tm-confirm-t">{title}</h3>
-      <p id="tm-confirm-d">{body}</p>
-      <div className="tm-acts">
-        <button ref={cancel} type="button" className="tm-btn" onClick={onCancel}>
-          {cancelLabel}
-        </button>
-        <button
-          type="button"
-          className={`tm-btn solid${danger ? ' danger' : ''}`}
-          onClick={onConfirm}
-        >
-          {confirmLabel}
-        </button>
+    <Scrim>
+      <div
+        ref={dialog}
+        className="tm-confirm"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-t`}
+        aria-describedby={`${id}-d`}
+      >
+        <h3 id={`${id}-t`}>{title}</h3>
+        <p id={`${id}-d`}>{body}</p>
+        <div className="tm-acts">
+          <button ref={cancel} type="button" className="ui-btn" onClick={onCancel}>
+            {cancelLabel}
+          </button>
+          <button type="button" className={danger ? 'danger' : 'primary'} onClick={onConfirm}>
+            {confirmLabel}
+          </button>
+        </div>
       </div>
-    </div>
+    </Scrim>
   )
 }

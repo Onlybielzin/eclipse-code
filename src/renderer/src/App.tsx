@@ -4,7 +4,7 @@ import { MiddlePane } from './components/MiddlePane'
 import { NoticeToasts } from './components/NoticeToasts'
 import { SettingsPage } from './components/SettingsPage'
 import { TeamPage } from './components/TeamPage'
-import { PanelLayoutProvider, usePanelLayout } from './components/PanelMoveMenu'
+import { PanelLayoutProvider, usePanelLayout, usePanelMove } from './components/PanelMoveMenu'
 import { ShortcutsPanel } from './components/ShortcutsPanel'
 import { SidePanels } from './components/SidePanels'
 import { SubtaskPanel } from './components/SubtaskPanel'
@@ -35,12 +35,12 @@ function ErrorBar() {
 function LeaveConfirm() {
   const store = useStore()
   const ask = useAppState((s) => s.leaveAsk)
+  const page = useAppState((s) => (s.teamOpen ? 'Time' : 'Configurações'))
   if (!ask) return null
   return (
     <Confirm
-      fixed
       title="Descartar alterações?"
-      body="Há alterações não salvas nesta página. Se você sair agora, elas serão perdidas."
+      body={`A página ${page} tem alterações não salvas. Descartar apaga essas alterações.`}
       confirmLabel="Descartar"
       cancelLabel="Continuar editando"
       onConfirm={() => store.confirmLeave()}
@@ -61,9 +61,14 @@ const BLOCKS: Record<PanelId, () => React.JSX.Element> = {
 function SideColumn({ side }: { side: PanelSide }) {
   const layout = usePanelLayout() ?? DEFAULT_LAYOUT
   const ids = layout[side]
-  if (ids.length === 0) return null
+  const dragging = usePanelMove()?.dragging === true
+  if (ids.length === 0 && !dragging) return null
   return (
-    <div className={`col col-${side}${ids.includes('tasks') ? ' has-tasks' : ''}`} data-side={side}>
+    <div
+      className={`col col-${side}${ids.includes('tasks') ? ' has-tasks' : ''}${ids.length === 0 ? ' drop-empty' : ''}`}
+      data-side={side}
+    >
+      {ids.length === 0 && <div className="drop-empty-box">Solte aqui</div>}
       {ids.map((id) => {
         const Block = BLOCKS[id]
         return <Block key={id} />
@@ -81,8 +86,9 @@ function Shell() {
   const phone = useIsPhone()
   const layout = usePanelLayout() ?? DEFAULT_LAYOUT
   // Celular: abas fixas Tarefas/Líder/Subtarefas, sempre com o layout padrão (o salvo é ignorado).
+  const dragging = usePanelMove()?.dragging === true
   const tasksRight = layout.right.includes('tasks')
-  const empty = `${tasksRight ? ' tasks-right' : ''}${layout.left.length === 0 ? ' no-left' : ''}${layout.right.length === 0 ? ' no-right' : ''}`
+  const empty = `${tasksRight ? ' tasks-right' : ''}${layout.left.length === 0 && !dragging ? ' no-left' : ''}${layout.right.length === 0 && !dragging ? ' no-right' : ''}`
   return (
     <div className="app">
       <TitleBar />
@@ -94,10 +100,10 @@ function Shell() {
       ) : status === 'loading' ? (
         <div className="empty">Carregando...</div>
       ) : !hasProject ? (
-        <div className="empty">
+        <div className="empty empty-page">
           {isRemote()
             ? 'Nenhum projeto ainda. Adicione um projeto no app do computador.'
-            : 'Nenhum projeto ainda. Use "+ projeto" e informe a pasta do repositório.'}
+            : 'Nenhum projeto ainda. Abra o seletor de projeto (Ctrl+O), escolha "Adicionar projeto" e informe a pasta do repositório.'}
         </div>
       ) : (
         // Com Configurações aberta, o meio e a direita só ficam escondidos: o xterm do Líder continua montado.

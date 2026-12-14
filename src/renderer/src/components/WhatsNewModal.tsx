@@ -1,18 +1,25 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import type { WhatsNew } from '@shared/ipc'
 import { useStore } from '../store/context'
+import { Scrim, useDialog } from './Modal'
 
 /** Janela "Novidades da versão X": linhas "- " viram lista; o resto vira parágrafo. Sem HTML cru. */
 export function WhatsNewModal({ whatsNew }: { whatsNew: WhatsNew }) {
   const store = useStore()
   const close = () => void store.dismissWhatsNew()
   const button = useRef<HTMLButtonElement>(null)
-  useEffect(() => button.current?.focus(), [])
+  const dialog = useDialog<HTMLDivElement>(close, button)
 
   const lines = whatsNew.notes.split('\n').filter((l) => l.trim() !== '')
   return (
-    <div className="modal-backdrop" role="presentation">
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="whatsnew-title">
+    <Scrim>
+      <div
+        ref={dialog}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="whatsnew-title"
+      >
         <header className="modal-head">
           <h2 id="whatsnew-title">Novidades da versão {whatsNew.version}</h2>
         </header>
@@ -31,6 +38,6 @@ export function WhatsNewModal({ whatsNew }: { whatsNew: WhatsNew }) {
           </button>
         </footer>
       </div>
-    </div>
+    </Scrim>
   )
 }

@@ -5,6 +5,7 @@ import { ProjectPicker } from './ProjectPicker'
 import { openQuestions } from '../store/format'
 import { useAppState, useStore } from '../store/context'
 import { isRemote } from '../remote'
+import { useTooltip } from './tooltip'
 
 /** Topo: seletor de projeto (Ctrl+O) e o contador "precisa de você". */
 export function TitleBar() {
@@ -31,7 +32,10 @@ export function TitleBar() {
   const wallOpen = useAppState((s) => s.wallOpen)
   const teamOpen = useAppState((s) => s.teamOpen)
   const hasProject = useAppState((s) => s.projectId !== null)
+  const appVersion = useAppState((s) => s.appVersion)
   const remote = isRemote()
+  const wallTip = useTooltip('Parede', { focusable: false, placement: 'bottom' })
+  const settingsTip = useTooltip('Configurações', { focusable: false, placement: 'bottom' })
 
   const goToQuestion = () => {
     const q = open[0]
@@ -51,7 +55,7 @@ export function TitleBar() {
     <header className="titlebar">
       <b className="brand">
         <span className="logo" aria-hidden="true" />
-        Eclipse Code
+        <span className="brand-name">Eclipse Code</span>
       </b>
       <ProjectPicker onAddProject={() => setAdding(true)} />
       {!remote && adding && <AddProjectModal onClose={() => setAdding(false)} />}
@@ -59,8 +63,15 @@ export function TitleBar() {
         <small className="muted">Baixando atualização</small>
       )}
       {!remote && update.status === 'ready' && (
-        <button type="button" className="ghost" data-testid="update-ready" onClick={restart}>
-          Versão {update.version} pronta · Fechar e instalar
+        <button
+          type="button"
+          className="ghost"
+          data-testid="update-ready"
+          aria-label={`Versão ${update.version} pronta · Fechar e instalar`}
+          onClick={restart}
+        >
+          <span className="update-ver">Versão {update.version} pronta · </span>
+          Fechar e instalar
         </button>
       )}
       <button
@@ -68,20 +79,22 @@ export function TitleBar() {
         className={`need ${open.length === 0 ? 'none' : ''}`}
         data-testid="need-you"
         disabled={open.length === 0}
+        aria-label={`${open.length} precisa${open.length === 1 ? '' : 'm'} de você`}
         onClick={goToQuestion}
       >
-        <span className="need-n">{open.length}</span> precisa{open.length === 1 ? '' : 'm'} de você{' '}
+        <span className="need-n">{open.length}</span>{' '}
+        <span className="need-label">precisa{open.length === 1 ? '' : 'm'} de você</span>{' '}
         <span className="need-go" aria-hidden="true">
           ›
         </span>
       </button>
       <button
         type="button"
-        className="icon-btn wall-btn"
+        className="top-time wall-btn"
         aria-label="Parede"
-        title="Parede"
         aria-pressed={wallOpen}
         onClick={() => store.setWallOpen(!wallOpen)}
+        {...wallTip.props}
       >
         <svg
           viewBox="0 0 16 16"
@@ -97,6 +110,8 @@ export function TitleBar() {
           <rect x="2" y="9" width="5" height="5" rx="1" />
           <rect x="9" y="9" width="5" height="5" rx="1" />
         </svg>
+        Parede
+        {wallTip.tip}
       </button>
       {hasProject && (
         <button
@@ -116,8 +131,8 @@ export function TitleBar() {
           className="icon-btn"
           id="top-settings"
           aria-label="Configurações"
-          title="Configurações"
           onClick={() => store.setSettingsOpen(true)}
+          {...settingsTip.props}
         >
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
             <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
@@ -129,7 +144,13 @@ export function TitleBar() {
               strokeLinecap="round"
             />
           </svg>
+          {settingsTip.tip}
         </button>
+      )}
+      {appVersion && (
+        <small className="app-version" data-testid="app-version">
+          {appVersion}
+        </small>
       )}
       {whatsNew && <WhatsNewModal whatsNew={whatsNew} />}
     </header>

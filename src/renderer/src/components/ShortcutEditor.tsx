@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import type { Shortcut } from '@shared/domain'
 import { useStore } from '../store/context'
-
-const FOCUSABLE = 'button:not(:disabled), input, textarea, [tabindex]:not([tabindex="-1"])'
+import { Scrim, useDialog } from './Modal'
 
 /** Valida como o main (nome 1-60, comando 1-2000) para mostrar a mensagem no campo certo. */
 function validate(name: string, command: string) {
@@ -32,39 +31,11 @@ export function ShortcutEditor({
   const [errors, setErrors] = useState<{ name: string | null; command: string | null } | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const dialog = useRef<HTMLFormElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   const title = shortcut ? 'Editar atalho' : 'Novo atalho'
 
   const commandInput = useRef<HTMLTextAreaElement>(null)
-  // Ao fechar, o foco volta para quem abriu o modal.
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null
-    nameInput.current?.focus()
-    return () => {
-      if (opener?.isConnected) opener.focus()
-    }
-  }, [])
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.stopPropagation()
-      onClose()
-      return
-    }
-    if (e.key !== 'Tab') return
-    const items = [...(dialog.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
-    const first = items[0]
-    const last = items.at(-1)
-    if (!first || !last) return
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault()
-      first.focus()
-    }
-  }
+  const dialog = useDialog<HTMLFormElement>(onClose, nameInput)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -88,14 +59,8 @@ export function ShortcutEditor({
   }
 
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={(e) => {
-        // Com texto digitado, fechar só por Cancelar ou Esc (não perde o que foi escrito).
-        if (e.target === e.currentTarget && !name.trim() && !command.trim()) onClose()
-      }}
-    >
+    // Com texto digitado, fechar só por Cancelar ou Esc (não perde o que foi escrito).
+    <Scrim onDismiss={() => !name.trim() && !command.trim() && onClose()}>
       <form
         ref={dialog}
         className="modal"
@@ -103,7 +68,6 @@ export function ShortcutEditor({
         aria-modal="true"
         aria-labelledby="sc-title"
         noValidate
-        onKeyDown={onKeyDown}
         onSubmit={(e) => void submit(e)}
       >
         <header className="modal-head">
@@ -175,6 +139,6 @@ export function ShortcutEditor({
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   )
 }

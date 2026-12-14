@@ -9,6 +9,7 @@ import '@xterm/xterm/css/xterm.css'
 import { findUrls } from './findUrls'
 import { dropPathsText } from './dropPaths'
 import { watchAtlasRefresh } from './atlasRefresh'
+import { XTERM_THEME } from './theme'
 import { clipboardKeyAction, isImageOnlyPaste } from './clipboardKeys'
 
 export interface XtermHandle {
@@ -37,18 +38,7 @@ export function createXterm(container: HTMLElement): XtermHandle {
     lineHeight: 1.25,
     scrollback: 10_000,
     allowProposedApi: false,
-    theme: {
-      background: '#07090e',
-      foreground: '#c9d1dd',
-      cursor: '#5ab9fc',
-      selectionBackground: '#264a6b',
-      black: '#131824',
-      green: '#4ade80',
-      yellow: '#f2b84b',
-      red: '#f87171',
-      blue: '#5ab9fc',
-      magenta: '#a78bfa',
-    },
+    theme: { ...XTERM_THEME },
   })
   const fitAddon = new FitAddon()
   term.loadAddon(fitAddon)

@@ -14,6 +14,7 @@ import { matchesProject, shortenPath } from '../store/projectPicker'
 import { useAppState, useStore } from '../store/context'
 import { isRemote } from '../remote'
 import { ProjectEditModal } from './ProjectEditModal'
+import { Tip } from './tooltip'
 
 function ChevronIcon() {
   return (
@@ -266,7 +267,6 @@ export function ProjectPicker({ onAddProject }: { onAddProject: () => void }) {
         }
         aria-haspopup="dialog"
         aria-expanded={open}
-        title="Trocar projeto (Ctrl+O)"
         onClick={() => (open ? close(true) : openPicker())}
       >
         <span className={`proj-btn-name ${current ? '' : 'none'}`}>
@@ -277,9 +277,9 @@ export function ProjectPicker({ onAddProject }: { onAddProject: () => void }) {
             <span className="proj-sep" aria-hidden="true">
               /
             </span>
-            <span className="proj-branch" title={branch}>
+            <Tip className="proj-branch" text={branch}>
               {branch}
-            </span>
+            </Tip>
           </>
         )}
         <kbd className="proj-kbd" aria-hidden="true">
@@ -367,9 +367,9 @@ export function ProjectPicker({ onAddProject }: { onAddProject: () => void }) {
                       <span className="proj-check">{isCurrent && <CheckIcon />}</span>
                       <span className="proj-main">
                         <span className="proj-name">{p.name}</span>
-                        <span className="proj-path" title={p.rootPath}>
+                        <Tip className="proj-path" text={p.rootPath}>
                           {shortenPath(p.rootPath, homeDir)}
-                        </span>
+                        </Tip>
                       </span>
                       {c && (
                         <span className="proj-meta">
@@ -378,30 +378,32 @@ export function ProjectPicker({ onAddProject }: { onAddProject: () => void }) {
                               {c.needsYou} precisa{c.needsYou === 1 ? '' : 'm'} de você
                             </span>
                           )}
-                          <span
-                            className="proj-count"
-                            data-testid={`project-open-${p.id}`}
-                            title={`${c.openTasks} tarefa${c.openTasks === 1 ? '' : 's'} aberta${c.openTasks === 1 ? '' : 's'}`}
-                          >
-                            {c.openTasks}
+                          <span className="proj-count">
+                            <span aria-hidden="true" data-testid={`project-open-${p.id}`}>
+                              {c.openTasks}
+                            </span>
+                            <span className="sr-only">
+                              {`${c.openTasks} tarefa${c.openTasks === 1 ? '' : 's'} aberta${c.openTasks === 1 ? '' : 's'}`}
+                            </span>
                           </span>
                         </span>
                       )}
                       {!remote && (
-                        <button
-                          type="button"
-                          className="proj-edit"
-                          // So atalho de mouse: teclado e leitor de tela usam F2 e o botao do rodape.
-                          tabIndex={-1}
-                          aria-hidden="true"
-                          title="Editar projeto"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            edit(p)
-                          }}
-                        >
-                          <PencilIcon />
-                        </button>
+                        <Tip text="Editar projeto" className="proj-edit-tip">
+                          <button
+                            type="button"
+                            className="proj-edit"
+                            // So atalho de mouse: teclado e leitor de tela usam F2 e o botao do rodape.
+                            tabIndex={-1}
+                            aria-hidden="true"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              edit(p)
+                            }}
+                          >
+                            <PencilIcon />
+                          </button>
+                        </Tip>
                       )}
                     </li>
                   )

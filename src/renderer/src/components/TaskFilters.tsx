@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { TASK_KINDS, type TaskStatusDefinition } from '@shared/domain'
 import {
   activePreset,
@@ -41,7 +49,8 @@ export function useTaskFilters(
   const set = useCallback(
     (next: TaskFilters) => {
       const normalized = normalizeTaskFilters(next, defs)
-      const filters = activePreset(normalized, defs) === 'open' ? { ...normalized, openOnly: true } : normalized
+      const filters =
+        activePreset(normalized, defs) === 'open' ? { ...normalized, openOnly: true } : normalized
       saveTaskFilters(projectId, filters)
       setSlot({ projectId, filters })
     },
@@ -119,7 +128,6 @@ export function TaskFilterButton({
         type="button"
         className={`filter-btn ${count > 0 ? 'on' : ''}`}
         aria-label={count > 0 ? `Filtros (${count} ativos)` : 'Filtros'}
-        title="Filtrar tarefas"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={toggle}
@@ -214,7 +222,7 @@ export function TaskFilterButton({
           </fieldset>
           <fieldset className="filter-sec">
             <legend>Agente</legend>
-            <label className="filter-opt" title="Membro trabalhando ou na fila">
+            <label className="filter-opt">
               <input
                 type="checkbox"
                 checked={filters.runningOnly}
@@ -225,7 +233,7 @@ export function TaskFilterButton({
           </fieldset>
           <fieldset className="filter-sec">
             <legend>Subtarefas</legend>
-            <label className="filter-opt" title="Prontas, bloqueadas e canceladas">
+            <label className="filter-opt">
               <input
                 type="checkbox"
                 checked={filters.showDoneSubtasks}

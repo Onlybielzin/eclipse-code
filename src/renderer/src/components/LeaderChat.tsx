@@ -4,6 +4,7 @@ import type { QueuedLeaderMessage } from '@shared/ports'
 import { LEADER_MAX_ATTACHMENTS, LEADER_MAX_ATTACHMENT_BYTES } from '@shared/ipc'
 import { isRemote } from '../remote'
 import { useAppState, useStore } from '../store/context'
+import { clockHM } from '../store/format'
 import { isLeaderWorking, pastedFiles } from '../store/leaderChat'
 import {
   buildBlocks,
@@ -30,8 +31,9 @@ const EMPTY_QUEUE: QueuedLeaderMessage[] = []
 const NOTICE = '[eclipse]'
 const noop = () => undefined
 
-function clock(at: number): string {
-  return new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+/** Hora HH:MM da mensagem. Na listra ela fica à esquerda do trilho; na mensagem do usuário vai no cabeçalho (ver leaderChat.css). */
+function Stamp({ at }: { at?: number }) {
+  return at === undefined ? null : <time className="lc-time">{clockHM(at)}</time>
 }
 
 function field(value: JsonValue | null, key: string): string | null {
@@ -195,18 +197,21 @@ function McpCard({ block, taskId }: { block: ToolBlock; taskId: string }) {
   const part = subtask ? partNumbers(mine).get(subtask.id) : undefined
   if (tool === 'subtarefa_criar') {
     return (
-      <div className="lc-card" data-testid="mcp-subtask">
+      <div className="lc-card lc-subcard" data-testid="mcp-subtask">
         {!failed && !role && !title ? (
-          <span>Abrindo uma parte...</span>
+          <span className="lc-card-title">Abrindo uma parte...</span>
         ) : (
-          <span>
-            {failed ? 'Não abriu a parte' : `Abriu a parte${part ? ` ${part}` : ''}`} para{' '}
-            <b>{role ?? 'membro'}</b>: {title ?? 'sem título'}
-          </span>
-        )}
-        {failed && <CardState cls="st-failed" text="não abriu" />}
-        {subtask && (
-          <CardState cls={`st-${subtask.state}`} text={SUBTASK_STATE_LABELS[subtask.state]} />
+          <>
+            <span className="lc-card-title">{title ?? 'sem título'}</span>
+            <div className="lc-card-meta">
+              {failed && <CardState cls="st-failed" text="não abriu" />}
+              {subtask && (
+                <CardState cls={`st-${subtask.state}`} text={SUBTASK_STATE_LABELS[subtask.state]} />
+              )}
+              <span className="lc-role">{role ?? 'Membro'}</span>
+              {part && <span className="lc-part">Parte {part}</span>}
+            </div>
+          </>
         )}
       </div>
     )
@@ -224,7 +229,11 @@ function McpCard({ block, taskId }: { block: ToolBlock; taskId: string }) {
 function Bubble({ text, at }: { text: string; at?: number }) {
   const { body, names } = splitAttachments(text)
   return (
-    <div className="lc-you" data-kind="prompt">
+    <div className="lc-you" data-kind="prompt" data-side="end">
+      <header className="lc-head">
+        <b>Você</b>
+        <Stamp at={at} />
+      </header>
       <div className="lc-you-text">{body}</div>
       {names.length > 0 && (
         <div className="lc-you-files">
@@ -235,7 +244,6 @@ function Bubble({ text, at }: { text: string; at?: number }) {
           ))}
         </div>
       )}
-      <span className="lc-you-meta">{at !== undefined ? clock(at) : ''}</span>
     </div>
   )
 }
@@ -286,10 +294,11 @@ function ChatItem({
       )
     case 'text':
       return (
-        <div className="lc-lead">
-          <span className="lc-av" aria-hidden="true">
-            L
-          </span>
+        <div className="lc-lead lc-msg">
+          <header className="lc-head">
+            <b>Líder</b>
+            <Stamp at={item.at} />
+          </header>
           <div className="lc-text">
             <LeaderMarkdown text={p.text} />
           </div>
@@ -436,6 +445,18 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     })
     return starts
   }, [events])
+  // Cartões de subtarefa seguidos viram uma grade só (a listra e o trilho seguem contínuos).
+  const chunks = useMemo(() => {
+    const out: { key: string; items: Item[]; cards: boolean }[] = []
+    for (const it of items) {
+      const card = it.type === 'tool' && mcpName(it.title) === 'eclipse · subtarefa_criar'
+      const last = out.at(-1)
+      if (card && last?.cards && !terminalStarts.has(it.key)) last.items.push(it)
+      else out.push({ key: it.key, items: [it], cards: card })
+    }
+    return out
+  }, [items, terminalStarts])
+
   useEffect(() => {
     const el = threadRef.current
     if (el && stickRef.current) el.scrollTop = el.scrollHeight
@@ -534,7 +555,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
           stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
         }}
       >
-        <div className="lc-col">
+        <div className="lc-col" data-rail={items.length > 0 || queue.length > 0 || !!question}>
           {phase === 'loading' && (
             <p className="lc-muted" role="status">
               Carregando a conversa...
@@ -551,18 +572,38 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
           {phase === 'ready' && items.length === 0 && queue.length === 0 && (
             <p className="lc-muted">O Líder ainda não começou.</p>
           )}
-          {items.map((it) => (
-            <Fragment key={it.key}>
-              {(terminalStarts.has(it.key) ||
-                (it.type === 'reads' && it.tools.some((t) => terminalStarts.has(t.key)))) && (
-                <div className="lc-origin" role="separator">
-                  <span>Feito no terminal</span>
-                </div>
-              )}
-              <ChatItem item={it} taskId={task.id} worktree={task.worktreePath} />
-            </Fragment>
-          ))}
-          {question && <QuestionBox key={question.id} question={question} />}
+          {chunks.map(({ key, items: group, cards }) => {
+            const it = group[0]!
+            return (
+              <Fragment key={key}>
+                {(terminalStarts.has(it.key) ||
+                  (it.type === 'reads' && it.tools.some((t) => terminalStarts.has(t.key)))) && (
+                  <div className="lc-origin" role="separator">
+                    <span>Feito no terminal</span>
+                  </div>
+                )}
+                {cards ? (
+                  <div className="lc-cards">
+                    {group.map((g) => (
+                      <ChatItem
+                        key={g.key}
+                        item={g}
+                        taskId={task.id}
+                        worktree={task.worktreePath}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <ChatItem item={it} taskId={task.id} worktree={task.worktreePath} />
+                )}
+              </Fragment>
+            )
+          })}
+          {question && (
+            <div className="lc-ask">
+              <QuestionBox key={question.id} question={question} />
+            </div>
+          )}
         </div>
       </div>
       <div className="lc-composer">

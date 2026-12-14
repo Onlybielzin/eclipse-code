@@ -9,11 +9,9 @@ import type {
 } from '@shared/review'
 import { useStore } from '../store/context'
 import { SidePanel } from './SidePanels'
+import { Tip, useTooltip } from './tooltip'
 
-type Selection =
-  | { kind: 'diff'; file: ReviewFile }
-  | { kind: 'file'; path: string }
-  | null
+type Selection = { kind: 'diff'; file: ReviewFile } | { kind: 'file'; path: string } | null
 
 type Shown =
   | { kind: 'diff'; data: ReviewDiff }
@@ -156,15 +154,20 @@ export function ReviewTab({ task }: { task: Task }) {
 
   const path = selection ? (selection.kind === 'diff' ? selection.file.path : selection.path) : null
   const showFile = selection?.kind === 'file' || wholeFile
+  const pathTip = useTooltip(path, { placement: 'bottom' })
   useEffect(() => {
     if (!path) return
     let alive = true
     const done = (s: Shown) => alive && setShown(s)
     const fail = (e: unknown) => done({ kind: 'error', message: message(e) })
     if (showFile) {
-      store.call('review.file', { taskId: task.id, path }).then((data) => done({ kind: 'file', data }), fail)
+      store
+        .call('review.file', { taskId: task.id, path })
+        .then((data) => done({ kind: 'file', data }), fail)
     } else {
-      store.call('review.diff', { taskId: task.id, path }).then((data) => done({ kind: 'diff', data }), fail)
+      store
+        .call('review.diff', { taskId: task.id, path })
+        .then((data) => done({ kind: 'diff', data }), fail)
     }
     return () => {
       alive = false
@@ -228,11 +231,15 @@ export function ReviewTab({ task }: { task: Task }) {
                       type="button"
                       className={`side-row review-row${path === f.path && selection?.kind === 'diff' ? ' on' : ''}`}
                       data-testid={`change-${f.path}`}
-                      title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
                       onClick={() => pickChange(f)}
                     >
                       <span className={`review-st st-${f.status}`}>{f.status}</span>
-                      <span className="side-name">{f.path}</span>
+                      <Tip
+                        className="side-name"
+                        text={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+                      >
+                        {f.path}
+                      </Tip>
                       <span className="review-num">
                         {f.binary ? (
                           'bin'
@@ -271,10 +278,15 @@ export function ReviewTab({ task }: { task: Task }) {
           </SidePanel>
         </div>
         <div className="review-main" data-testid="review-main">
-          {!selection && <div className="empty">Escolha um arquivo para ver o diff ou o conteúdo.</div>}
+          {!selection && (
+            <div className="empty">Escolha um arquivo para ver o diff ou o conteúdo.</div>
+          )}
           {selection && (
             <div className="review-file-head">
-              <span className="review-path">{path}</span>
+              <span className="review-path" {...pathTip.props}>
+                {path}
+                {pathTip.tip}
+              </span>
               {selection.kind === 'diff' && (
                 <button
                   type="button"

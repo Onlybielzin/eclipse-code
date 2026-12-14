@@ -24,15 +24,31 @@ vi.mock('../terminal/createXterm', () => ({
 }))
 
 const task = (id: string, extra: Partial<WallTask> = {}): WallTask => ({
-  id, projectId: 'p1', projectName: 'ereemby', title: `Tarefa ${id}`, workflowStatus: 'em_andamento',
-  statusName: 'Em andamento', statusColor: null,
-  branch: id, updatedAt: 1, members: [{ subtaskId: 's', role: 'Dev', title: 'x', state: 'working' }],
-  linesAdded: 1234, linesRemoved: 5, lastFile: 'src/a.ts', lastLines: ['+const a = 1', '-const b = 2'],
-  openQuestions: 0, ...extra,
+  id,
+  projectId: 'p1',
+  projectName: 'ereemby',
+  title: `Tarefa ${id}`,
+  workflowStatus: 'em_andamento',
+  statusName: 'Em andamento',
+  statusColor: null,
+  branch: id,
+  updatedAt: 1,
+  members: [{ subtaskId: 's', role: 'Dev', title: 'x', state: 'working' }],
+  linesAdded: 1234,
+  linesRemoved: 5,
+  lastFile: 'src/a.ts',
+  lastLines: ['+const a = 1', '-const b = 2'],
+  openQuestions: 0,
+  ...extra,
 })
 const snapshot: WallSnapshot = {
-  at: 1, tasks: [task('a'), task('b', { openQuestions: 1 })], workingAgents: 2, maxLiveAgents: 12,
-  doneToday: 7, inReview: 1, openQuestions: 1,
+  at: 1,
+  tasks: [task('a'), task('b', { openQuestions: 1 })],
+  workingAgents: 2,
+  maxLiveAgents: 12,
+  doneToday: 7,
+  inReview: 1,
+  openQuestions: 1,
 }
 
 async function setup() {
@@ -48,7 +64,10 @@ describe('Parede', () => {
   it('o botão abre e fecha, Esc fecha e o seletor mostra Todos os projetos', async () => {
     const { api } = await setup()
     const btn = screen.getByRole('button', { name: 'Parede' })
-    expect(btn.getAttribute('title')).toBe('Parede')
+    expect(btn.getAttribute('title')).toBeNull()
+    fireEvent.mouseEnter(btn)
+    expect(screen.getByRole('tooltip').textContent).toBe('Parede')
+    fireEvent.mouseLeave(btn)
     expect(screen.queryByTestId('wall-view')).toBeNull()
 
     fireEvent.click(btn)

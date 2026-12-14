@@ -129,6 +129,8 @@ export interface AppState {
   /** Uma saída da página espera a resposta de "Descartar alterações?". */
   leaveAsk: boolean
   update: UpdateState
+  /** Versão em uso (app.info); null até carregar. */
+  appVersion: string | null
   /** Notas da versao atual ainda nao vistas; a janela abre enquanto houver. */
   whatsNew: WhatsNew | null
   /** Avisos na tela (toast), do mais antigo ao mais novo. */
@@ -177,6 +179,7 @@ export const initialState: AppState = {
   unsaved: false,
   leaveAsk: false,
   update: { status: 'idle', version: null },
+  appVersion: null,
   whatsNew: null,
   notices: [],
   running: [],
@@ -372,6 +375,9 @@ export class AppStore {
     // Aviso de versao nao pode travar a partida: falha aqui so some em silencio.
     void Promise.all([this.call('update.state', {}), this.call('app.whatsNew', {})])
       .then(([update, whatsNew]) => this.set({ update, whatsNew }))
+      .catch(() => undefined)
+    void this.call('app.info', {})
+      .then((info) => this.set({ appVersion: info.version }))
       .catch(() => undefined)
     await this.guard(async () => {
       const projects = await this.call('projects.list', {})

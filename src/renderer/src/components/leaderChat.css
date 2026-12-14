@@ -48,14 +48,10 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* Mensagem do usuário: bloco à direita. */
+/* Mensagem do usuário: painel com tom de acento, na listra (como na direção C). */
 .lc-you {
-  align-self: flex-end;
-  max-width: 80%;
-  background: var(--raised);
-  border: 1px solid var(--line-2);
-  border-radius: 14px 14px 4px 14px;
-  padding: 10px 14px;
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
 }
 .lc-you-text {
   white-space: pre-wrap;
@@ -67,13 +63,6 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
-}
-.lc-you-meta {
-  display: block;
-  color: var(--faint);
-  font-size: 11px;
-  margin-top: 4px;
-  text-align: right;
 }
 .lc-chip {
   display: inline-flex;
@@ -90,23 +79,7 @@
   padding: 0 2px;
   border-radius: 4px;
 }
-/* Fala do Líder: texto corrido, sem balão. */
-.lc-lead {
-  display: grid;
-  grid-template-columns: 26px 1fr;
-  gap: 12px;
-}
-.lc-av {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--fg);
-  color: var(--bg);
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  font-size: 12px;
-}
+/* Fala do Líder: painel na listra. */
 .lc-text {
   line-height: 1.6;
   max-width: 75ch;
@@ -562,7 +535,7 @@
   border: 1px solid var(--line-2);
   border-radius: var(--r-lg);
   padding: 6px;
-  box-shadow: 0 16px 40px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-float);
 }
 .lc-cmd {
   display: grid;
@@ -583,20 +556,13 @@
 .lc-cmd[aria-selected='true'] {
   background: var(--accent-soft);
 }
-@media (max-width: 720px) {
-  .lc-col {
-    padding: 0 12px;
-  }
-  .lc-lead {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 900px) {
   .lc-meter-note {
     display: none;
   }
   .lc-meter-track {
     flex-basis: 64px;
   }
-  .lc-av,
   .lc-hint {
     display: none;
   }
@@ -610,9 +576,6 @@
   .lc > .lc-thread .ac-row {
     margin-left: 0;
   }
-  .lc-you {
-    max-width: 90%;
-  }
   .lc-composer {
     padding: 8px 10px 12px;
   }
@@ -624,4 +587,208 @@
   .lc-dot {
     animation: none;
   }
+}
+
+/* ===== direção B, F3: a listra (trilho do tempo da direção C) ===== */
+.lc {
+  container: lc / inline-size;
+}
+/* Largura do trilho: --gut é o espaço à esquerda das mensagens; --rail-x, o centro do trilho nele. */
+.lc-col {
+  --pad: 28px;
+  --gut: 66px;
+  --rail-x: 45px;
+  position: relative;
+  padding: 0 var(--pad) 0 calc(var(--pad) + var(--gut));
+}
+/* Um trilho só, do começo ao fim da conversa. Conversa vazia não desenha. */
+.lc-col[data-rail='true']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--pad) + var(--rail-x) - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--stripe-rail);
+}
+.lc-msg,
+.lc-you {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 14px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-panel);
+}
+.lc-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.lc-head b {
+  font-weight: 650;
+}
+/* Marcador quadrado no trilho, só do Líder: cheio no acento. */
+.lc-msg::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: calc(var(--rail-x) - var(--gut) - 6px);
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+}
+.lc-lead::before {
+  background:
+    linear-gradient(var(--stripe-mark-ink), var(--stripe-mark-ink)) center / 3px 3px no-repeat,
+    var(--stripe-mark);
+}
+/* Mensagem do usuário: do lado oposto, fora do trilho, sem marcador; a hora fica no cabeçalho. */
+.lc-you {
+  margin-left: auto;
+  max-width: 70%;
+  /* Cor própria do usuário: índigo escuro, para não confundir com o Líder. */
+  background: color-mix(in srgb, var(--accent-fill) 24%, var(--surface));
+  border-color: var(--accent-line);
+}
+.lc-you .lc-time {
+  position: static;
+  margin-left: auto;
+  font-size: 10.5px;
+}
+/* Hora em Geist Mono, à esquerda do trilho, alinhada ao marcador. */
+.lc-time {
+  position: absolute;
+  top: 11px;
+  right: calc(100% + var(--gut) - var(--rail-x) + 12px);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--muted);
+}
+/* Ferramentas, avisos e cartões seguem a listra sem marcador. */
+.lc-tool,
+.lc-card,
+.lc-notice,
+.lc > .lc-thread .ac-row {
+  margin-left: 0;
+}
+.lc-tool {
+  border-left: 0;
+  padding-left: 2px;
+}
+.lc-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: var(--sp-2);
+}
+.lc-subcard {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-card);
+}
+/* Meta igual à da coluna Subtarefas: ícone, estado, papel e parte na mesma fonte, com " · ". */
+.lc-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+  font-family: var(--f-ui);
+  font-size: 12px;
+  color: var(--muted);
+}
+.lc-card-meta > * + *::before {
+  content: '\00b7';
+  margin-right: 6px;
+  color: var(--faint);
+}
+.lc-card-meta .lc-card-state {
+  margin-left: 0;
+}
+.lc-role,
+.lc-part {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-card-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.35;
+}
+.lc-card-state.is-working {
+  color: var(--st-blue);
+}
+.lc-card-state.is-submitted {
+  color: var(--st-amber);
+}
+.lc-ask {
+  min-width: 0;
+}
+/* Código longo e tabela rolam dentro do painel, sem alargar a mensagem. */
+.lc-text pre {
+  max-width: 100%;
+}
+.lc-you-text {
+  overflow-wrap: anywhere;
+}
+/* Caixa de escrever no padrão da B. */
+.lc-composer {
+  background: var(--bg);
+  border-top: 0;
+}
+.lc-box {
+  background: var(--surface);
+  border-radius: var(--r-lg);
+}
+.lc-send {
+  background: var(--accent-fill);
+  color: var(--ink);
+}
+.lc-send:hover:not(:disabled) {
+  filter: none;
+  background: var(--accent-fill-hover);
+}
+/* Painel estreito: o trilho encolhe, a hora entra no cabeçalho da mensagem e a largura fica toda para o texto. */
+@container lc (max-width: 560px) {
+  .lc-col {
+    --pad: 12px;
+    --gut: 22px;
+    --rail-x: 7px;
+  }
+  .lc-time {
+    position: static;
+    margin-left: auto;
+  }
+  .lc-you {
+    max-width: 88%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-send,
+  .lc-box {
+    transition: none;
+  }
+}
+
+.lc-text > :last-child {
+  margin-bottom: 0;
 }

@@ -35,6 +35,8 @@ export function SubtaskPanel() {
     const role = roles[sub.roleId]
     const model = role ? (role.model ?? PROVIDER_LABELS[role.provider]) : null
     const stateLabel = subtaskRowLabel(sub)
+    // Em dúvida o motivo já é o rótulo do estado; nos outros estados a nota vira a linha de detalhe.
+    const detail = sub.state === 'input_required' ? null : sub.statusMessage?.trim() || null
     return (
       <button
         type="button"
@@ -44,17 +46,18 @@ export function SubtaskPanel() {
         data-testid={`subtask-${sub.id}`}
         onClick={() => void store.selectSubtask(sub.id)}
       >
-        <i className={`ic ${STATE_ICON_CLASS[sub.state]}`} title={stateLabel} />
+        <i className={`ic ${STATE_ICON_CLASS[sub.state]}`} aria-hidden="true" />
         <span className="head">
           <span className="nm">{role?.name ?? 'Membro'}</span>
           <span className="ds">{sub.title}</span>
         </span>
-        <span className="who" title={stateLabel}>
+        <span className="who">
           <span className="who-state" data-state={sub.state}>
             {stateLabel}
           </span>
           {model ? ` · ${model}` : ''} · {subtaskElapsed(sub, now)}
         </span>
+        {detail && <span className="sub-detail">{detail}</span>}
       </button>
     )
   }
@@ -85,7 +88,7 @@ export function SubtaskPanel() {
           </p>
         </div>
       )}
-      <div className="scroll">
+      <div className="scroll sub-list">
         {!task && <p className="empty">Nenhuma tarefa aberta.</p>}
         {task && subs.length === 0 && (
           <p className="empty">

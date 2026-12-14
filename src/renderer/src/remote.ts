@@ -6,7 +6,7 @@ export const isRemote = (): boolean =>
 
 const PHONE_QUERY = '(max-width: 720px)'
 
-/** Largura de celular (ate 720px). Sem matchMedia (jsdom) vale falso. */
+/** Largura de celular (ate 720px; acima disso e janela de PC, com Mover e as 3 colunas). Sem matchMedia (jsdom) vale falso. */
 export function useIsPhone(): boolean {
   const query = (): MediaQueryList | null =>
     typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_QUERY) : null

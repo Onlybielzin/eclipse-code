@@ -15,7 +15,9 @@ async function setup(ui: 'button' | 'list' = 'button') {
   await store.start()
   const createTask = vi.spyOn(store, 'createTask').mockResolvedValue(undefined)
   render(
-    <StoreProvider store={store}>{ui === 'list' ? <TaskList /> : <SoloAgentButton />}</StoreProvider>,
+    <StoreProvider store={store}>
+      {ui === 'list' ? <TaskList /> : <SoloAgentButton />}
+    </StoreProvider>,
   )
   return { createTask }
 }
@@ -25,7 +27,8 @@ const plus = () => screen.getByRole('button', { name: '+ agente' })
 describe('SoloAgentButton', () => {
   it('um clique cria o avulso do padrão, sem abrir modal', async () => {
     const { createTask } = await setup('list')
-    expect(plus().getAttribute('title')).toBe('Abre o Claude na hora, sem perguntas')
+    fireEvent.mouseEnter(plus().parentElement!)
+    expect(screen.getByRole('tooltip').textContent).toBe('Abre o Claude na hora, sem perguntas')
     fireEvent.click(plus())
     await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1))
     expect(createTask).toHaveBeenCalledWith({
@@ -35,6 +38,20 @@ describe('SoloAgentButton', () => {
       soloProvider: 'claude',
     })
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('sem projeto o botão fica desabilitado e a dica do invólucro diz o motivo', () => {
+    const store = new AppStore(new FakeApi(mockupData()))
+    render(
+      <StoreProvider store={store}>
+        <SoloAgentButton />
+      </StoreProvider>,
+    )
+    expect((plus() as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.mouseEnter(plus().parentElement!)
+    expect(screen.getByRole('tooltip').textContent).toBe(
+      'Selecione um projeto para abrir um agente',
+    )
   })
 
   it('trocar o padrão para Codex muda o próximo create e fica salvo', async () => {
