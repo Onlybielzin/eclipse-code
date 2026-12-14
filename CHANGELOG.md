@@ -2,6 +2,13 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.49 - 2026-12-14
+
+- Tarefa empilhada: o Líder cria uma tarefa em cima da branch de outra tarefa, ainda sem merge (tarefa_iniciar com base_branch, ou `eclipse-code tarefa iniciar --base <branch>`). A PR dela abre com a base nessa branch.
+- O Líder vê as branches de um projeto e as tarefas abertas com branch (ferramenta projeto_branches).
+- A tela da tarefa empilhada mostra "Em cima de <branch>". O app avisa quando essa branch entra na main ou é apagada.
+- Botão "Mover para a main": refaz os commits da tarefa em cima da origin/main. Em conflito, nada muda e a tela lista os arquivos. O botão não faz push.
+
 ## 0.1.48 - 2026-12-14
 
 - Chat do Líder: as suas mensagens têm fundo índigo escuro, diferente das mensagens do Líder.
