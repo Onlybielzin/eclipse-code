@@ -2,6 +2,15 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.46 - 2026-12-14
+
+- Visual novo em todas as telas: painéis elevados, tarefas e subtarefas em cartões e cor de destaque índigo. As telas e as funções continuam as mesmas. O Cérebro não mudou.
+- Chat do Líder: uma linha do tempo à esquerda mostra a hora de cada mensagem. A pergunta aberta mostra as opções em cartões, e o botão Responder aceita Ctrl+Enter.
+- Lista de tarefas: cada tarefa mostra o status, o tempo e uma barra com as subtarefas prontas (ex.: 1/4). Clique na tarefa para abrir as subtarefas dentro do cartão. Clique de novo para fechar.
+- Blocos laterais: arraste o cabeçalho de um bloco para mudar a posição dele, na mesma coluna ou na outra. Uma coluna vazia mostra "Solte aqui" durante o arraste. Esc cancela. O menu Mover continua.
+- Janelas (nova tarefa, projeto, confirmação): o foco fica dentro da janela, e Esc fecha. Ao fechar, o foco volta ao botão que abriu a janela.
+- Cor do status: escolha a cor numa lista própria. Uma cor personalizada antiga continua aparecendo até você trocar.
+
 ## 0.1.45 - 2026-12-13
 
 - Tela: a janela não rola mais sozinha. Antes, uma faixa vazia aparecia no rodapé e a barra do topo sumia, por exemplo ao clicar no campo do Líder.
