@@ -2,6 +2,12 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.50 - 2026-12-14
+
+- Bloco GitHub novo nas colunas laterais: mostra a branch da tarefa aberta e a branch de origem (main ← branch), quantos commits ela está à frente e atrás, mudanças sem commit e o que falta enviar.
+- O bloco mostra a PR da branch como no GitHub: estado (Aberta, Rascunho, Mesclada, Fechada), título com o número, checks e revisão. Clique no título para abrir a PR no navegador.
+- O bloco usa o `gh` do computador. Sem o `gh`, sem login ou sem rede, a parte local continua e o bloco diz o motivo. O botão Atualizar lê de novo; com o bloco aberto, ele também atualiza a cada 60 s.
+
 ## 0.1.49 - 2026-12-14
 
 - Tarefa empilhada: o Líder cria uma tarefa em cima da branch de outra tarefa, ainda sem merge (tarefa_iniciar com base_branch, ou `eclipse-code tarefa iniciar --base <branch>`). A PR dela abre com a base nessa branch.
