@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 /// <reference types="node" />
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -58,6 +66,66 @@ describe('topo (F1)', () => {
     await renderApp()
     expect((await screen.findByTestId('app-version')).textContent).toBe('9.9.9')
     expect(screen.getByRole('button', { name: 'Parede' }).textContent).toContain('Parede')
+  })
+})
+
+describe('arrastar para coluna vazia', () => {
+  const ptr = (
+    el: Element,
+    type: 'pointerDown' | 'pointerMove' | 'pointerUp',
+    x: number,
+    y: number,
+  ) => {
+    const ev = createEvent[type](el, { pointerId: 1 })
+    Object.defineProperty(ev, 'button', { value: 0 })
+    Object.defineProperty(ev, 'buttons', { value: type === 'pointerUp' ? 0 : 1 })
+    Object.defineProperty(ev, 'clientX', { value: x })
+    Object.defineProperty(ev, 'clientY', { value: y })
+    fireEvent(el, ev)
+  }
+  const box = (el: Element, left: number, top: number, w: number, h: number) =>
+    (el.getBoundingClientRect = () =>
+      ({
+        left,
+        top,
+        right: left + w,
+        bottom: top + h,
+        width: w,
+        height: h,
+        x: left,
+        y: top,
+      }) as DOMRect)
+
+  it('com tudo à direita, arrastar Atalhos para a esquerda vazia põe Atalhos lá', async () => {
+    localStorage.setItem(
+      'eclipse.panelLayout',
+      JSON.stringify({ left: [], right: ['tasks', 'running', 'subtasks', 'shortcuts', 'brain'] }),
+    )
+    const { container } = await renderApp()
+    expect(container.querySelector('[data-side="left"]')).toBeNull()
+    const head = screen.getByTestId('panel-shortcuts').querySelector('.side-headrow')!
+    ptr(head, 'pointerDown', 900, 300)
+    ptr(head, 'pointerMove', 900, 320)
+    const left = container.querySelector<HTMLElement>('[data-side="left"]')!
+    expect(left).not.toBeNull()
+    expect(left.textContent).toContain('Solte aqui')
+    expect(cols(container).className).not.toContain('no-left')
+    box(left, 0, 0, 320, 800)
+    ptr(head, 'pointerMove', 100, 200)
+    ptr(head, 'pointerUp', 100, 200)
+    expect(saved().left).toEqual(['shortcuts'])
+    expect(sideOf('shortcuts')).toBe('left')
+    expect(container.querySelector('[data-side="left"]')?.textContent).not.toContain('Solte aqui')
+  })
+
+  it('sem arraste a coluna vazia continua sem desenho', async () => {
+    localStorage.setItem(
+      'eclipse.panelLayout',
+      JSON.stringify({ left: [], right: ['tasks', 'running', 'subtasks', 'shortcuts', 'brain'] }),
+    )
+    const { container } = await renderApp()
+    expect(container.querySelector('[data-side="left"]')).toBeNull()
+    expect(cols(container).className).toContain('no-left')
   })
 })
 

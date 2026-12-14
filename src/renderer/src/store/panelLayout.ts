@@ -71,6 +71,29 @@ export function moveWithin(layout: PanelLayout, id: PanelId, delta: -1 | 1): Pan
   return { ...layout, [side]: list }
 }
 
+/**
+ * Leva o bloco para a posição final `index` da coluna `side` (mesma coluna ou outra).
+ * Índice fora da faixa vira o topo ou o fim; sem mudança, devolve o mesmo layout.
+ */
+export function moveTo(
+  layout: PanelLayout,
+  id: PanelId,
+  side: PanelSide,
+  index: number,
+): PanelLayout {
+  const from = sideOf(layout, id)
+  const rest = layout[side].filter((x) => x !== id)
+  const at = Math.max(0, Math.min(index, rest.length))
+  if (from === side && layout[side].indexOf(id) === at) return layout
+  const next = [...rest]
+  next.splice(at, 0, id)
+  const other: PanelSide = side === 'left' ? 'right' : 'left'
+  return { [side]: next, [other]: layout[other].filter((x) => x !== id) } as PanelLayout
+}
+
+/** Posição de soltura: quantos blocos (sem o arrastado) têm o meio acima do ponteiro. */
+export const dropIndex = (mids: number[], y: number): number => mids.filter((m) => m < y).length
+
 const KEY = 'eclipse.panelLayout'
 
 export function readLayout(): PanelLayout {
