@@ -593,6 +593,9 @@
 .lc-you {
   margin-left: auto;
   max-width: 70%;
+  /* Cor própria do usuário: índigo escuro, para não confundir com o Líder. */
+  background: color-mix(in srgb, var(--accent-fill) 24%, var(--surface));
+  border-color: var(--accent-line);
 }
 .lc-you .lc-time {
   position: static;
