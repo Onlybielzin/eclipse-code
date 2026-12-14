@@ -2,6 +2,12 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.47 - 2026-12-14
+
+- Chat do Líder: as suas mensagens aparecem à direita, fora da linha do tempo. A linha do tempo fica só para o Líder.
+- Chat do Líder: o cartão de cada subtarefa mostra o título em cima e, embaixo, o status, o papel e a parte, como na coluna Subtarefas.
+- Lista de tarefas: os botões do cabeçalho ficaram menores e não cobrem mais a contagem. O botão de agente tem um ícone próprio. A seta ao lado dele escolhe o agente padrão.
+
 ## 0.1.46 - 2026-12-14
 
 - Visual novo em todas as telas: painéis elevados, tarefas e subtarefas em cartões e cor de destaque índigo. As telas e as funções continuam as mesmas. O Cérebro não mudou.
