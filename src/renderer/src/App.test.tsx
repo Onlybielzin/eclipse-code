@@ -368,7 +368,7 @@ describe('tela de 3 colunas', () => {
   it('mostra a lista, subtarefas e o contador "precisa de você"', async () => {
     await renderApp()
     const list = screen.getByRole('region', { name: 'Tarefas' })
-    expect(within(list).queryByText('Em andamento')).toBeNull()
+    expect(within(list).queryByRole('group', { name: 'Em andamento' })).toBeNull()
     expect(within(list).getByText('conversa solta')).toBeTruthy()
     expect(
       within(list).getByTestId('task-solo1').querySelector('.m')?.getAttribute('title'),
@@ -643,7 +643,7 @@ describe('status da tarefa na lista', () => {
   it('lista única de abertas, com Encerradas recolhido no fim e com contador', async () => {
     await renderApp()
     expect(groupLabels()).toEqual(['Encerradas'])
-    expect(within(list()).queryByText('Em andamento')).toBeNull()
+    expect(within(list()).queryByRole('group', { name: 'Em andamento' })).toBeNull()
     expect(screen.getByTestId('task-solo1')).toBeTruthy()
     expect(screen.getByTestId('task-t1')).toBeTruthy()
     expect(within(screen.getByTestId('group-encerradas')).getByText('1')).toBeTruthy()
@@ -1750,13 +1750,33 @@ describe('design C: topo, lista e subtarefas', () => {
     expect(btn().textContent).not.toContain('/')
   })
 
+  it('cartão mostra as subtarefas prontas sobre o total, ou "Sem subtarefas"', async () => {
+    await renderApp()
+    const card = screen.getByTestId('task-t1')
+    expect(card.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      '1 de 3 subtarefas prontas',
+    )
+    expect(card.textContent).toContain('1/3')
+    expect(
+      within(screen.getByRole('region', { name: 'Subtarefas' })).getByText(/1\/3/),
+    ).toBeTruthy()
+    expect(screen.getByTestId('task-solo1').textContent).toContain('Sem subtarefas')
+  })
+
+  it('treeitem do cartão tem nome curto: título e status', async () => {
+    await renderApp()
+    const name = screen.getByTestId('task-t1').getAttribute('aria-label') ?? ''
+    expect(name).toMatch(/^.+, .+$/)
+    expect(name.length).toBeLessThan(120)
+  })
+
   it('linha de tarefa não mostra papel nem modelo; eles vão para o tooltip', async () => {
     await renderApp()
     const row = screen.getByTestId('task-t1')
     expect(row.textContent).not.toContain('opus')
     expect(row.textContent).not.toContain('Líder')
     expect(row.querySelector('.m')?.getAttribute('title')).toBe('Líder · opus')
-    expect(row.querySelector('.m')?.textContent).toMatch(/^(agora|\d+[mhd])$/)
+    expect(row.querySelector('.m')?.textContent).toMatch(/^(agora|\d+ (min|h|d))$/)
   })
 
   it('barra segmentada tem um segmento por subtarefa e a linha de resumo', async () => {
