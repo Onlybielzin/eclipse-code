@@ -3,7 +3,7 @@
 const scene = globalThis.location.hash.slice(1)
 const now = Date.now()
 // Cenas 'chat' e 'extremo' (break-ui) usam a conversa falsa do Líder; 'extremo' acrescenta o pior caso.
-const isChat = scene === 'chat' || scene === 'extremo'
+const isChat = scene === 'chat' || scene === 'extremo' || scene === 'chatmisto'
 const min = (n) => now - n * 60_000
 const P = 'p1'
 
@@ -103,6 +103,13 @@ const tasks = [
     updatedAt: min(120),
   }),
 ]
+// Cenas 'tarefas69' e 'tarefas128': só enchem a lista para medir o cabeçalho Tarefas com 2 e 3 dígitos.
+const manyTasks = /^tarefas(\d+)$/.exec(scene)
+if (manyTasks) {
+  const total = Number(manyTasks[1])
+  for (let i = tasks.length; i < total; i += 1)
+    tasks.push(task(`t${i}`, `Tarefa de exemplo ${i + 1}`, 'a_fazer', { updatedAt: min(60 + i) }))
+}
 const sub = (id, taskId, roleId, title, state, extra = {}) => ({
   id,
   taskId,
@@ -234,7 +241,7 @@ const activity = [
   }),
 ]
 const questions =
-  scene === 'pergunta' || isChat
+  scene === 'pergunta' || (isChat && scene !== 'chatmisto')
     ? [
         {
           id: 'q1',

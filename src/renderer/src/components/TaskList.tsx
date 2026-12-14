@@ -21,7 +21,8 @@ import { clearTaskFilters, filterTasks, isDoneSubtask, orderSubtasks } from '../
 import { useAppState, useStore } from '../store/context'
 import { FollowStar } from './FollowStar'
 import { NewTaskModal } from './NewTaskModal'
-import { Tip } from './tooltip'
+import { PlusIcon } from './icons'
+import { Tip, useTooltip } from './tooltip'
 import { plural } from './plural'
 import { SidePanel, useSidePanelCollapsed } from './SidePanels'
 import { SoloAgentButton } from './SoloAgentButton'
@@ -55,6 +56,10 @@ export function TaskList() {
   const [panelCollapsed, togglePanel] = useSidePanelCollapsed('tasks')
   const [creating, setCreating] = useState(false)
   const addButton = useRef<HTMLButtonElement>(null)
+  const addTip = useTooltip(
+    projectId === null ? 'Selecione um projeto para criar uma tarefa' : 'Criar uma tarefa',
+    { focusable: false, placement: 'bottom' },
+  )
   const [archivedCollapsed, setArchivedCollapsed] = useState(true)
   const [filters, setFilters] = useTaskFilters(projectId)
   const [query, setQuery] = useState('')
@@ -259,16 +264,21 @@ export function TaskList() {
         action={
           <span className="tasks-actions">
             <SoloAgentButton />
-            <button
-              type="button"
-              ref={addButton}
-              className="primary add-task"
-              disabled={projectId === null}
-              onClick={() => setCreating(true)}
-              aria-haspopup="dialog"
-            >
-              + tarefa
-            </button>
+            <span className="add-agent-main-wrap" {...addTip.props}>
+              <button
+                type="button"
+                ref={addButton}
+                className="ui-btn hd-btn"
+                aria-label="+ tarefa"
+                disabled={projectId === null}
+                onClick={() => setCreating(true)}
+                aria-haspopup="dialog"
+              >
+                <PlusIcon size={12} />
+                <span className="hd-label">tarefa</span>
+              </button>
+              {addTip.tip}
+            </span>
           </span>
         }
       >

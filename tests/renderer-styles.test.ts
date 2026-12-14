@@ -115,6 +115,18 @@ describe('blocos móveis (CSS lido como texto; o visual não é verificado no js
   })
 })
 
+describe('cabeçalho Tarefas', () => {
+  it('título e contagem não encolhem; o rótulo dos botões some numa container query antes', () => {
+    expect(css).toMatch(
+      /\[data-panel-id='tasks'\] \.side-headrow \.side-head \{[^}]*min-width:\s*max-content/,
+    )
+    expect(css).toMatch(
+      /@container hd \(max-width: \d+px\) \{\s*\.hd-btn \.hd-label \{\s*display: none/,
+    )
+    expect(css).toMatch(/\.hd-btn \{[^}]*color: var\(--accent\)/)
+  })
+})
+
 describe('F1: conflitos de cascata da moldura', () => {
   const decl = (sel: string) => rule(sel.replace(/ /g, ' '))
   it('Configurações sem projeto não força display: block', () => {

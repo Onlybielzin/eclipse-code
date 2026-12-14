@@ -61,9 +61,20 @@ describe('LeaderChat: listra', () => {
     expect(lead.querySelector('.lc-head b')?.textContent).toBe('Líder')
     expect(lead.querySelector('.lc-time')?.textContent).toBe(clockHM(events[1]!.at))
     expect(lead.querySelector('.lc-time')?.textContent).toMatch(/^\d{2}:\d{2}$/)
-    const you = screen.getByText('Oi').closest('.lc-msg')!
+    const you = screen.getByText('Oi').closest('.lc-you')!
     expect(you.querySelector('.lc-head b')?.textContent).toBe('Você')
     expect(you.querySelector('.lc-time')?.textContent).toBe(clockHM(events[0]!.at))
+  })
+
+  it('a mensagem do usuário fica do lado direito, sem marcador de trilho; a do Líder segue no trilho', async () => {
+    await open([prompt(1, 'Oi'), text(2, 'Olá, vou começar.'), end(3)])
+    const you = (await screen.findByText('Oi')).closest('.lc-you')!
+    expect(you.getAttribute('data-side')).toBe('end')
+    expect(you.classList.contains('lc-msg')).toBe(false)
+    expect(you.querySelector('.lc-time')?.closest('.lc-head')).not.toBeNull()
+    const lead = screen.getByText('Olá, vou começar.').closest('.lc-msg')!
+    expect(lead.classList.contains('lc-lead')).toBe(true)
+    expect(lead.hasAttribute('data-side')).toBe(false)
   })
 
   it('cartões de subtarefa seguidos ficam na mesma grade; aviso e ferramenta ficam fora', async () => {
