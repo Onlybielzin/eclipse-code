@@ -53,20 +53,38 @@ describe('bloco GitHub', () => {
     expect(gitCalls(api)).toHaveLength(0)
   })
 
-  it('carregando, depois a parte local e o envio', async () => {
+  it('carregando, depois branches, comparação, chips e sem PR', async () => {
     await setup(info())
     expect(within(panel()).getByText('Carregando…')).toBeTruthy()
     await screen.findByText('feat/minha')
-    expect(within(panel()).getByText('Minha tarefa')).toBeTruthy()
-    expect(within(panel()).getByText('Sai de main')).toBeTruthy()
-    expect(
-      within(panel()).getByText('3 commits à frente de main · 1 atrás · mudanças sem commit'),
-    ).toBeTruthy()
-    expect(within(panel()).getByText('Enviada · 2 commits não enviados')).toBeTruthy()
-    expect(within(panel()).getByText('Sem PR')).toBeTruthy()
+    expect(within(panel()).queryByText('Minha tarefa')).toBeNull()
+    expect(within(panel()).getByText('main')).toBeTruthy()
+    expect(panel().textContent).toContain('3 à frente')
+    expect(panel().textContent).toContain('1 atrás')
+    for (const t of ['Sem commit', '2 não enviados', 'Nenhuma PR para esta branch']) {
+      expect(within(panel()).getByText(t)).toBeTruthy()
+    }
   })
 
-  it('com PR: link, estado, checks e revisão em texto', async () => {
+  it('HEAD solto e raiz do projeto', async () => {
+    await setup(
+      info({ branch: null, baseBranch: null, ownWorktree: false, dirty: false, unpushed: 0 }),
+    )
+    expect(await screen.findByText('HEAD solto')).toBeTruthy()
+    expect(within(panel()).getByText('raiz do projeto')).toBeTruthy()
+    expect(panel().textContent).not.toContain('à frente')
+  })
+
+  it('nome completo da branch na dica própria, sem title=', async () => {
+    await setup(info())
+    const ref = await screen.findByText('feat/minha')
+    expect(ref.getAttribute('title')).toBeNull()
+    expect(ref.getAttribute('tabindex')).toBe('0') // teclado também lê o nome completo
+    fireEvent.mouseEnter(ref)
+    expect(screen.getByRole('tooltip').textContent).toBe('feat/minha')
+  })
+
+  it('com PR: título é o link, número, estado, checks e revisão em texto', async () => {
     await setup(
       info({
         pr: {
@@ -79,20 +97,28 @@ describe('bloco GitHub', () => {
         },
       }),
     )
-    const link = (await screen.findByRole('link', { name: '#12 feat: algo' })) as HTMLAnchorElement
+    const link = (await screen.findByRole('link', { name: 'feat: algo #12' })) as HTMLAnchorElement
     expect(link.getAttribute('href')).toBe('https://github.com/o/r/pull/12')
     expect(link.getAttribute('target')).toBe('_blank')
-    for (const t of ['Rascunho', 'Falhando', 'Pede mudanças']) {
+    for (const t of ['Rascunho', 'Checks falharam', 'Mudanças pedidas']) {
       expect(within(panel()).getByText(t)).toBeTruthy()
     }
-    expect(within(panel()).queryByText('Sem PR')).toBeNull()
+    expect(within(panel()).queryByText('Nenhuma PR para esta branch')).toBeNull()
+    expect(panel().querySelectorAll('svg:not([aria-hidden="true"])')).toHaveLength(0)
   })
 
   it('GitHub indisponível: mostra o local e o motivo', async () => {
-    await setup(info({ pushed: false, unpushed: 0, github: { available: false, reason: 'gh não instalado' } }))
+    await setup(
+      info({
+        pushed: false,
+        unpushed: 0,
+        github: { available: false, reason: 'gh não instalado' },
+      }),
+    )
     expect(await screen.findByText('GitHub indisponível: gh não instalado')).toBeTruthy()
     expect(within(panel()).getByText('Não enviada')).toBeTruthy()
     expect(within(panel()).getByText('feat/minha')).toBeTruthy()
+    expect(within(panel()).getByRole('status').textContent).toContain('GitHub indisponível')
   })
 
   it('erro do IPC não quebra a tela', async () => {

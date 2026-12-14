@@ -1,8 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { TaskGitInfo } from '@shared/ipc'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import type { GitHubPrState, TaskGitInfo } from '@shared/ipc'
 import { useAppState, useStore } from '../store/context'
-import { PR_CHECKS, PR_REVIEW, PR_STATE, changesLine, pushLine, type Tone } from './githubLabels'
+import {
+  AlertIcon,
+  ArrowLeftIcon,
+  CheckIcon,
+  DotIcon,
+  MergeIcon,
+  PullRequestIcon,
+  RingIcon,
+  XIcon,
+} from './icons'
+import { PR_CHECKS, PR_REVIEW, PR_STATE, branchChips, type GhIcon, type Tone } from './githubLabels'
 import { SidePanel } from './SidePanels'
+import { Tip } from './tooltip'
 
 const COLLAPSED_KEY = 'eclipse.githubPanel.collapsed'
 const REFRESH_MS = 60_000
@@ -15,10 +26,32 @@ function readCollapsed(): boolean {
   }
 }
 
-/** Estado com texto (e a cor só reforça): o ponto é decorativo. */
-function Badge({ label, tone, kind }: { label: string; tone: Tone; kind: string }) {
+const ICONS: Record<GhIcon, (p: { size?: number }) => ReactElement> = {
+  pr: PullRequestIcon,
+  merge: MergeIcon,
+  check: CheckIcon,
+  x: XIcon,
+  dot: DotIcon,
+  ring: RingIcon,
+}
+
+/** Linha da caixa de merge: ícone (decorativo) e texto; o texto sempre diz o estado. */
+function StatusRow({ icon, label, tone }: { icon: GhIcon; label: string; tone: Tone }) {
+  const Icon = ICONS[icon]
   return (
-    <span className={`gh-badge gh-${tone}`} data-kind={kind}>
+    <div className={`gh-row gh-${tone}`}>
+      <Icon />
+      <span>{label}</span>
+    </div>
+  )
+}
+
+function PrState({ state }: { state: GitHubPrState }) {
+  const { label, tone, icon } = PR_STATE[state]
+  const Icon = ICONS[icon]
+  return (
+    <span className={`gh-state gh-state-${tone}`}>
+      <Icon />
       {label}
     </span>
   )
@@ -107,33 +140,70 @@ export function GitHubPanel() {
         </p>
       ) : (
         <div className="gh-body" aria-busy={loading}>
-          <p className="gh-task">{info.taskName}</p>
-          <p className="gh-branch">
-            {info.branch ?? 'HEAD solto (sem branch)'}
-            {!info.ownWorktree && <span className="gh-note"> · raiz do projeto</span>}
-          </p>
-          {info.baseBranch && <p className="gh-line">Sai de {info.baseBranch}</p>}
-          <p className="gh-line">{changesLine(info)}</p>
-          <p className="gh-line">
-            <span className="gh-key">Branch no GitHub</span> {pushLine(info)}
-          </p>
+          <div className="gh-branches">
+            {info.branch && info.baseBranch && (
+              <>
+                <Tip text={info.baseBranch} className="gh-ref gh-ref-base" focusable>
+                  {info.baseBranch}
+                </Tip>
+                <ArrowLeftIcon />
+              </>
+            )}
+            {info.branch ? (
+              <Tip text={info.branch} className="gh-ref" focusable>
+                {info.branch}
+              </Tip>
+            ) : (
+              <span className="gh-ref">HEAD solto</span>
+            )}
+            {!info.ownWorktree && <span className="gh-note">raiz do projeto</span>}
+          </div>
+          {info.baseBranch && (
+            <div className="gh-compare">
+              <span>
+                <b>{info.ahead}</b> à frente
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <b>{info.behind}</b> atrás
+              </span>
+              {branchChips(info).map((c) => (
+                <span key={c.label} className={`gh-chip gh-chip-${c.tone}`}>
+                  {c.label}
+                </span>
+              ))}
+            </div>
+          )}
+          {!info.baseBranch && branchChips(info).length > 0 && (
+            <div className="gh-compare">
+              {branchChips(info).map((c) => (
+                <span key={c.label} className={`gh-chip gh-chip-${c.tone}`}>
+                  {c.label}
+                </span>
+              ))}
+            </div>
+          )}
           {!info.github.available ? (
-            <p className="gh-line gh-warn" role="status">
-              GitHub indisponível: {info.github.reason}
+            <p className="gh-unavail" role="status">
+              <AlertIcon />
+              <span>GitHub indisponível: {info.github.reason}</span>
             </p>
           ) : pr ? (
             <div className="gh-pr">
-              <a href={pr.url} target="_blank" rel="noreferrer" className="gh-pr-link">
-                #{pr.number} {pr.title}
+              <PrState state={pr.state} />
+              <a href={pr.url} target="_blank" rel="noreferrer" className="gh-title">
+                {pr.title} <span className="gh-num">#{pr.number}</span>
               </a>
-              <div className="gh-badges">
-                <Badge kind="state" {...PR_STATE[pr.state]} />
-                <Badge kind="checks" {...PR_CHECKS[pr.checks]} />
-                <Badge kind="review" {...PR_REVIEW[pr.review]} />
+              <div className="gh-rows">
+                <StatusRow {...PR_CHECKS[pr.checks]} />
+                <StatusRow {...PR_REVIEW[pr.review]} />
               </div>
             </div>
           ) : (
-            <p className="gh-line">Sem PR</p>
+            <p className="gh-empty">
+              <PullRequestIcon />
+              <span>Nenhuma PR para esta branch</span>
+            </p>
           )}
         </div>
       )}

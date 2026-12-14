@@ -1,34 +1,57 @@
 import { describe, expect, it } from 'vitest'
-import { changesLine, pushLine } from './githubLabels'
+import { PR_CHECKS, PR_REVIEW, PR_STATE, branchChips } from './githubLabels'
 
-describe('changesLine', () => {
-  it('à frente, atrás e sujeira', () => {
-    expect(changesLine({ baseBranch: 'main', ahead: 3, behind: 1, dirty: true })).toBe(
-      '3 commits à frente de main · 1 atrás · mudanças sem commit',
-    )
+describe('branchChips', () => {
+  it('sem commit, não enviados (plural)', () => {
+    expect(branchChips({ dirty: true, pushed: true, unpushed: 2 })).toEqual([
+      { label: 'Sem commit', tone: 'warn' },
+      { label: '2 não enviados', tone: 'muted' },
+    ])
   })
-  it('singular e sem atrás', () => {
-    expect(changesLine({ baseBranch: 'main', ahead: 1, behind: 0, dirty: false })).toBe(
-      '1 commit à frente de main',
-    )
+  it('singular', () => {
+    expect(branchChips({ dirty: false, pushed: true, unpushed: 1 })).toEqual([
+      { label: '1 não enviado', tone: 'muted' },
+    ])
   })
-  it('igual à origem', () => {
-    expect(changesLine({ baseBranch: 'main', ahead: 0, behind: 0, dirty: false })).toBe('Igual a main')
+  it('branch não enviada, sem outros chips de envio', () => {
+    expect(branchChips({ dirty: false, pushed: false, unpushed: 3 })).toEqual([
+      { label: 'Não enviada', tone: 'muted' },
+    ])
   })
-  it('só atrás', () => {
-    expect(changesLine({ baseBranch: 'main', ahead: 0, behind: 2, dirty: false })).toBe('2 atrás')
-  })
-  it('sem origem', () => {
-    expect(changesLine({ baseBranch: null, ahead: 0, behind: 0, dirty: false })).toBe('Sem mudanças pendentes')
-    expect(changesLine({ baseBranch: null, ahead: 0, behind: 0, dirty: true })).toBe('mudanças sem commit')
+  it('tudo em dia: nenhum chip', () => {
+    expect(branchChips({ dirty: false, pushed: true, unpushed: 0 })).toEqual([])
   })
 })
 
-describe('pushLine', () => {
-  it('três casos', () => {
-    expect(pushLine({ pushed: false, unpushed: 0 })).toBe('Não enviada')
-    expect(pushLine({ pushed: true, unpushed: 0 })).toBe('Enviada')
-    expect(pushLine({ pushed: true, unpushed: 2 })).toBe('Enviada · 2 commits não enviados')
-    expect(pushLine({ pushed: true, unpushed: 1 })).toBe('Enviada · 1 commit não enviado')
+describe('rótulos da PR', () => {
+  it('estado', () => {
+    expect(Object.values(PR_STATE).map((s) => s.label)).toEqual([
+      'Aberta',
+      'Rascunho',
+      'Mesclada',
+      'Fechada',
+    ])
+    expect(PR_STATE.merged.icon).toBe('merge')
+    expect(PR_STATE.closed.tone).toBe('bad')
+  })
+  it('checks: texto e ícone', () => {
+    expect(PR_CHECKS.passing).toMatchObject({
+      label: 'Checks passaram',
+      icon: 'check',
+      tone: 'good',
+    })
+    expect(PR_CHECKS.failing).toMatchObject({ label: 'Checks falharam', icon: 'x', tone: 'bad' })
+    expect(PR_CHECKS.pending).toMatchObject({ label: 'Checks rodando', icon: 'ring', tone: 'warn' })
+    expect(PR_CHECKS.none).toMatchObject({ label: 'Sem checks', icon: 'dot', tone: 'faint' })
+  })
+  it('revisão: texto e ícone', () => {
+    expect(PR_REVIEW.approved).toMatchObject({ label: 'Aprovada', icon: 'check' })
+    expect(PR_REVIEW.changes_requested).toMatchObject({ label: 'Mudanças pedidas', icon: 'x' })
+    expect(PR_REVIEW.review_required).toMatchObject({
+      label: 'Revisão pendente',
+      icon: 'dot',
+      tone: 'warn',
+    })
+    expect(PR_REVIEW.none).toMatchObject({ label: 'Sem revisão', tone: 'faint' })
   })
 })
