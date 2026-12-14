@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.48 - 2026-12-14
+
+- Chat do Líder: as suas mensagens têm fundo índigo escuro, diferente das mensagens do Líder.
+
 ## 0.1.47 - 2026-12-14
 
 - Chat do Líder: as suas mensagens aparecem à direita, fora da linha do tempo. A linha do tempo fica só para o Líder.
