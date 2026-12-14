@@ -14,6 +14,8 @@ import {
   STATE_ICON_CLASS,
   subtaskProgress,
 } from '../store/format'
+import { cardClickAction } from '../store/cardClick'
+import { useIsPhone } from '../remote'
 import { useNow } from '../store/useNow'
 import { clearTaskFilters, filterTasks, isDoneSubtask, orderSubtasks } from '../store/taskFilters'
 import { useAppState, useStore } from '../store/context'
@@ -46,6 +48,9 @@ export function TaskList() {
   const selectedTaskId = useAppState((s) => s.selectedTaskId)
   const selectedSubtaskId = useAppState((s) => s.selectedSubtaskId)
   const projectId = useAppState((s) => s.projectId)
+  const settingsOpen = useAppState((s) => s.settingsOpen)
+  const teamOpen = useAppState((s) => s.teamOpen)
+  const phone = useIsPhone()
   const statusDefs = useAppState((s) => s.statusDefs)
   const [panelCollapsed, togglePanel] = useSidePanelCollapsed('tasks')
   const [creating, setCreating] = useState(false)
@@ -120,111 +125,123 @@ export function TaskList() {
     const hiddenDone = subs.length - shown.length
     const open = expanded[task.id] === true
     const isSel = selectedTaskId === task.id && selectedSubtaskId === null
+    const hasSubs = subs.length > 0
+    // Em Configurações, Time ou no celular o clique volta para a tarefa em vez de alternar.
+    const viewing = !settingsOpen && !teamOpen && !phone
+    // Enter/Espaço = clique; seta direita abre e seta esquerda fecha (só com o foco no cartão).
+    const click = () => {
+      if (cardClickAction({ selected: isSel && viewing, hasSubs }) === 'toggle')
+        store.toggleExpanded(task.id)
+      else store.selectTask(task.id)
+    }
+    const setOpen = (want: boolean) => {
+      if (hasSubs && open !== want) store.toggleExpanded(task.id)
+    }
     return (
-      <div key={task.id}>
-        <div
-          className={`row task-card ${isSel ? 'sel' : ''}`}
-          data-testid={`task-${task.id}`}
-          role="treeitem"
-          aria-label={`${task.title}, ${taskStatusName(statusDefs, task)}`}
-          aria-selected={isSel}
-          aria-expanded={subs.length > 0 ? open : undefined}
-          tabIndex={0}
-          onClick={() => store.selectTask(task.id)}
-          onContextMenu={(e) => {
+      <div
+        key={task.id}
+        className={`row task-card ${isSel ? 'sel' : ''}`}
+        data-testid={`task-${task.id}`}
+        role="treeitem"
+        aria-label={`${task.title}, ${taskStatusName(statusDefs, task)}`}
+        aria-selected={isSel}
+        aria-expanded={hasSubs ? open : undefined}
+        tabIndex={0}
+        onClick={click}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          setStatusMenuAt({
+            taskId: task.id,
+            x: e.clientX,
+            y: e.clientY,
+            nonce: Date.now(),
+          })
+        }}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
-            setStatusMenuAt({
-              taskId: task.id,
-              x: e.clientX,
-              y: e.clientY,
-              nonce: Date.now(),
-            })
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              store.selectTask(task.id)
-            }
-          }}
-        >
-          <span className="task-card-top">
-            <span
-              className="chev"
-              aria-label={subs.length > 0 ? (open ? 'recolher' : 'expandir') : undefined}
-              onClick={(e) => {
-                if (subs.length === 0) return
-                e.stopPropagation()
-                store.toggleExpanded(task.id)
-              }}
-            >
-              {subs.length > 0 ? (open ? '⌄' : '›') : ''}
-            </span>
-            <Tip className="t" text={task.title}>
-              {task.name}
-            </Tip>
-            <FollowStar taskId={task.id} taskName={task.name} />
+            click()
+          } else if (e.key === 'ArrowRight') setOpen(true)
+          else if (e.key === 'ArrowLeft') setOpen(false)
+        }}
+      >
+        <span className="task-card-top">
+          <span className={`chev${open ? ' open' : ''}`} aria-hidden="true">
+            {hasSubs ? '›' : ''}
           </span>
-          <span className="task-card-meta">
-            <TaskStatusMenu
-              status={taskStatusKey(task)}
-              taskTitle={task.name}
-              variant="pill"
-              onChange={(status) => void store.setTaskStatus(task.id, status)}
-              openAt={statusMenuAt?.taskId === task.id ? statusMenuAt : null}
-            />
-            <Tip className="m" text={leadMeta(task)}>
-              <ShortAgo at={task.updatedAt} />
-            </Tip>
-          </span>
-          <TaskProgress subs={subs} />
-        </div>
-        {open &&
-          !filters.showDoneSubtasks &&
-          (doneOpen[task.id] ? done.length > 0 : hiddenDone > 0) && (
-            <button
-              type="button"
-              className="row child done-toggle"
-              onClick={() => setDoneOpen((d) => ({ ...d, [task.id]: !d[task.id] }))}
-            >
-              {!doneOpen[task.id] && (
-                <span className="done-ic" aria-hidden="true">
-                  ✓
-                </span>
+          <Tip className="t" text={task.title}>
+            {task.name}
+          </Tip>
+          <FollowStar taskId={task.id} taskName={task.name} />
+        </span>
+        <span className="task-card-meta">
+          <TaskStatusMenu
+            status={taskStatusKey(task)}
+            taskTitle={task.name}
+            variant="pill"
+            onChange={(status) => void store.setTaskStatus(task.id, status)}
+            openAt={statusMenuAt?.taskId === task.id ? statusMenuAt : null}
+          />
+          <Tip className="m" text={leadMeta(task)}>
+            <ShortAgo at={task.updatedAt} />
+          </Tip>
+        </span>
+        <TaskProgress subs={subs} />
+        {open && hasSubs && (
+          // Clique nas subtarefas não abre nem fecha o cartão.
+          <div
+            className="task-card-subs"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            {!filters.showDoneSubtasks &&
+              (doneOpen[task.id] ? done.length > 0 : hiddenDone > 0) && (
+                <button
+                  type="button"
+                  className="row child done-toggle"
+                  onClick={() => setDoneOpen((d) => ({ ...d, [task.id]: !d[task.id] }))}
+                >
+                  {!doneOpen[task.id] && (
+                    <span className="done-ic" aria-hidden="true">
+                      ✓
+                    </span>
+                  )}
+                  <span className="t">
+                    {doneOpen[task.id]
+                      ? 'esconder encerradas'
+                      : `${hiddenDone} encerrada${hiddenDone === 1 ? '' : 's'}`}
+                  </span>
+                </button>
               )}
-              <span className="t">
-                {doneOpen[task.id]
-                  ? 'esconder encerradas'
-                  : `${hiddenDone} encerrada${hiddenDone === 1 ? '' : 's'}`}
-              </span>
-            </button>
-          )}
-        {open &&
-          orderSubtasks(shown).map((sub) => {
-            const subSel = selectedSubtaskId === sub.id
-            const role = roles[sub.roleId]
-            return (
-              <div
-                key={sub.id}
-                className={`row child ${subSel ? 'sel' : ''}`}
-                role="treeitem"
-                aria-selected={subSel}
-                tabIndex={0}
-                onClick={() => void store.selectSubtask(sub.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    void store.selectSubtask(sub.id)
-                  }
-                }}
-              >
-                <i className={`ic ${STATE_ICON_CLASS[sub.state]}`} />
-                <span className="t">
-                  {role ? `${role.name} · ` : ''}
-                  {sub.title}
-                </span>
-              </div>
-            )
-          })}
+            {orderSubtasks(shown).map((sub) => {
+              const subSel = selectedSubtaskId === sub.id
+              const role = roles[sub.roleId]
+              return (
+                <div
+                  key={sub.id}
+                  className={`row child ${subSel ? 'sel' : ''}`}
+                  role="treeitem"
+                  aria-selected={subSel}
+                  tabIndex={0}
+                  onClick={() => void store.selectSubtask(sub.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      void store.selectSubtask(sub.id)
+                    }
+                  }}
+                >
+                  <i className={`ic ${STATE_ICON_CLASS[sub.state]}`} />
+                  <span className="t">
+                    {role ? `${role.name} · ` : ''}
+                    {sub.title}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
     )
   }

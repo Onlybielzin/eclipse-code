@@ -1654,6 +1654,34 @@ describe('subtarefas encerradas na lista', () => {
   })
 })
 
+describe('cartão da tarefa abre e fecha', () => {
+  it('clique alterna as subtarefas dentro do cartão; chip e subtarefa não alternam', async () => {
+    await renderApp()
+    const card = screen.getByTestId('task-t1')
+    expect(card.getAttribute('aria-expanded')).toBe('true')
+    expect(card.querySelector('.task-card-subs')).toBeTruthy()
+    // clicar na subtarefa não fecha o cartão
+    fireEvent.click(within(card).getByText(/Cobrir by_offer/))
+    expect(card.getAttribute('aria-expanded')).toBe('true')
+    // clicar no chip de status não fecha o cartão
+    fireEvent.click(within(card).getByRole('button', { name: /status de/i }))
+    expect(card.getAttribute('aria-expanded')).toBe('true')
+    // a subtarefa estava selecionada: o 1º clique volta à tarefa e mantém aberto; o 2º fecha
+    fireEvent.click(card)
+    expect(card.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(card)
+    await waitFor(() => expect(card.getAttribute('aria-expanded')).toBe('false'))
+    expect(card.getAttribute('aria-selected')).toBe('true')
+    expect(card.querySelector('.task-card-subs')).toBeNull()
+    fireEvent.keyDown(card, { key: 'Enter' })
+    expect(card.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(card, { key: 'ArrowLeft' })
+    expect(card.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.keyDown(card, { key: 'ArrowRight' })
+    expect(card.getAttribute('aria-expanded')).toBe('true')
+  })
+})
+
 describe('trocar o status da tarefa', () => {
   it('pela pílula no cabeçalho do meio', async () => {
     await renderApp()

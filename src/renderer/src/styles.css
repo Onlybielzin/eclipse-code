@@ -4697,6 +4697,7 @@ textarea.ui-field {
 /* Cartão da tarefa: título (até 2 linhas), chip de status com tempo e barra de subtarefas. */
 .row.task-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   align-items: stretch;
   min-height: 0;
@@ -4813,10 +4814,49 @@ textarea.ui-field {
   flex: none;
   border-radius: 0;
 }
-/* Subtarefas expandidas ficam recuadas sob o cartão; a borda direita é a dos cartões. */
-.row.child {
-  margin: 0 0 0 var(--sp-4);
+/* Subtarefas ficam dentro do cartão, sob uma linha fina; borda, fundo e destaque são os do cartão. */
+.task-card .chev {
+  display: inline-block;
+  transition: transform var(--m-out) var(--ease);
+}
+.task-card .chev.open {
+  transform: rotate(90deg);
+}
+.task-card-subs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 3px 0 -4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-2);
+  cursor: default;
+}
+.task-card-subs .row.child {
+  min-height: 26px;
+  margin: 0;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  background: none;
+  box-shadow: none;
+}
+.task-card-subs .row.child::before,
+.task-card-subs .row.child::after {
+  content: none;
+}
+.task-card-subs .row.child:hover:not(.sel) {
+  background: var(--hover);
+}
+.task-card-subs .row.child.sel {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-fill);
+}
+.task-card-subs .done-toggle {
   width: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-card .chev {
+    transition: none;
+  }
 }
 /* Trilha vazia visível também no cartão selecionado (fundo accent-soft). */
 .task-card .ui-progress > i:not(.ready, .work, .doubt),
