@@ -2,6 +2,12 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.51 - 2026-12-17
+
+- Tarefa nova com worktree nasce da origin/main atualizada, não da main local parada. O app busca a origin antes de criar a branch.
+- A branch nova não fica ligada à main remota: um `git push` sem argumentos não vai mais para a main.
+- Sem rede ou sem origin, a tarefa nasce da main local, como antes, e o app registra um aviso no log.
+
 ## 0.1.50 - 2026-12-14
 
 - Bloco GitHub novo nas colunas laterais: mostra a branch da tarefa aberta e a branch de origem (main ← branch), quantos commits ela está à frente e atrás, mudanças sem commit e o que falta enviar.
