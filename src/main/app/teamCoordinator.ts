@@ -356,6 +356,9 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
           baseBranch: input.baseBranch,
         })
       : null
+    if (worktree?.warning) {
+      this.log.warn('worktree nasceu da branch padrão local', { warning: worktree.warning })
+    }
     let task: Task
     try {
       task = this.tasks.createTask({

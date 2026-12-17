@@ -808,7 +808,9 @@ export interface WorktreeService {
    * Cria worktree + branch. Nome em conflito ganha sufixo. Respeita symlinks
    * (correcao do app antigo: compara caminhos reais).
    */
-  create(request: CreateWorktreeRequest): Promise<WorktreeInfo & { baseBranch: string }>
+  create(
+    request: CreateWorktreeRequest,
+  ): Promise<WorktreeInfo & { baseBranch: string; warning?: string }>
   remove(request: {
     projectRoot: string
     worktreePath: string
