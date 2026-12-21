@@ -81,6 +81,7 @@ export function createIpcHandlers(
       )
     },
     'projects.summary': async () => ({ homeDir, projects: tasks.summarizeProjects() }),
+    'projects.branches': async (input) => coordinator.projectBranches(input.projectId),
 
     'settings.get': async () => tasks.getAgentLimitSettings(),
     'settings.save': async (input) => tasks.saveAgentLimitSettings(input),

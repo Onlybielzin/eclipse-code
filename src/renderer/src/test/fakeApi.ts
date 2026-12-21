@@ -200,6 +200,11 @@ export class FakeApi implements EclipseApi {
 
   /** Definicoes devolvidas por taskStatuses.list; create/update/delete do fake mexem aqui. */
   statusDefs: TaskStatusDefinition[] = DEFAULT_STATUS_DEFS.map((d) => ({ ...d }))
+  /** Resposta de projects.branches; um Error faz a chamada falhar. */
+  branches: { defaultBranch: string | null; branches: string[] } | Error = {
+    defaultBranch: 'main',
+    branches: ['main', 'develop', 'feat/api'],
+  }
   /** Resposta de tasks.stackInfo; null = tarefa nao empilhada. */
   stackInfo: StackInfo | null = null
   /** Resposta de tasks.gitInfo; um Error faz a chamada falhar. */
@@ -310,6 +315,9 @@ export class FakeApi implements EclipseApi {
     switch (channel) {
       case 'projects.list':
         return d.projects
+      case 'projects.branches':
+        if (this.branches instanceof Error) throw this.branches
+        return this.branches
       case 'projects.pickFolder':
         return this.nextPickedFolder
       case 'projects.pickWorktreesFolder':

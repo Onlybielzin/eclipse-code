@@ -65,6 +65,7 @@ export const REMOTE_ALLOWED_COMMANDS = [
   'app.whatsNew',
   'projects.list',
   'projects.summary',
+  'projects.branches',
   'settings.get',
   'wall.snapshot',
   'tasks.running',

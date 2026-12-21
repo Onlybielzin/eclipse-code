@@ -367,6 +367,10 @@ export const ipcCommands = {
   'projects.remove': command<void>()(z.object({ projectId: idSchema }).strict()),
   /** Tarefas abertas e perguntas abertas de cada projeto (seletor de projeto do topo). */
   'projects.summary': command<ProjectsSummary>()(emptyInput),
+  /** Branch padrão e branches locais do projeto (seletor de origem da Nova tarefa). */
+  'projects.branches': command<{ defaultBranch: string | null; branches: string[] }>()(
+    z.object({ projectId: idSchema }).strict(),
+  ),
 
   /** Limites de agentes (null = sem limite). */
   'settings.get': command<AgentLimitSettings>()(emptyInput),

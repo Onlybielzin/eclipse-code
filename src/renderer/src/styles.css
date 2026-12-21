@@ -3153,14 +3153,6 @@ button[aria-pressed='true'] > .q-mark {
   opacity: 0.4;
   cursor: not-allowed;
 }
-.nt-more summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 13px;
-}
-.nt-more .modal-field {
-  margin-top: 10px;
-}
 .nt-preview {
   display: grid;
   gap: 3px;
@@ -5850,4 +5842,60 @@ button[aria-pressed='true'] > .q-mark {
 }
 .gh-unavail svg {
   margin-top: 2px;
+}
+.nt-combo-box {
+  min-width: 0;
+}
+.nt-combo .field {
+  width: 100%;
+}
+/* Na linha, não flutuante: o modal rola e uma lista absoluta ficaria cortada no rodapé. */
+.nt-combo-list {
+  max-height: 200px;
+  margin: 4px 0 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+}
+.nt-combo-group {
+  display: block;
+  padding: 8px 8px 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.nt-combo-opt {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  color: var(--fg);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.nt-combo-opt.active {
+  background: var(--hover);
+}
+.nt-combo-opt[aria-selected='true'] .nt-combo-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+.nt-combo-name,
+.nt-combo-opt small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nt-combo-opt small {
+  color: var(--muted);
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+}
+.nt-combo-status:empty {
+  display: none;
 }

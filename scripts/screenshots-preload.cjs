@@ -552,6 +552,10 @@ const handlers = {
     ({ status: 'idle', version: null }),
   'update.install': () => undefined,
   'projects.list': () => (scene === 'zero' ? [] : [project]),
+  'projects.branches': () => ({
+    defaultBranch: 'main',
+    branches: ['main', 'develop', 'feat/checkout'],
+  }),
   'projects.summary': () => ({
     homeDir: '/home/dev',
     projects: [{ projectId: P, openTasks: 4, needsYou: 1 }],

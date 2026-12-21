@@ -29,6 +29,9 @@ export function useDialog<T extends HTMLElement>(
     const onKey = (e: KeyboardEvent) => {
       if (stack.at(-1) !== token) return
       if (e.key === 'Escape') {
+        // Combobox com a lista aberta: o Esc fecha só a lista (o campo trata a tecla).
+        if ((e.target as Element | null)?.matches?.('[role="combobox"][aria-expanded="true"]'))
+          return
         e.preventDefault()
         e.stopPropagation()
         onCloseRef.current()

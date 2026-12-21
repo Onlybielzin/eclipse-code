@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppStore } from '../store/appStore'
 import { StoreProvider } from '../store/context'
-import { FakeApi, mockupData } from '../test/fakeApi'
+import { FakeApi, makeTask, mockupData } from '../test/fakeApi'
 import { NewTaskModal } from './NewTaskModal'
 
 afterEach(cleanup)
@@ -120,5 +120,131 @@ describe('NewTaskModal', () => {
     const title = createTask.mock.calls[0]?.[0].title as string
     expect(title.length).toBeLessThanOrEqual(80)
     expect(title.endsWith('palavra')).toBe(true)
+  })
+
+  describe('Branch de origem', () => {
+    async function openStarted(configure?: (api: FakeApi) => void) {
+      const data = mockupData()
+      data.tasks = [
+        makeTask('t1', 'Api de ofertas', { branch: 'feat/api' }),
+        makeTask('old', 'Arquivada', { branch: 'feat/old', status: 'archived' }),
+      ]
+      const api = new FakeApi(data)
+      configure?.(api)
+      const store = new AppStore(api)
+      await store.start()
+      const createTask = vi.spyOn(store, 'createTask').mockResolvedValue(undefined)
+      render(
+        <StoreProvider store={store}>
+          <NewTaskModal onClose={() => undefined} />
+        </StoreProvider>,
+      )
+      type('Título', 'b')
+      const field = screen.getByRole('combobox', { name: 'Branch de origem' })
+      await waitFor(() => expect(screen.queryByText('Carregando branches...')).toBeNull())
+      const create = () => fireEvent.click(screen.getByRole('button', { name: 'Criar tarefa' }))
+      return { createTask, field, create }
+    }
+
+    it('lista padrão, tarefa aberta e branch; sem escolher não envia baseBranch', async () => {
+      const { createTask, field, create } = await openStarted()
+      expect((field as HTMLInputElement).value).toBe('Branch padrão (main)')
+      fireEvent.click(field)
+      const names = screen.getAllByRole('option').map((o) => o.textContent)
+      expect(names).toEqual(['Branch padrão (main)', 'Api de ofertasfeat/api', 'develop'])
+      expect(screen.getByText('Tarefas abertas')).toBeTruthy()
+      expect(screen.getByText('Branches')).toBeTruthy()
+      fireEvent.keyDown(field, { key: 'Escape' })
+      create()
+      await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1))
+      expect(createTask.mock.calls[0]?.[0]).not.toHaveProperty('baseBranch')
+    })
+
+    it('escolher a tarefa envia a branch dela e a prévia mostra a origem', async () => {
+      const { createTask, field, create } = await openStarted()
+      fireEvent.click(field)
+      fireEvent.click(screen.getByRole('option', { name: /Api de ofertas/ }))
+      expect((field as HTMLInputElement).value).toBe('feat/api')
+      expect(screen.getByTestId('new-task-preview').textContent).toContain('a partir de feat/api')
+      create()
+      await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1))
+      expect(createTask.mock.calls[0]?.[0]).toMatchObject({ baseBranch: 'feat/api' })
+    })
+
+    it('a prévia usa o nome real da branch padrão', async () => {
+      await openStarted()
+      expect(screen.getByTestId('new-task-preview').textContent).toContain('a partir de main')
+    })
+
+    it('teclado: seta e Enter escolhem; Esc fecha só a lista', async () => {
+      const { createTask, field, create } = await openStarted()
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      expect(field.getAttribute('aria-expanded')).toBe('true')
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      expect(field.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[1]?.id)
+      fireEvent.keyDown(field, { key: 'Enter' })
+      expect(field.getAttribute('aria-expanded')).toBe('false')
+      expect(screen.getByRole('dialog')).toBeTruthy()
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      fireEvent.keyDown(field, { key: 'Escape' })
+      expect(field.getAttribute('aria-expanded')).toBe('false')
+      expect(screen.getByRole('dialog')).toBeTruthy()
+      create()
+      await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1))
+      expect(createTask.mock.calls[0]?.[0]).toMatchObject({ baseBranch: 'feat/api' })
+    })
+
+    it('Esc com a lista aberta fecha só a lista; com ela fechada fecha o modal', async () => {
+      const onClose = vi.fn()
+      const store = new AppStore(new FakeApi(mockupData()))
+      await store.start()
+      render(
+        <StoreProvider store={store}>
+          <NewTaskModal onClose={onClose} />
+        </StoreProvider>,
+      )
+      const field = screen.getByRole('combobox', { name: 'Branch de origem' })
+      fireEvent.click(field)
+      fireEvent.keyDown(field, { key: 'Escape' })
+      expect(onClose).not.toHaveBeenCalled()
+      fireEvent.keyDown(field, { key: 'Escape' })
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('digitar filtra e aceita texto fora da lista', async () => {
+      const { createTask, field, create } = await openStarted()
+      fireEvent.change(field, { target: { value: 'dev' } })
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+        'develop',
+        'Usar "dev"',
+      ])
+      fireEvent.change(field, { target: { value: 'release/1' } })
+      create() // sem Enter: o texto digitado vale mesmo assim
+      await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1))
+      expect(createTask.mock.calls[0]?.[0]).toMatchObject({ baseBranch: 'release/1' })
+    })
+
+    it('falha ao carregar mostra o erro e o campo segue aceitando digitação', async () => {
+      const { createTask, field, create } = await openStarted((api) => {
+        api.branches = new Error('sem git')
+      })
+      expect(screen.getByText(/Não foi possível carregar as branches/)).toBeTruthy()
+      fireEvent.change(field, { target: { value: 'feat/x' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      create()
+      await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1))
+      expect(createTask.mock.calls[0]?.[0]).toMatchObject({ baseBranch: 'feat/x' })
+    })
+
+    it('"Pasta do projeto" esconde o campo e não envia baseBranch', async () => {
+      const { createTask, field, create } = await openStarted()
+      fireEvent.click(field)
+      fireEvent.click(screen.getByRole('option', { name: /Api de ofertas/ }))
+      fireEvent.click(screen.getByRole('radio', { name: 'Pasta do projeto' }))
+      expect(screen.queryByRole('combobox', { name: 'Branch de origem' })).toBeNull()
+      create()
+      await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1))
+      expect(createTask.mock.calls[0]?.[0]).not.toHaveProperty('baseBranch')
+    })
   })
 })

@@ -271,3 +271,43 @@ describe('roles.delete', () => {
     expect(service.listRoles(fx.project.id).map((r) => r.id)).not.toContain(fx.dev.id)
   })
 })
+
+describe('projects.branches', () => {
+  const branches = { defaultBranch: 'main', branches: ['main', 'feat/api'] }
+  const routeWith = (seen: string[]) => {
+    const { service } = createHarness()
+    const handlers = createIpcHandlers(
+      {
+        tasks: service,
+        coordinator: {
+          projectBranches: async (id: string) => {
+            seen.push(id)
+            return branches
+          },
+        } as unknown as AppServices['coordinator'],
+        brain: {} as AppServices['brain'],
+        worktrees: {} as AppServices['worktrees'],
+        taskTerminals: { owns: () => false } as unknown as AppServices['taskTerminals'],
+      },
+      { homeDir: '/home/vings' },
+    )
+    return createIpcRouter(handlers)
+  }
+
+  it('devolve a branch padrão e as locais do projeto pedido', async () => {
+    const seen: string[] = []
+    const out = await routeWith(seen)({ channel: 'projects.branches', input: { projectId: 'p1' } })
+    expect(out).toEqual({ ok: true, value: branches })
+    expect(seen).toEqual(['p1'])
+  })
+
+  it('recusa entrada sem projectId ou com campo extra, sem chamar o coordenador', async () => {
+    const seen: string[] = []
+    const route = routeWith(seen)
+    for (const input of [{}, { projectId: 'p1', extra: 1 }, { projectId: '' }]) {
+      const bad = await route({ channel: 'projects.branches', input })
+      expect(bad.ok === false && bad.error.code).toBe('invalid_input')
+    }
+    expect(seen).toEqual([])
+  })
+})

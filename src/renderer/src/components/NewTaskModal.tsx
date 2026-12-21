@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { DEFAULT_BRANCH_PREFIX, slugify } from '@shared/branch'
 import { MAX_DESCRIPTION_CHARS, MAX_TASK_NAME_CHARS } from '@shared/schemas'
 import { truncateAtWord } from '@shared/taskName'
 import { useAppState, useStore } from '../store/context'
+import { BaseBranchField, type BranchesState } from './BaseBranchField'
 import { Scrim, useDialog } from './Modal'
 
 type Kind = 'team' | 'term'
@@ -43,7 +44,26 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
   const worktree = picked ?? kind !== 'term'
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [base, setBase] = useState('')
+  // null = branch padrão do projeto (envia sem baseBranch).
+  const [base, setBase] = useState<string | null>(null)
+  const tasks = useAppState((s) => s.tasks)
+  const projectId = project?.id ?? null
+  const [branches, setBranches] = useState<BranchesState>({
+    status: 'loading',
+    defaultBranch: null,
+    branches: [],
+  })
+  useEffect(() => {
+    if (!projectId) return
+    let live = true
+    store
+      .call('projects.branches', { projectId })
+      .then((r) => live && setBranches({ status: 'ready', ...r }))
+      .catch(() => live && setBranches((b) => ({ ...b, status: 'error' })))
+    return () => {
+      live = false
+    }
+  }, [store, projectId])
   const [busy, setBusy] = useState(false)
   // Sem título, a 1ª linha não vazia da descrição vira o nome (o Líder renomeia depois).
   const firstLine =
@@ -52,7 +72,7 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
       .find((l) => l.trim() !== '')
       ?.trim() ?? ''
   const name = title.trim() || truncateAtWord(firstLine)
-  const baseBranch = base.trim()
+  const baseBranch = base?.trim() ?? ''
   const canCreate = name !== '' && !busy
 
   const dialog = useDialog<HTMLFormElement>(onClose)
@@ -176,24 +196,19 @@ export function NewTaskModal({ onClose }: { onClose: () => void }) {
         </div>
 
         {worktree && (
-          <details className="nt-more">
-            <summary>Mais opções</summary>
-            <label className="modal-field">
-              <span>Branch de origem</span>
-              <input
-                className="field"
-                value={base}
-                placeholder="branch padrão do projeto"
-                onChange={(e) => setBase(e.target.value)}
-              />
-            </label>
-          </details>
+          <BaseBranchField
+            value={base}
+            onChange={setBase}
+            branches={branches}
+            tasks={tasks}
+            projectId={projectId}
+          />
         )}
 
         <div className="nt-preview" data-testid="new-task-preview">
           <span>
             {worktree
-              ? `Cria a branch ${DEFAULT_BRANCH_PREFIX}${slugify(name)} a partir de ${baseBranch || 'branch padrão'}`
+              ? `Cria a branch ${DEFAULT_BRANCH_PREFIX}${slugify(name)} a partir de ${baseBranch || branches.defaultBranch || 'branch padrão'}`
               : `Roda em ${project?.rootPath ?? ''}, sem worktree`}
           </span>
           <span>{second}</span>
