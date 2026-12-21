@@ -2,6 +2,12 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.54 - 2026-12-21
+
+- Na Nova tarefa, com "Worktree nova", o campo "Branch de origem" fica visível. Escolha de qual branch a tarefa nasce.
+- A lista mostra a branch padrão (escolhida por padrão), as tarefas abertas com a branch de cada uma e as branches locais. Escolha uma tarefa aberta para criar a nova em cima dela.
+- Digite para filtrar a lista. Um nome de branch fora da lista também vale.
+
 ## 0.1.53 - 2026-12-20
 
 - A tarefa pode ficar ligada a uma issue do GitHub (ex.: ereemby/tasks#72). O Líder liga com a ferramenta tarefa_vincular_issue, se as instruções do papel dele mandarem.
