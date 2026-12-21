@@ -325,6 +325,7 @@ describe('servidor MCP com cliente MCP falso (ponta a ponta sem modelo)', () => 
           'tarefa_iniciar',
           'tarefa_mover_para_main',
           'tarefa_renomear',
+          'tarefa_vincular_issue',
         ].sort(),
       )
       const criar = leaderTools.find((t) => t.name === 'subtarefa_criar')

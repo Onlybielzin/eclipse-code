@@ -31,6 +31,7 @@ const task: Task = {
   waitForTaskId: null,
   startCommand: null,
   startDir: null,
+  issueRef: null,
   createdAt: 0,
   updatedAt: 0,
   archivedAt: null,

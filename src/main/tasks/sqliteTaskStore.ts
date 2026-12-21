@@ -155,6 +155,7 @@ function toTask(r: Row): Task {
     title: str(r['title']),
     name: str(r['name']),
     description: str(r['description']),
+    issueRef: strOrNull(r['issue_ref']),
     kind: str(r['kind']) as TaskKind,
     worktreePath: strOrNull(r['worktree_path']),
     branch: strOrNull(r['branch']),
@@ -552,10 +553,10 @@ export class SqliteTaskStore implements TaskStore {
   }
   insertTask(t: Task): void {
     this.run(
-      `INSERT INTO tasks (id, project_id, context_id, title, name, description, kind, worktree_path, branch,
+      `INSERT INTO tasks (id, project_id, context_id, title, name, description, issue_ref, kind, worktree_path, branch,
          base_branch, lead_role_id, solo_provider, status, workflow_status, custom_status_id, wait_for_task_id,
          start_command, start_dir, created_at, updated_at, archived_at)
-       VALUES (@id, @projectId, @contextId, @title, @name, @description, @kind, @worktreePath, @branch,
+       VALUES (@id, @projectId, @contextId, @title, @name, @description, @issueRef, @kind, @worktreePath, @branch,
          @baseBranch, @leadRoleId, @soloProvider, @status, @workflowStatus, @customStatusId, @waitForTaskId,
          @startCommand, @startDir, @createdAt, @updatedAt, @archivedAt)`,
       { ...t },
@@ -563,7 +564,7 @@ export class SqliteTaskStore implements TaskStore {
   }
   updateTask(t: Task): void {
     this.run(
-      `UPDATE tasks SET title = @title, name = @name, worktree_path = @worktreePath, branch = @branch,
+      `UPDATE tasks SET title = @title, name = @name, issue_ref = @issueRef, worktree_path = @worktreePath, branch = @branch,
          base_branch = @baseBranch, lead_role_id = @leadRoleId, solo_provider = @soloProvider,
          status = @status, workflow_status = @workflowStatus, custom_status_id = @customStatusId,
          start_command = @startCommand,

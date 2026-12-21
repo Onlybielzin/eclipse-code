@@ -18,6 +18,7 @@ const info = (extra: Partial<TaskGitInfo> = {}): TaskGitInfo => ({
   pushed: true,
   unpushed: 2,
   pr: null,
+  issue: null,
   github: { available: true, reason: null },
   ...extra,
 })
@@ -105,6 +106,44 @@ describe('bloco GitHub', () => {
     }
     expect(within(panel()).queryByText('Nenhuma PR para esta branch')).toBeNull()
     expect(panel().querySelectorAll('svg:not([aria-hidden="true"])')).toHaveLength(0)
+  })
+
+  describe('issue da tarefa', () => {
+    const issue = (state: 'open' | 'closed' | 'unknown', title: string | null = 'Vincular issue') => ({
+      ref: 'ereemby/tasks#72',
+      url: 'https://github.com/ereemby/tasks/issues/72',
+      title,
+      state,
+    })
+    it.each([
+      ['open', 'Aberta'],
+      ['closed', 'Fechada'],
+    ] as const)('issue %s: link com ref, título e estado para leitor de tela', async (state, label) => {
+      await setup(info({ issue: issue(state) }))
+      const link = (await screen.findByRole('link', {
+        name: new RegExp(`ereemby/tasks#72.*Vincular issue|${label}`),
+      })) as HTMLAnchorElement
+      expect(link.getAttribute('href')).toBe('https://github.com/ereemby/tasks/issues/72')
+      expect(link.getAttribute('target')).toBe('_blank')
+      expect(link.textContent).toContain('ereemby/tasks#72')
+      expect(link.textContent).toContain('Vincular issue')
+      expect(within(link).getByText(label).className).toContain('sr-only')
+    })
+    it('unknown: sem título, sem estado falado, ainda é link', async () => {
+      await setup(info({ issue: issue('unknown', null) }))
+      const link = await screen.findByRole('link', { name: /ereemby\/tasks#72/ })
+      expect(link.textContent).not.toMatch(/Aberta|Fechada/)
+    })
+    it('aparece mesmo sem PR e fica antes do cartão da PR', async () => {
+      await setup(info({ issue: issue('open') }))
+      expect(await screen.findByText('Nenhuma PR para esta branch')).toBeTruthy()
+      expect(screen.getByRole('link', { name: /ereemby\/tasks#72/ })).toBeTruthy()
+    })
+    it('sem issue: nenhuma linha de issue', async () => {
+      await setup(info())
+      await screen.findByText('Nenhuma PR para esta branch')
+      expect(panel().querySelector('.gh-issue')).toBeNull()
+    })
   })
 
   it('GitHub indisponível: mostra o local e o motivo', async () => {

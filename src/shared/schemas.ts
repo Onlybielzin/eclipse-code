@@ -32,6 +32,31 @@ export const MAX_TEXT_CHARS = 100_000
 export const MAX_ID_CHARS = 128
 export const MAX_PATH_CHARS = 4_096
 
+const ISSUE_PART = '[A-Za-z0-9_.-]+'
+const ISSUE_REF_RE = new RegExp(`^(${ISSUE_PART})/(${ISSUE_PART})#([1-9][0-9]*)$`)
+const ISSUE_URL_RE = new RegExp(
+  `^https://github\\.com/(${ISSUE_PART})/(${ISSUE_PART})/issues/([1-9][0-9]*)/?(?:[?#].*)?$`,
+)
+
+/** Issue do GitHub (owner/repo#N ou link da issue; link de PR nao vale) normalizada para owner/repo#N. */
+export const issueRefSchema = z
+  .string()
+  .trim()
+  .transform((text, ctx) => {
+    const m = ISSUE_REF_RE.exec(text) ?? ISSUE_URL_RE.exec(text)
+    if (!m) {
+      ctx.addIssue({ code: 'custom', message: 'use owner/repo#N ou o link da issue (github.com/owner/repo/issues/N)' })
+      return z.NEVER
+    }
+    return `${m[1]}/${m[2]}#${m[3]}`
+  })
+
+/** Link da issue, montado do ref normalizado. */
+export function issueUrl(ref: string): string {
+  const [repo = '', n = ''] = ref.split('#')
+  return `https://github.com/${repo}/issues/${n}`
+}
+
 export const idSchema = z.string().min(1).max(MAX_ID_CHARS)
 export const titleSchema = z.string().trim().min(1).max(MAX_TITLE_CHARS)
 export const textSchema = z.string().max(MAX_TEXT_CHARS)

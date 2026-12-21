@@ -101,8 +101,89 @@ function reader(gh: GhExec, now = () => 0) {
   })
   return { r, calls: () => localCalls }
 }
-const req = { taskId: 't1', taskName: 'T', cwd: '/w', baseBranch: 'main', ownWorktree: true }
+const req = { taskId: 't1', taskName: 'T', cwd: '/w', baseBranch: 'main', ownWorktree: true, issueRef: null }
 const err = (code: string | number, stderr = '') => Object.assign(new Error(stderr || String(code)), { code, stderr })
+
+const issueJson = (extra: object = {}) =>
+  JSON.stringify({
+    number: 72,
+    title: 'Vincular issue',
+    url: 'https://github.com/o/r/issues/72',
+    state: 'OPEN',
+    ...extra,
+  })
+const withIssue = { ...req, issueRef: 'o/r#72' }
+
+describe('issue da tarefa', () => {
+  it('sem issueRef: issue null e nenhuma chamada de issue', async () => {
+    const seen: string[][] = []
+    const { r } = reader(async (args) => {
+      seen.push(args)
+      return ghJson({})
+    })
+    expect((await r.read(req)).issue).toBeNull()
+    expect(seen.every((a) => a[0] === 'pr')).toBe(true)
+  })
+  it('chama gh issue view com --repo e devolve ref, url montada, título e estado', async () => {
+    const seen: string[][] = []
+    const { r } = reader(async (args) => {
+      seen.push(args)
+      return args[0] === 'issue' ? issueJson({ state: 'CLOSED' }) : ghJson({})
+    })
+    const info = await r.read(withIssue)
+    expect(seen).toContainEqual(['issue', 'view', '72', '--repo', 'o/r', '--json', 'number,title,url,state'])
+    expect(info.issue).toEqual({
+      ref: 'o/r#72',
+      url: 'https://github.com/o/r/issues/72',
+      title: 'Vincular issue',
+      state: 'closed',
+    })
+    expect(info.pr?.number).toBe(7)
+  })
+  it('gh da issue falha: unknown, sem título, e a PR e github.available seguem', async () => {
+    const { r } = reader(async (args) => {
+      if (args[0] === 'issue') throw err(1, 'Could not resolve to an issue')
+      return ghJson({})
+    })
+    const info = await r.read(withIssue)
+    expect(info.issue).toEqual({
+      ref: 'o/r#72',
+      url: 'https://github.com/o/r/issues/72',
+      title: null,
+      state: 'unknown',
+    })
+    expect(info.github).toEqual({ available: true, reason: null })
+    expect(info.pr?.number).toBe(7)
+  })
+  it('a issue aparece com HEAD solto e com a PR falhando', async () => {
+    const head = createGitInfoReader({
+      gh: async (args) => {
+        if (args[0] === 'pr') throw err('ENOENT')
+        return issueJson()
+      },
+      readLocal: async () => ({ ...local, branch: null }),
+      now: () => 0,
+    })
+    const info = await head.read(withIssue)
+    expect(info.issue).toMatchObject({ state: 'open', title: 'Vincular issue' })
+  })
+  it('cache de 20 s inclui o ref', async () => {
+    let issueCalls = 0
+    let t = 0
+    const { r } = reader(async (args) => {
+      if (args[0] === 'issue') issueCalls++
+      return args[0] === 'issue' ? issueJson() : ghJson({})
+    }, () => t)
+    await r.read(withIssue)
+    await r.read(withIssue)
+    expect(issueCalls).toBe(1)
+    await r.read({ ...withIssue, issueRef: 'o/r#73' })
+    expect(issueCalls).toBe(2)
+    t = 21_000
+    await r.read(withIssue)
+    expect(issueCalls).toBe(3)
+  })
+})
 
 describe('createGitInfoReader', () => {
   it('chama o gh sem shell, com a branch como argumento separado', async () => {

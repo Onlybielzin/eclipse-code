@@ -142,6 +142,7 @@ export function createIpcHandlers(
           cwd: task.worktreePath ?? tasks.getProject(task.projectId).rootPath,
           baseBranch: own ? task.baseBranch : null,
           ownWorktree: own,
+          issueRef: task.issueRef,
         },
         { refresh: input.refresh },
       )

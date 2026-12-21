@@ -5677,6 +5677,47 @@ button[aria-pressed='true'] > .q-mark {
   color: var(--fg);
   font-weight: 600;
 }
+.gh-issue-tip {
+  display: block;
+  min-width: 0;
+}
+.gh-issue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+.gh-issue svg {
+  flex: none;
+}
+.gh-issue-open svg {
+  color: var(--st-green);
+}
+.gh-issue-closed svg {
+  color: var(--st-violet);
+}
+.gh-issue-unknown svg {
+  color: var(--faint);
+}
+.gh-issue-ref {
+  flex: none;
+  font-family: var(--f-mono);
+  color: var(--faint);
+}
+.gh-issue-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--fg);
+}
+.gh-issue:hover,
+.gh-issue:focus-visible {
+  text-decoration: underline;
+}
 .gh-chip {
   font-size: 11.5px;
   color: var(--muted);

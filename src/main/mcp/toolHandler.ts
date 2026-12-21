@@ -23,6 +23,7 @@ import {
   type McpToolName,
   type McpToolResult,
 } from '@shared/mcp'
+import { issueRefSchema } from '@shared/schemas'
 import type { McpToolHandler, MoveToDefaultResult, TaskService } from '@shared/ports'
 
 /**
@@ -455,6 +456,27 @@ export function createMcpToolHandler(deps: McpToolHandlerDeps): DisposableMcpToo
       return {
         text: `Tarefa renomeada para "${task.name}".`,
         data: { tarefa_id: task.id, nome: task.name },
+      }
+    },
+
+    async tarefa_vincular_issue(caller: McpCaller, input: McpToolInput<'tarefa_vincular_issue'>) {
+      if (caller.role !== 'leader' || caller.subtaskId !== null) {
+        throw new DomainError('forbidden', 'so o Lider liga a tarefa a uma issue')
+      }
+      let ref: string | null = null
+      if (input.issue !== null) {
+        const parsed = issueRefSchema.safeParse(input.issue)
+        if (!parsed.success) {
+          throw new DomainError('invalid_input', parsed.error.issues[0]?.message ?? 'issue inválida', {
+            param: 'issue',
+          })
+        }
+        ref = parsed.data
+      }
+      const task = tasks.setTaskIssue(caller.taskId, ref)
+      return {
+        text: ref ? `Tarefa ligada à issue ${ref}.` : 'Issue desligada da tarefa.',
+        data: { tarefa_id: task.id, issue: task.issueRef },
       }
     },
 

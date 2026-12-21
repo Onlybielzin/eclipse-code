@@ -441,6 +441,12 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE projects ADD COLUMN bg_color TEXT;
     `,
   },
+  {
+    version: 21,
+    name: 'issue da tarefa',
+    // owner/repo#N normalizado; NULL = sem issue. Quem grava e a ferramenta tarefa_vincular_issue.
+    sql: `ALTER TABLE tasks ADD COLUMN issue_ref TEXT;`,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

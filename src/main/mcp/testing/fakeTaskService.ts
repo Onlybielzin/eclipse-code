@@ -59,6 +59,7 @@ export function createFakeTaskService(): FakeTaskService {
     waitForTaskId: null,
     startCommand: null,
     startDir: null,
+    issueRef: null,
     createdAt: 1,
     updatedAt: 1,
     archivedAt: null,
@@ -129,6 +130,12 @@ export function createFakeTaskService(): FakeTaskService {
     renameTask(id, name) {
       if (id !== task.id) throw new DomainError('not_found', 'tarefa')
       task = { ...task, name: name.trim() }
+      emit({ type: 'task.upserted', task })
+      return task
+    },
+    setTaskIssue(id, issueRef) {
+      if (id !== task.id) throw new DomainError('not_found', 'tarefa')
+      task = { ...task, issueRef }
       emit({ type: 'task.upserted', task })
       return task
     },

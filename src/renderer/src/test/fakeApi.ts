@@ -90,6 +90,7 @@ export function makeTask(id: string, title: string, extra: Partial<Task> = {}): 
     waitForTaskId: null,
     startCommand: null,
     startDir: null,
+    issueRef: null,
     createdAt: T0,
     updatedAt: T0,
     archivedAt: null,
@@ -210,6 +211,7 @@ export class FakeApi implements EclipseApi {
     pushed: false,
     unpushed: 0,
     pr: null,
+    issue: null,
     github: { available: true, reason: null },
   }
   moveResult: MoveToDefaultResult = { ok: true, target: 'origin/main' }

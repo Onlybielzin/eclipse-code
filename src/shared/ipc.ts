@@ -183,6 +183,16 @@ export interface TaskGitInfo {
   pushed: boolean
   unpushed: number
   pr: GitHubPr | null
+  /**
+   * Issue ligada a tarefa; null = tarefa sem issue. url vem sempre do ref. title null e state
+   * 'unknown' quando o gh nao respondeu (nao muda github.available).
+   */
+  issue: null | {
+    ref: string
+    url: string
+    title: string | null
+    state: 'open' | 'closed' | 'unknown'
+  }
   github: { available: boolean; reason: string | null }
 }
 

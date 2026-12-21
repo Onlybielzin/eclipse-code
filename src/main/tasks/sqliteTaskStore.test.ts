@@ -26,6 +26,21 @@ describe('SqliteTaskStore', () => {
     expect(LATEST_SCHEMA_VERSION).toBeGreaterThanOrEqual(7)
   })
 
+  it('migração 21: tarefas ganham issue_ref e o store grava e lê', () => {
+    const { store, service } = createHarness()
+    const cols = (store.db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]).map(
+      (c) => c.name,
+    )
+    expect(cols).toContain('issue_ref')
+    expect(MIGRATIONS.at(-1)?.version).toBeGreaterThanOrEqual(21)
+    const { task } = seedTeam(service)
+    expect(store.getTask(task.id)?.issueRef).toBeNull()
+    service.setTaskIssue(task.id, 'a/b#3')
+    expect(store.getTask(task.id)?.issueRef).toBe('a/b#3')
+    service.setTaskIssue(task.id, null)
+    expect(store.getTask(task.id)?.issueRef).toBeNull()
+  })
+
   it('migração 8: Revisor vira read_only, Dev no_commit, o resto full (Líder nunca muda)', () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')

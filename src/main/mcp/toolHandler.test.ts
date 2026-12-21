@@ -48,6 +48,7 @@ describe('autorizacao pelo papel do token', () => {
       'pergunta_repassar',
       'tarefa_concluir',
       'tarefa_renomear',
+      'tarefa_vincular_issue',
       'tarefa_iniciar',
       'tarefa_mover_para_main',
       'projeto_branches',
@@ -166,6 +167,45 @@ describe('tarefa_renomear', () => {
       await expect(handler.callTool(leader, 'tarefa_renomear', { nome })).rejects.toMatchObject({
         code: 'invalid_input',
       })
+    }
+  })
+})
+
+describe('tarefa_vincular_issue', () => {
+  it('Líder liga com link, normaliza e emite o evento da tarefa', async () => {
+    const { handler, tasks } = setup()
+    const events: string[] = []
+    tasks.subscribe((e) => events.push(e.event.type))
+    const result = await handler.callTool(leader, 'tarefa_vincular_issue', {
+      issue: 'https://github.com/ereemby/tasks/issues/72',
+    })
+    expect(tasks.getTask('task1').issueRef).toBe('ereemby/tasks#72')
+    expect(result.data).toEqual({ tarefa_id: 'task1', issue: 'ereemby/tasks#72' })
+    expect(events).toContain('task.upserted')
+  })
+
+  it('null desliga', async () => {
+    const { handler, tasks } = setup()
+    await handler.callTool(leader, 'tarefa_vincular_issue', { issue: 'a/b#1' })
+    const result = await handler.callTool(leader, 'tarefa_vincular_issue', { issue: null })
+    expect(tasks.getTask('task1').issueRef).toBeNull()
+    expect(result.data).toEqual({ tarefa_id: 'task1', issue: null })
+  })
+
+  it('membro é recusado', async () => {
+    const { handler, tasks } = setup()
+    await expect(
+      handler.callTool(member, 'tarefa_vincular_issue', { issue: 'a/b#1' }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    expect(tasks.getTask('task1').issueRef).toBeNull()
+  })
+
+  it('issue inválida dá invalid_input com mensagem', async () => {
+    const { handler } = setup()
+    for (const issue of ['a/b', 'https://github.com/a/b/pull/3', '']) {
+      await expect(
+        handler.callTool(leader, 'tarefa_vincular_issue', { issue }),
+      ).rejects.toMatchObject({ code: 'invalid_input' })
     }
   })
 })

@@ -154,6 +154,16 @@ export const mcpToolInputSchemas = {
         .describe('Nome curto da tarefa, como aparece na lista.'),
     })
     .strict(),
+  /** Lider: liga a tarefa a uma issue do GitHub (ou desliga com null). Sem validar no GitHub. */
+  tarefa_vincular_issue: z
+    .object({
+      issue: z
+        .string()
+        .max(300)
+        .nullable()
+        .describe('owner/repo#N ou o link da issue; null desliga.'),
+    })
+    .strict(),
   /** Lider: cria uma tarefa com Lider e time em outro projeto (ou no mesmo). O Lider dela abre sozinho. */
   tarefa_iniciar: z
     .object({
@@ -215,6 +225,7 @@ export const MCP_TOOL_ROLES: Record<McpToolName, readonly McpCallerRole[]> = {
   tarefa_concluir: ['leader'],
   avisar: ['leader'],
   tarefa_renomear: ['leader'],
+  tarefa_vincular_issue: ['leader'],
   tarefa_iniciar: ['leader'],
   projeto_branches: ['leader'],
   tarefa_mover_para_main: ['leader'],
@@ -238,6 +249,8 @@ export const MCP_TOOL_DESCRIPTIONS: Record<McpToolName, string> = {
   avisar:
     'Mostra um aviso rápido ao usuário (até 300 letras). Use quando terminar algo que ele precisa ver.',
   tarefa_renomear: 'Troca o nome curto da tarefa mostrado na lista. O pedido original não muda.',
+  tarefa_vincular_issue:
+    'Liga a tarefa a uma issue do GitHub (owner/repo#N ou link da issue). null desliga. O bloco GitHub mostra a issue.',
   tarefa_iniciar:
     'Cria uma tarefa com Líder e time no projeto indicado (id ou nome), com pedido e descrição opcional. O Líder dela começa sozinho e roda o pedido, sem esperar o usuário. Com depois_de (id de outra tarefa), a nova fica em "Esperando outra" e só começa quando essa tarefa for lançada. Com base_branch (nome de branch ou id de outra tarefa), a nova nasce em cima dessa branch, sem merge (tarefa empilhada).',
   projeto_branches:

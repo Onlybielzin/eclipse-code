@@ -21,7 +21,12 @@ describe('atalhos', () => {
           'SELECT id, name, root_path, created_at, updated_at, position FROM projects ORDER BY id',
         )
         .all(),
-      tasks: db.prepare('SELECT * FROM tasks ORDER BY id').all(),
+      // Colunas da v18: migracao nova que so soma coluna nula (ex.: issue_ref) nao e perda de dado.
+      tasks: db
+        .prepare(
+          'SELECT id, project_id, context_id, title, kind, status, created_at, updated_at, start_command FROM tasks ORDER BY id',
+        )
+        .all(),
     })
     const before = read()
     expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION)

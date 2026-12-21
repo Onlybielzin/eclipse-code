@@ -642,6 +642,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         workflowStatus: record.waitForTaskId ? 'esperando_outra' : 'a_fazer',
         customStatusId: null,
         waitForTaskId: record.waitForTaskId ?? null,
+        issueRef: null,
         startCommand: null,
         startDir: null,
         createdAt: now,
@@ -953,6 +954,15 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     if (!trimmed) throw new DomainError('invalid_input', 'a tarefa precisa de um nome')
     return this.write(() => {
       const next: Task = { ...this.getTask(id), name: trimmed, updatedAt: this.clock.now() }
+      this.store.updateTask(next)
+      this.emit({ type: 'task.upserted', task: next })
+      return next
+    })
+  }
+
+  setTaskIssue(id: TaskId, issueRef: string | null): Task {
+    return this.write(() => {
+      const next: Task = { ...this.getTask(id), issueRef, updatedAt: this.clock.now() }
       this.store.updateTask(next)
       this.emit({ type: 'task.upserted', task: next })
       return next

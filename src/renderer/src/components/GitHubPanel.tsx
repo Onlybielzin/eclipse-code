@@ -6,6 +6,8 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   DotIcon,
+  IssueClosedIcon,
+  IssueOpenedIcon,
   MergeIcon,
   PullRequestIcon,
   RingIcon,
@@ -54,6 +56,29 @@ function PrState({ state }: { state: GitHubPrState }) {
       <Icon />
       {label}
     </span>
+  )
+}
+
+const ISSUE_STATE = {
+  open: { Icon: IssueOpenedIcon, tone: 'open', label: 'Aberta' },
+  closed: { Icon: IssueClosedIcon, tone: 'closed', label: 'Fechada' },
+  unknown: { Icon: IssueOpenedIcon, tone: 'unknown', label: null },
+} as const
+
+/** Linha da issue ligada à tarefa: o conjunto é um link; o estado também vai em texto para leitor de tela. */
+function IssueLine({ issue }: { issue: NonNullable<TaskGitInfo['issue']> }) {
+  const { Icon, tone, label } = ISSUE_STATE[issue.state]
+  return (
+    <Tip text={issue.title ? `${issue.ref} ${issue.title}` : issue.ref} className="gh-issue-tip">
+      <a href={issue.url} target="_blank" rel="noreferrer" className={`gh-issue gh-issue-${tone}`}>
+        <Icon />
+        {label && <span className="sr-only">{label}</span>}
+        <span className="gh-issue-ref" translate="no">
+          {issue.ref}
+        </span>
+        {issue.title && <span className="gh-issue-title">{issue.title}</span>}
+      </a>
+    </Tip>
   )
 }
 
@@ -183,6 +208,7 @@ export function GitHubPanel() {
               ))}
             </div>
           )}
+          {info.issue && <IssueLine issue={info.issue} />}
           {!info.github.available ? (
             <p className="gh-unavail" role="status">
               <AlertIcon />

@@ -364,6 +364,8 @@ export interface TaskService {
   deleteTaskStatus(id: string): void
   /** Troca o nome curto mostrado na tela (title nao muda). Nome vazio = 'invalid_input'. */
   renameTask(id: TaskId, name: string): Task
+  /** Liga a tarefa a uma issue (ref ja normalizado, owner/repo#N) ou desliga com null. Nao valida no GitHub. */
+  setTaskIssue(id: TaskId, issueRef: string | null): Task
   /** Muda a branch de origem da tarefa (depois de mover para a branch padrao). Em branco = 'invalid_input'. */
   setTaskBaseBranch(id: TaskId, baseBranch: string): Task
   /** Lider ou membro comecou a trabalhar: a_fazer | em_revisao -> em_andamento. */
