@@ -2,6 +2,10 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.57 - 2026-12-21
+
+- O cartão de tarefa na lista não mostra mais a barra de progresso das subtarefas. A contagem de subtarefas prontas continua no painel de Subtarefas.
+
 ## 0.1.56 - 2026-12-21
 
 - No chat do Líder, cada mensagem "Na fila" tem os botões Editar, Excluir e Parar e enviar.
