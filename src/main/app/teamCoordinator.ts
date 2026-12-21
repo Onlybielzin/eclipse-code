@@ -351,7 +351,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const worktree = input.useWorktree
       ? await this.worktrees.create({
           projectRoot: project.rootPath,
-          worktreesRoot: join(this.deps.worktreesRoot, project.id),
+          worktreesRoot: project.worktreesPath ?? join(this.deps.worktreesRoot, project.id),
           name: input.title,
           baseBranch: input.baseBranch,
         })
@@ -653,7 +653,9 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   }
 
   /** Branch padrao e branches locais do projeto, para a ferramenta projeto_branches. */
-  async projectBranches(projectId: string): Promise<{ defaultBranch: string | null; branches: string[] }> {
+  async projectBranches(
+    projectId: string,
+  ): Promise<{ defaultBranch: string | null; branches: string[] }> {
     const root = this.tasks.getProject(projectId).rootPath
     const [defaultBranch, branches] = await Promise.all([
       this.worktrees.getDefaultBranch(root),
@@ -691,7 +693,12 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         baseBranch,
         defaultBranch,
       })
-      return { baseBranch, defaultBranch, state, message: describeStack(baseBranch, defaultBranch, state) }
+      return {
+        baseBranch,
+        defaultBranch,
+        state,
+        message: describeStack(baseBranch, defaultBranch, state),
+      }
     } catch (error) {
       // Worktree apagada ou git fora do ar: sem linha, a tela segue sem ela.
       this.log.warn('estado da pilha indisponível', { taskId, error: errorMessage(error) })
@@ -745,7 +752,10 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     }
     const defaultBranch = await this.defaultBranchOf(task)
     if (!defaultBranch) {
-      throw new DomainError('invalid_input', 'Não foi possível descobrir a branch padrão do projeto.')
+      throw new DomainError(
+        'invalid_input',
+        'Não foi possível descobrir a branch padrão do projeto.',
+      )
     }
     if (task.baseBranch === defaultBranch) {
       throw new DomainError('invalid_input', `A tarefa já está em cima da ${defaultBranch}.`)
@@ -1948,7 +1958,11 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const interrupted = new Set(report.interruptedLeaderTaskIds)
     for (const leader of report.leadersToResume) {
       // Lider pty: o transcript da sessao anterior diz se parou no meio do turno (ACP ja vem no relatorio).
-      if (leader.kind === 'leader-pty' && leader.providerSessionId && !interrupted.has(leader.taskId)) {
+      if (
+        leader.kind === 'leader-pty' &&
+        leader.providerSessionId &&
+        !interrupted.has(leader.taskId)
+      ) {
         const midTurn = await this.leader
           .wasMidTurn({
             provider: leader.provider,
@@ -2049,8 +2063,10 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
 
 /** Texto da linha de pilha (tasks.stackInfo e aviso ao Lider). */
 function describeStack(base: string, defaultBranch: string, state: StackState): string {
-  if (state === 'na_main') return `A branch ${base} entrou na ${defaultBranch}. Use Mover para a ${defaultBranch}.`
-  if (state === 'sumiu') return `A branch ${base} não existe mais. Use Mover para a ${defaultBranch}.`
+  if (state === 'na_main')
+    return `A branch ${base} entrou na ${defaultBranch}. Use Mover para a ${defaultBranch}.`
+  if (state === 'sumiu')
+    return `A branch ${base} não existe mais. Use Mover para a ${defaultBranch}.`
   return `Em cima de ${base}.`
 }
 

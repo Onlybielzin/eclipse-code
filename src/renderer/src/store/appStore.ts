@@ -550,6 +550,11 @@ export class AppStore {
     return (await this.guard(() => this.call('projects.pickFolder', {}))) ?? null
   }
 
+  /** Abre o explorador para a pasta das worktrees. Cancelar devolve null. */
+  async pickWorktreesFolder(): Promise<string | null> {
+    return (await this.guard(() => this.call('projects.pickWorktreesFolder', {})))?.path ?? null
+  }
+
   /** Retrato da Parede. Falha passa em silencio: o proximo ciclo tenta de novo. */
   async loadWallSnapshot(): Promise<WallSnapshot | null> {
     try {
@@ -595,13 +600,19 @@ export class AppStore {
   }
 
   /** Devolve true se adicionou; o erro do main aparece pelo guard. */
-  async addProject(rootPath: string, name?: string, initGit?: boolean): Promise<boolean> {
+  async addProject(
+    rootPath: string,
+    name?: string,
+    initGit?: boolean,
+    worktreesPath?: string | null,
+  ): Promise<boolean> {
     return (
       (await this.guard(async () => {
         const project = await this.call('projects.add', {
           rootPath,
           ...(name && name.trim() ? { name: name.trim() } : {}),
           ...(initGit ? { initGit: true } : {}),
+          ...(worktreesPath ? { worktreesPath } : {}),
         })
         this.set((s) => ({ projects: upsertById(s.projects, project) }))
         await this.loadProject(project.id)
@@ -614,7 +625,11 @@ export class AppStore {
   async renameProject(
     projectId: string,
     name: string,
-    colors: { textColor?: string | null; bgColor?: string | null } = {},
+    colors: {
+      textColor?: string | null
+      bgColor?: string | null
+      worktreesPath?: string | null
+    } = {},
   ): Promise<boolean> {
     return (
       (await this.guard(async () => {

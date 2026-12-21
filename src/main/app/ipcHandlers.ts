@@ -37,6 +37,7 @@ export function createIpcHandlers(
   | 'app.whatsNew'
   | 'app.whatsNewSeen'
   | 'projects.pickFolder'
+  | 'projects.pickWorktreesFolder'
   | 'update.state'
   | 'update.install'
   | 'update.check'

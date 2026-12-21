@@ -441,6 +441,12 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE projects ADD COLUMN bg_color TEXT;
     `,
   },
+  {
+    version: 21,
+    name: 'pasta das worktrees do projeto',
+    // NULL = pasta padrao do app (<userData>/worktrees/<projectId>).
+    sql: `ALTER TABLE projects ADD COLUMN worktrees_path TEXT;`,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

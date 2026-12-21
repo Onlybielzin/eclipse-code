@@ -48,6 +48,7 @@ export function makeProject(): Project {
     rootPath: '/repo/ereemby',
     textColor: null,
     bgColor: null,
+    worktreesPath: null,
     createdAt: T0,
     updatedAt: T0,
   }
@@ -178,6 +179,8 @@ export class FakeApi implements EclipseApi {
 
   /** Resposta do explorador de pastas no proximo projects.pickFolder (null = cancelou). */
   nextPickedFolder: PickedFolder | null = null
+  /** Resposta do projects.pickWorktreesFolder (null = cancelou). */
+  nextWorktreesFolder: { path: string } | null = null
 
   /** Limites devolvidos por settings.get / gravados por settings.save. */
   agentLimits: {
@@ -307,6 +310,8 @@ export class FakeApi implements EclipseApi {
         return d.projects
       case 'projects.pickFolder':
         return this.nextPickedFolder
+      case 'projects.pickWorktreesFolder':
+        return this.nextWorktreesFolder
       case 'projects.add': {
         const rootPath = String(input.rootPath)
         const project: Project = {
@@ -314,6 +319,7 @@ export class FakeApi implements EclipseApi {
           rootPath,
           textColor: null,
           bgColor: null,
+          worktreesPath: (input.worktreesPath as string | undefined) ?? null,
           name: (input.name as string | undefined) ?? rootPath.split('/').pop() ?? rootPath,
           createdAt: T0,
           updatedAt: T0,
@@ -327,6 +333,8 @@ export class FakeApi implements EclipseApi {
         project.name = String(input.name)
         if (input.textColor !== undefined) project.textColor = input.textColor as string | null
         if (input.bgColor !== undefined) project.bgColor = input.bgColor as string | null
+        if (input.worktreesPath !== undefined)
+          project.worktreesPath = input.worktreesPath as string | null
         return project
       }
       case 'projects.reorder': {
