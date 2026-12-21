@@ -2,6 +2,13 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.53 - 2026-12-20
+
+- A tarefa pode ficar ligada a uma issue do GitHub (ex.: ereemby/tasks#72). O Líder liga com a ferramenta tarefa_vincular_issue, se as instruções do papel dele mandarem.
+- O bloco GitHub mostra a issue ligada, mesmo sem PR: número, título e link. O ícone diz se ela está aberta, bloqueada por outra issue, fechada ou não planejada.
+- Quando a issue está num quadro do GitHub Projects, o bloco mostra a coluna dela (ex.: "Em andamento").
+- Projeto sem remote mostra "sem remote do GitHub", e cota da API esgotada mostra "limite da API do GitHub", no lugar de "gh falhou".
+
 ## 0.1.52 - 2026-12-20
 
 - Cada projeto pode ter a própria pasta das worktrees. Escolha a pasta em "Adicionar projeto" ou troque depois em "Editar projeto".
