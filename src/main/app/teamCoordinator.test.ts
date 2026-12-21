@@ -60,6 +60,8 @@ function setup(
     /** Segura o fastForwardToBase e o create ate o teste resolver. */
     fastForwardGate?: Promise<void>
     createGate?: Promise<void>
+    /** Liga o 'idle' do Líder ACP ao relay, como o services.ts (a fila anda ao fechar o turno). */
+    idleEvents?: boolean
   } = {},
 ) {
   const { service: tasks, clock } = createHarness()
@@ -197,12 +199,26 @@ function setup(
     },
   } as unknown as WorktreeService
 
+  const idleListeners = new Set<
+    (event: { type: string; sessionId: string; activity?: string }) => void
+  >()
   const turnRelay = startTeamTurnRelay({
     tasks,
     relay: leader.relay,
     notices: tasks,
     retryIntervalMs: 0,
+    ...(options.idleEvents
+      ? {
+          leaderEvents: {
+            onEvent(listener) {
+              idleListeners.add(listener)
+              return () => idleListeners.delete(listener)
+            },
+          },
+        }
+      : {}),
   })
+  const queueEvents: string[] = []
   const activityEvents: { taskId: string; activity: string }[] = []
   const coordinator = new AppTeamCoordinator({
     tasks,
@@ -216,6 +232,10 @@ function setup(
     leaderNotices: turnRelay,
     alerts: { publish: (taskId, text) => void published.push({ taskId, text }) },
     onLeaderActivity: (taskId, activity) => activityEvents.push({ taskId, activity }),
+    onLeaderQueue: (taskId) => queueEvents.push(taskId),
+    emitLeaderEvent: (event) => {
+      for (const listener of idleListeners) listener(event)
+    },
     now: () => clock.now(),
     ...(options.taskTerminals ? { taskTerminals: options.taskTerminals } : {}),
     ...(options.limits ? { limits: options.limits } : {}),
@@ -245,6 +265,7 @@ function setup(
     coordinator,
     emitLeader,
     activityEvents,
+    queueEvents,
     removedWorktrees,
     createdWorktrees,
     fastForwards,
@@ -1588,7 +1609,11 @@ function fakeLeaderAgents() {
   const prompts: { sessionId: string; text: string }[] = []
   const alive = new Set<string>()
   let held: Deferred<void> | null = null
-  const state = { loadFails: false }
+  const state = {
+    loadFails: false,
+    promptError: null as 'process_exited' | 'session_closed' | null,
+  }
+  const cancels: string[] = []
   const runtime = {
     onActivity: () => () => undefined,
     onSessionExit: () => () => undefined,
@@ -1609,10 +1634,17 @@ function fakeLeaderAgents() {
     async prompt(sessionId: string, input: { turnId: string; text: string }): Promise<TurnResult> {
       prompts.push({ sessionId, text: input.text })
       if (held) await held.promise
+      // Só o primeiro prompt falha: um erro fixo faria o relay reenviar para sempre.
+      const failure = state.promptError
+      state.promptError = null
+      // O processo morreu: sem sessão viva o relay não reenvia na hora.
+      if (failure) alive.delete(sessionId)
       return {
         turnId: input.turnId,
         sessionId,
-        outcome: { kind: 'stopped', stopReason: 'end_turn' },
+        outcome: failure
+          ? { kind: 'error', error: { code: failure, message: 'falhou' } }
+          : { kind: 'stopped', stopReason: 'end_turn' },
         finalText: '',
         deliveries: [],
         startedAt: 1,
@@ -1622,13 +1654,17 @@ function fakeLeaderAgents() {
     async close(id: string) {
       alive.delete(id)
     },
-    cancel: async () => undefined,
+    async cancel(id: string) {
+      cancels.push(id)
+      held?.resolve()
+    },
     dispose: async () => undefined,
   } as unknown as MemberRuntime
   return {
     runtime,
     starts,
     prompts,
+    cancels,
     state,
     hold: () => {
       held = deferred<void>()
@@ -1968,4 +2004,88 @@ describe('Tarefa empilhada (base em outra branch)', () => {
     await h.settle()
     expect(h.published.filter((p) => p.taskId === b.id)).toHaveLength(1)
   })
+})
+
+describe('fila do chat do Líder', () => {
+  /** Líder aberto, ocupado com a mensagem 'primeira' (lote em curso) e uma 'segunda' esperando. */
+  async function busyWithQueue() {
+    const acp = fakeLeaderAgents()
+    const h = setup({ leaderAgents: acp.runtime, idleEvents: true })
+    const taskId = h.fx.task.id
+    await h.coordinator.ensureLeader(taskId)
+    await h.settle()
+    const gate = acp.hold()
+    // settle() esperaria o turno preso; so deixa os microtasks do relay rodarem.
+    const flush = () => new Promise((r) => setTimeout(r, 0))
+    h.coordinator.sendToLeader(taskId, 'primeira')
+    await flush()
+    h.coordinator.sendToLeader(taskId, 'segunda')
+    await flush()
+    return { acp, h, taskId, gate }
+  }
+
+  it('o lote em curso fica fora da fila e não aceita edição nem exclusão', async () => {
+    const { acp, h, taskId, gate } = await busyWithQueue()
+    expect(acp.prompts.at(-1)?.text).toContain('primeira')
+    const queue = h.coordinator.listLeaderQueue(taskId)
+    expect(queue.map((m) => m.text)).toEqual(['segunda'])
+    expect(queue[0]).toMatchObject({ attachments: [] })
+    const inFlight = h.tasks.listPendingUserNotices(taskId).find((n) => n.text === 'primeira')!
+    expect(() => h.coordinator.editQueuedMessage(taskId, inFlight.id, 'x')).toThrow(
+      'A mensagem já foi enviada ao Líder.',
+    )
+    expect(() => h.coordinator.deleteQueuedMessage(taskId, inFlight.id)).toThrow(/já foi enviada/)
+    expect(h.tasks.listPendingUserNotices(taskId).find((n) => n.id === inFlight.id)?.text).toBe(
+      'primeira',
+    )
+    gate.resolve()
+    await h.settle()
+  })
+
+  it('edita e exclui o que está esperando e avisa a tela a cada mudança', async () => {
+    const { h, taskId, gate } = await busyWithQueue()
+    const [second] = h.coordinator.listLeaderQueue(taskId)
+    h.queueEvents.length = 0
+    h.coordinator.editQueuedMessage(taskId, second!.id, 'segunda editada')
+    expect(h.coordinator.listLeaderQueue(taskId).map((m) => m.text)).toEqual(['segunda editada'])
+    h.coordinator.deleteQueuedMessage(taskId, second!.id)
+    expect(h.coordinator.listLeaderQueue(taskId)).toEqual([])
+    expect(h.queueEvents).toEqual([taskId, taskId])
+    gate.resolve()
+    await h.settle()
+  })
+
+  it('Parar e enviar cancela o turno e a fila sai no turno seguinte, sem a mensagem excluída', async () => {
+    const { acp, h, taskId } = await busyWithQueue()
+    h.coordinator.sendToLeader(taskId, 'terceira')
+    const third = h.coordinator.listLeaderQueue(taskId).find((m) => m.text === 'terceira')!
+    h.coordinator.deleteQueuedMessage(taskId, third.id)
+    await h.coordinator.sendQueuedNow(taskId)
+    expect(acp.cancels).toHaveLength(1)
+    await h.settle()
+    const texts = acp.prompts.map((p) => p.text)
+    expect(texts).toHaveLength(3)
+    expect(texts[2]).toContain('segunda')
+    expect(texts.join('\n')).not.toContain('terceira')
+    expect(h.coordinator.listLeaderQueue(taskId)).toEqual([])
+    expect(h.tasks.listPendingLeaderNotices(taskId)).toEqual([])
+  })
+
+  it.each(['process_exited', 'session_closed'] as const)(
+    'prompt com %s volta o lote em curso para a fila, avisa a tela e deixa editar',
+    async (code) => {
+      const { acp, h, taskId, gate } = await busyWithQueue()
+      expect(h.coordinator.listLeaderQueue(taskId).map((m) => m.text)).toEqual(['segunda'])
+      h.queueEvents.length = 0
+      acp.state.promptError = code
+      gate.resolve()
+      await h.settle()
+      const queue = h.coordinator.listLeaderQueue(taskId)
+      expect(queue.map((m) => m.text)).toContain('primeira')
+      expect(h.queueEvents.length).toBeGreaterThan(0)
+      const first = queue.find((m) => m.text === 'primeira')!
+      h.coordinator.editQueuedMessage(taskId, first.id, 'primeira editada')
+      expect(h.coordinator.listLeaderQueue(taskId).map((m) => m.text)).toContain('primeira editada')
+    },
+  )
 })

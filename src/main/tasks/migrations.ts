@@ -453,6 +453,12 @@ export const MIGRATIONS: readonly Migration[] = [
     // owner/repo#N normalizado; NULL = sem issue. Quem grava e a ferramenta tarefa_vincular_issue.
     sql: `ALTER TABLE tasks ADD COLUMN issue_ref TEXT;`,
   },
+  {
+    version: 23,
+    name: 'marca de mensagem do usuario na fila do lider',
+    // 1 so em sendToLeader: aviso do app ([eclipse]) e mensagem do usuario dividem a tabela.
+    sql: `ALTER TABLE leader_notices ADD COLUMN from_user INTEGER NOT NULL DEFAULT 0;`,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

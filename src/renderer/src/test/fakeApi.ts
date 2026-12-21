@@ -493,6 +493,12 @@ export class FakeApi implements EclipseApi {
       }
       case 'leader.context':
         return null
+      case 'leader.queue':
+        return []
+      case 'leader.queueEdit':
+      case 'leader.queueDelete':
+      case 'leader.queueSendNow':
+        return undefined
       case 'leader.commands':
         return [{ name: 'compact', description: 'Resume a conversa' }]
       case 'leader.send':

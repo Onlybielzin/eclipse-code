@@ -732,3 +732,45 @@
 .lc-text > :last-child {
   margin-bottom: 0;
 }
+.lc-queue li {
+  flex-wrap: wrap;
+}
+.lc-queue-actions {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+.lc-queue-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm, 4px);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.lc-queue-btn:focus-visible {
+  background: var(--surface-2, var(--line));
+  color: var(--text, inherit);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lc-queue-btn:hover {
+    background: var(--surface-2, var(--line));
+    color: var(--text, inherit);
+  }
+}
+.lc-queue-btn:active {
+  transform: scale(0.97);
+}
+.lc-queue-edit {
+  flex: 1 1 200px;
+  min-width: 0;
+  resize: vertical;
+  font: inherit;
+}

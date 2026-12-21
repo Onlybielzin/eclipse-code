@@ -203,6 +203,126 @@ describe('SqliteTaskStore', () => {
     ])
   })
 
+  it('migração 22: avisos do banco 21 seguem iguais e ganham from_user 0', () => {
+    const db = new Database(':memory:')
+    db.pragma('foreign_keys = ON')
+    for (const m of MIGRATIONS.filter((x) => x.version <= 21)) db.exec(m.sql)
+    db.pragma('user_version = 21')
+    db.exec(`INSERT INTO projects (id, name, root_path, created_at, updated_at, position)
+      VALUES ('p', 'p', '/p', 1, 1, 0);
+      INSERT INTO tasks (id, project_id, context_id, title, kind, status, created_at, updated_at)
+      VALUES ('t1', 'p', 'c1', 't1', 'team', 'open', 1, 1);
+      INSERT INTO leader_notices (task_id, text, created_at, subtask_id, delivered_at)
+      VALUES ('t1', 'um', 1, NULL, NULL), ('t1', 'dois', 2, 's1', 5);`)
+    expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION)
+    expect(LATEST_SCHEMA_VERSION).toBeGreaterThanOrEqual(22)
+    expect(
+      db.prepare('SELECT text, delivered_at, from_user FROM leader_notices ORDER BY id').all(),
+    ).toEqual([
+      { text: 'um', delivered_at: null, from_user: 0 },
+      { text: 'dois', delivered_at: 5, from_user: 0 },
+    ])
+  })
+
+  describe('fila do chat do Líder', () => {
+    const setupQueue = () => {
+      const { service } = createHarness()
+      const fx = seedTeam(service)
+      const task = service.createTask({
+        projectId: fx.project.id,
+        title: 't',
+        kind: 'team',
+        worktreePath: null,
+        branch: null,
+        baseBranch: null,
+        leadRoleId: null,
+        soloProvider: null,
+      })
+      const other = service.createTask({
+        projectId: fx.project.id,
+        title: 'outra',
+        kind: 'team',
+        worktreePath: null,
+        branch: null,
+        baseBranch: null,
+        leadRoleId: null,
+        soloProvider: null,
+      })
+      return { service, task, other }
+    }
+
+    it('só a mensagem do usuário entra na lista, da mais antiga para a mais nova', () => {
+      const { service, task } = setupQueue()
+      const a = service.enqueueLeaderNotice(task.id, 'primeira', undefined, [], true)
+      service.enqueueLeaderNotice(task.id, '[eclipse] aviso do app')
+      const b = service.enqueueLeaderNotice(task.id, 'segunda', undefined, [], true)
+      expect(a.fromUser).toBe(true)
+      expect(service.listPendingUserNotices(task.id).map((n) => n.id)).toEqual([a.id, b.id])
+      expect(service.listPendingLeaderNotices(task.id)).toHaveLength(3)
+    })
+
+    it('edita o texto de pendente e mantém os anexos', () => {
+      const { service, task } = setupQueue()
+      const files = [{ path: '/a/b.png', name: 'b.png', mimeType: 'image/png' }]
+      const n = service.enqueueLeaderNotice(task.id, 'velho', undefined, files, true)
+      service.editPendingUserNotice(task.id, n.id, '  novo  ')
+      expect(service.listPendingUserNotices(task.id)[0]).toMatchObject({
+        text: 'novo',
+        attachments: files,
+      })
+    })
+
+    it('texto vazio é recusado, salvo com anexo', () => {
+      const { service, task } = setupQueue()
+      const plain = service.enqueueLeaderNotice(task.id, 'a', undefined, [], true)
+      expect(() => service.editPendingUserNotice(task.id, plain.id, '   ')).toThrow(/vazia/)
+      const files = [{ path: '/a/b.png', name: 'b.png', mimeType: 'image/png' }]
+      const withFile = service.enqueueLeaderNotice(task.id, 'b', undefined, files, true)
+      service.editPendingUserNotice(task.id, withFile.id, '')
+      expect(service.listPendingUserNotices(task.id).map((n) => n.text)).toEqual(['a', ''])
+    })
+
+    it('excluir marca -3: some da lista e nunca é entregue, mas a linha fica', () => {
+      const { service, task } = setupQueue()
+      const n = service.enqueueLeaderNotice(task.id, 'apague', undefined, [], true)
+      service.deletePendingUserNotice(task.id, n.id)
+      expect(service.listPendingUserNotices(task.id)).toEqual([])
+      expect(service.listPendingLeaderNotices(task.id)).toEqual([])
+      expect(service.listTasksWithPendingLeaderNotices()).toEqual([])
+      const row = (service as unknown as { store: { db: Database.Database } }).store.db
+        .prepare('SELECT delivered_at FROM leader_notices WHERE id = ?')
+        .get(n.id)
+      expect(row).toEqual({ delivered_at: -3 })
+    })
+
+    it('entregue, de outra tarefa, do app ou inexistente dá conflito e nada muda', () => {
+      const { service, task, other } = setupQueue()
+      const sent = service.enqueueLeaderNotice(task.id, 'enviada', undefined, [], true)
+      service.markLeaderNoticeDelivered(sent.id)
+      const app = service.enqueueLeaderNotice(task.id, '[eclipse] x')
+      const mine = service.enqueueLeaderNotice(task.id, 'minha', undefined, [], true)
+      const message = 'A mensagem já foi enviada ao Líder.'
+      for (const [taskId, id] of [
+        [task.id, sent.id],
+        [task.id, app.id],
+        [other.id, mine.id],
+        [task.id, 9999],
+      ] as const) {
+        expect(() => service.editPendingUserNotice(taskId, id, 'x')).toThrow(message)
+        expect(() => service.deletePendingUserNotice(taskId, id)).toThrow(message)
+        try {
+          service.deletePendingUserNotice(taskId, id)
+        } catch (e) {
+          expect(e).toMatchObject({ code: 'conflict' })
+        }
+      }
+      expect(service.listPendingLeaderNotices(task.id).map((n) => n.text)).toEqual([
+        '[eclipse] x',
+        'minha',
+      ])
+    })
+  })
+
   it('segundo Líder vivo na mesma tarefa é recusado, misturando leader-pty e leader-acp', () => {
     const { service } = createHarness()
     const fx = seedTeam(service)

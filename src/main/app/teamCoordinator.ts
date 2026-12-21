@@ -58,7 +58,13 @@ import {
   type UserQuestion,
 } from '@shared/domain'
 import type { LeaderActivityState } from '@shared/running'
-import type { LeaderContextUsage, StackInfo, TaskWaitInfo, TerminalAttachResult } from '@shared/ipc'
+import type {
+  LeaderContextUsage,
+  LeaderQueueItem,
+  StackInfo,
+  TaskWaitInfo,
+  TerminalAttachResult,
+} from '@shared/ipc'
 import type { McpCaller, McpCliTaskInput, McpToolName, McpToolResult } from '@shared/mcp'
 import type {
   AgentLimits,
@@ -128,6 +134,8 @@ export interface TeamCoordinatorDeps {
   onLeaderActivity?: (taskId: TaskId, activity: LeaderActivityState) => void
   /** Uso do contexto do Lider ACP mudou: a tela do chat atualiza a linha de contexto. */
   onLeaderContext?: (taskId: TaskId, usage: LeaderContextUsage) => void
+  /** A fila de mensagens do usuario ao Lider mudou (entrou, editou, excluiu, entrou no lote, saiu). */
+  onLeaderQueue?: (taskId: TaskId) => void
   worktrees: WorktreeService
   bridge: McpBridgeServer
   /** AppPaths.worktrees: as worktrees de cada projeto ficam em <raiz>/<projectId>. */
@@ -149,6 +157,7 @@ export interface TeamCoordinatorDeps {
       text: string,
       subtaskId?: SubtaskId,
       attachments?: readonly LeaderNoticeAttachment[],
+      fromUser?: boolean,
     ): void
     markSubtasksSeen(taskId: TaskId, subtaskIds: readonly SubtaskId[]): void
     /** Lider caiu no meio do turno: o relay acorda o proximo uma vez, ao ficar ocioso. */
@@ -232,6 +241,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   private readonly stackNotified = new Map<TaskId, string>()
   /** Lideres ACP com turno em curso (marcado de forma sincrona: a fila nao abre dois turnos). */
   private readonly leaderBusy = new Set<SessionId>()
+  /** Ids dos avisos do lote em curso por sessao: ainda pendentes no banco ate o turno fechar. */
+  private readonly leaderBatch = new Map<SessionId, ReadonlySet<number>>()
   /** Lideres ACP abrindo: a saida do processo da tentativa de retomada nao encerra a sessao. */
   private readonly openingLeaders = new Set<SessionId>()
   /** Comandos (/compact...) anunciados pelo Lider ACP, por tarefa (a tela le na etapa 4). */
@@ -1283,6 +1294,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       this.log.warn('turno do Líder não rodou', { sessionId, error: errorMessage(error) })
     } finally {
       this.leaderBusy.delete(sessionId)
+      if (this.leaderBatch.delete(sessionId)) this.emitQueue(taskId)
       if (!this.shuttingDown) {
         this.setActivity(sessionId, 'idle')
         this.safely('marcar atividade da tarefa', () => this.tasks.touchTask(taskId))
@@ -1315,6 +1327,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const batch = pending.filter((n) => fits.has(n.id))
     if (batch.length === 0) return []
     this.leaderBusy.add(sessionId)
+    this.leaderBatch.set(sessionId, new Set(batch.map((n) => n.id)))
+    this.emitQueue(taskId)
     const { text, blocks } = composeLeaderPromptBlocks(batch)
     this.track(
       this.runLeaderTurn(sessionId, text, blocks, (result) => {
@@ -1338,11 +1352,55 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
       throw new DomainError('invalid_input', 'a mensagem está vazia')
     }
     this.tasks.getTask(taskId)
-    this.deps.leaderNotices.notify(taskId, body, undefined, attachments)
+    this.deps.leaderNotices.notify(taskId, body, undefined, attachments, true)
+    this.emitQueue(taskId)
     // Responder ao Lider conversando fecha as perguntas abertas, como o Enter no terminal.
     this.safely('fechar as perguntas respondidas no chat', () =>
       this.tasks.closeQuestionsAnsweredInTerminal(taskId),
     )
+  }
+
+  private emitQueue(taskId: TaskId): void {
+    this.safely('avisar a tela da fila do Líder', () => this.deps.onLeaderQueue?.(taskId))
+  }
+
+  /** Mensagens do usuario esperando o proximo turno: fora o lote em curso (ja oferecido ao Lider). */
+  listLeaderQueue(taskId: TaskId): LeaderQueueItem[] {
+    const live = this.tasks.getLiveLeaderSession(taskId)
+    const inFlight = (live && this.leaderBatch.get(live.id)) ?? new Set<number>()
+    return this.tasks
+      .listPendingUserNotices(taskId)
+      .filter((n) => !inFlight.has(n.id))
+      .map((n) => ({
+        id: n.id,
+        text: n.text,
+        attachments: n.attachments.map((a) => a.name),
+        createdAt: n.createdAt,
+      }))
+  }
+
+  /** So edita/exclui o que ainda esta na fila visivel; o lote em curso e conflito. */
+  private assertQueued(taskId: TaskId, id: number): void {
+    if (!this.listLeaderQueue(taskId).some((m) => m.id === id)) {
+      throw new DomainError('conflict', 'A mensagem já foi enviada ao Líder.')
+    }
+  }
+
+  editQueuedMessage(taskId: TaskId, id: number, text: string): void {
+    this.assertQueued(taskId, id)
+    this.tasks.editPendingUserNotice(taskId, id, text)
+    this.emitQueue(taskId)
+  }
+
+  deleteQueuedMessage(taskId: TaskId, id: number): void {
+    this.assertQueued(taskId, id)
+    this.tasks.deletePendingUserNotice(taskId, id)
+    this.emitQueue(taskId)
+  }
+
+  /** Parar e enviar: cancela o turno; ao ficar ocioso o relay entrega a fila sozinho. */
+  async sendQueuedNow(taskId: TaskId): Promise<void> {
+    await this.cancelLeader(taskId)
   }
 
   /** Para o turno em curso do Lider ACP (session/cancel); solta subtarefas_esperar. */

@@ -843,11 +843,12 @@ export class SqliteTaskStore implements TaskStore {
     createdAt: EpochMs,
     subtaskId: SubtaskId | null = null,
     attachments: readonly LeaderNoticeAttachment[] = [],
+    fromUser = false,
   ): LeaderNotice {
     const info = this.db
       .prepare(
-        `INSERT INTO leader_notices (task_id, text, created_at, subtask_id, attachments_json)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO leader_notices (task_id, text, created_at, subtask_id, attachments_json, from_user)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(
         taskId,
@@ -857,6 +858,7 @@ export class SqliteTaskStore implements TaskStore {
         JSON.stringify(
           attachments.map((a) => ({ path: a.path, name: a.name, mime_type: a.mimeType })),
         ),
+        fromUser ? 1 : 0,
       )
     return {
       id: Number(info.lastInsertRowid),
@@ -865,6 +867,7 @@ export class SqliteTaskStore implements TaskStore {
       createdAt,
       subtaskId,
       attachments: [...attachments],
+      fromUser,
     }
   }
   discardPendingLeaderNoticesForSubtasks(
@@ -888,6 +891,37 @@ export class SqliteTaskStore implements TaskStore {
       toLeaderNotice,
       taskId,
       limit,
+    )
+  }
+  /** Mensagens do usuario ainda na fila, da mais antiga para a mais nova. */
+  listPendingUserNotices(taskId: TaskId): LeaderNotice[] {
+    return this.all(
+      `SELECT * FROM leader_notices WHERE task_id = ? AND delivered_at IS NULL AND from_user = 1
+       ORDER BY id`,
+      toLeaderNotice,
+      taskId,
+    )
+  }
+  /** Troca o texto de mensagem do usuario pendente; false se nao ha (entregue, descartada, de outra tarefa). */
+  updatePendingUserNoticeText(taskId: TaskId, id: number, text: string): boolean {
+    return (
+      this.db
+        .prepare(
+          `UPDATE leader_notices SET text = ? WHERE id = ? AND task_id = ? AND from_user = 1
+           AND delivered_at IS NULL`,
+        )
+        .run(text, id, taskId).changes > 0
+    )
+  }
+  /** Descarta mensagem do usuario pendente com delivered_at = at; false se nao ha. */
+  discardPendingUserNotice(taskId: TaskId, id: number, at: EpochMs): boolean {
+    return (
+      this.db
+        .prepare(
+          `UPDATE leader_notices SET delivered_at = ? WHERE id = ? AND task_id = ? AND from_user = 1
+           AND delivered_at IS NULL`,
+        )
+        .run(at, id, taskId).changes > 0
     )
   }
   countPendingLeaderNotices(taskId: TaskId): number {
@@ -927,6 +961,7 @@ function toLeaderNotice(row: Row): LeaderNotice {
     createdAt: Number(row['created_at']),
     subtaskId: row['subtask_id'] === null ? null : String(row['subtask_id']),
     attachments: parseAttachments(row['attachments_json']),
+    fromUser: Number(row['from_user']) === 1,
   }
 }
 
