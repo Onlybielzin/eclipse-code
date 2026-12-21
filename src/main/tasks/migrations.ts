@@ -443,6 +443,12 @@ export const MIGRATIONS: readonly Migration[] = [
   },
   {
     version: 21,
+    name: 'pasta das worktrees do projeto',
+    // NULL = pasta padrao do app (<userData>/worktrees/<projectId>).
+    sql: `ALTER TABLE projects ADD COLUMN worktrees_path TEXT;`,
+  },
+  {
+    version: 22,
     name: 'marca de mensagem do usuario na fila do lider',
     // 1 so em sendToLeader: aviso do app ([eclipse]) e mensagem do usuario dividem a tabela.
     sql: `ALTER TABLE leader_notices ADD COLUMN from_user INTEGER NOT NULL DEFAULT 0;`,

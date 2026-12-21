@@ -123,11 +123,18 @@ describe('SqliteTaskStore', () => {
       rootPath: '/q',
       textColor: '#5ab9fc',
       bgColor: null,
+      worktreesPath: '/wt/q',
       createdAt: 1,
       updatedAt: 1,
     })
     store.updateProject({ ...store.getProject('q')!, bgColor: '#5ab9fc29' })
-    expect(store.getProject('q')).toMatchObject({ textColor: '#5ab9fc', bgColor: '#5ab9fc29' })
+    expect(store.getProject('q')).toMatchObject({
+      textColor: '#5ab9fc',
+      bgColor: '#5ab9fc29',
+      worktreesPath: '/wt/q',
+    })
+    store.updateProject({ ...store.getProject('q')!, worktreesPath: null })
+    expect(store.getProject('q')!.worktreesPath).toBeNull()
   })
 
   it('migração 18: avisos do banco 17 seguem iguais e ganham attachments_json "[]"', () => {
@@ -181,11 +188,11 @@ describe('SqliteTaskStore', () => {
     ])
   })
 
-  it('migração 21: avisos do banco 20 seguem iguais e ganham from_user 0', () => {
+  it('migração 22: avisos do banco 21 seguem iguais e ganham from_user 0', () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
-    for (const m of MIGRATIONS.filter((x) => x.version <= 20)) db.exec(m.sql)
-    db.pragma('user_version = 20')
+    for (const m of MIGRATIONS.filter((x) => x.version <= 21)) db.exec(m.sql)
+    db.pragma('user_version = 21')
     db.exec(`INSERT INTO projects (id, name, root_path, created_at, updated_at, position)
       VALUES ('p', 'p', '/p', 1, 1, 0);
       INSERT INTO tasks (id, project_id, context_id, title, kind, status, created_at, updated_at)
@@ -193,7 +200,7 @@ describe('SqliteTaskStore', () => {
       INSERT INTO leader_notices (task_id, text, created_at, subtask_id, delivered_at)
       VALUES ('t1', 'um', 1, NULL, NULL), ('t1', 'dois', 2, 's1', 5);`)
     expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION)
-    expect(LATEST_SCHEMA_VERSION).toBeGreaterThanOrEqual(21)
+    expect(LATEST_SCHEMA_VERSION).toBeGreaterThanOrEqual(22)
     expect(
       db.prepare('SELECT text, delivered_at, from_user FROM leader_notices ORDER BY id').all(),
     ).toEqual([
@@ -383,6 +390,7 @@ describe('SqliteTaskStore', () => {
       rootPath: `/${id}`,
       textColor: null,
       bgColor: null,
+      worktreesPath: null,
       createdAt,
       updatedAt: createdAt,
     })

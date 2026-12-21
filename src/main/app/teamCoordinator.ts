@@ -362,7 +362,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const worktree = input.useWorktree
       ? await this.worktrees.create({
           projectRoot: project.rootPath,
-          worktreesRoot: join(this.deps.worktreesRoot, project.id),
+          worktreesRoot: project.worktreesPath ?? join(this.deps.worktreesRoot, project.id),
           name: input.title,
           baseBranch: input.baseBranch,
         })

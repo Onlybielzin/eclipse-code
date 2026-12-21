@@ -2,6 +2,12 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.52 - 2026-12-20
+
+- Cada projeto pode ter a própria pasta das worktrees. Escolha a pasta em "Adicionar projeto" ou troque depois em "Editar projeto".
+- Sem pasta escolhida, as worktrees ficam na pasta padrão do app, como antes. O botão "Usar o padrão" volta para ela.
+- A pasta nova vale para as tarefas novas. As worktrees que já existem ficam onde estão.
+
 ## 0.1.51 - 2026-12-17
 
 - Tarefa nova com worktree nasce da origin/main atualizada, não da main local parada. O app busca a origin antes de criar a branch.

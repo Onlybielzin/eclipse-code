@@ -734,6 +734,7 @@ function threeProjects(): FakeData {
       rootPath: '/home/vings/Projetos/arvore',
       textColor: null,
       bgColor: null,
+      worktreesPath: null,
       createdAt: 1,
       updatedAt: 1,
     },
@@ -743,6 +744,7 @@ function threeProjects(): FakeData {
       rootPath: '/data/zeta',
       textColor: null,
       bgColor: null,
+      worktreesPath: null,
       createdAt: 1,
       updatedAt: 1,
     },
@@ -1041,6 +1043,23 @@ describe('editar e excluir projeto', () => {
     expect(api.callsTo('projects.update')[0]).toMatchObject({ textColor: '#f472b6' })
   })
 
+  it('editar projeto: escolhe a pasta das worktrees, avisa que vale só para as novas e salva', async () => {
+    await renderApp()
+    const dialog = openEdit()
+    expect(within(dialog).getByText('Padrão do app')).toBeTruthy()
+    expect(
+      within(dialog).getByText(
+        'Vale para as tarefas novas. As worktrees que já existem ficam onde estão.',
+      ),
+    ).toBeTruthy()
+    api.nextWorktreesFolder = { path: '/data/minhas-wt' }
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Escolher pasta das worktrees' }))
+    await within(dialog).findByText('/data/minhas-wt')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.callsTo('projects.update')[0]).toMatchObject({ worktreesPath: '/data/minhas-wt' })
+  })
+
   it('excluir pede confirmação antes de chamar projects.remove', async () => {
     await renderApp()
     const dialog = openEdit()
@@ -1132,6 +1151,36 @@ describe('modal Adicionar projeto', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(api.callsTo('projects.add')).toEqual([
       { rootPath: '/data/Projects/vingsdev', name: 'vings.dev' },
+    ])
+  })
+
+  it('pasta das worktrees: mostra Padrão do app, envia a pasta escolhida e volta ao padrão', async () => {
+    await renderApp()
+    openAddProject()
+    const dialog = screen.getByRole('dialog', { name: 'Adicionar projeto' })
+    api.nextPickedFolder = {
+      path: '/data/Projects/vingsdev',
+      name: 'vingsdev',
+      isGitRepo: true,
+      alreadyAdded: false,
+    }
+    fireEvent.click(within(dialog).getByRole('button', { name: /Escolher pasta/ }))
+    await within(dialog).findAllByText('/data/Projects/vingsdev')
+    expect(within(dialog).getByText('Padrão do app')).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: 'Usar o padrão' })).toBeNull()
+
+    api.nextWorktreesFolder = { path: '/data/minhas-wt' }
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Escolher pasta das worktrees' }))
+    await within(dialog).findByText('/data/minhas-wt')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Usar o padrão' }))
+    expect(within(dialog).getByText('Padrão do app')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Escolher pasta das worktrees' }))
+    await within(dialog).findByText('/data/minhas-wt')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Adicionar projeto' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.callsTo('projects.add')).toEqual([
+      { rootPath: '/data/Projects/vingsdev', name: 'vingsdev', worktreesPath: '/data/minhas-wt' },
     ])
   })
 

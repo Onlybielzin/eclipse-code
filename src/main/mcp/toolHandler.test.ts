@@ -124,7 +124,12 @@ describe('avisar', () => {
 
   it('texto vazio, longo ou campo extra são recusados', async () => {
     const { handler, alerts } = setup()
-    for (const args of [{ texto: '   ' }, { texto: 'a'.repeat(301) }, { texto: 'x', extra: 1 }, {}]) {
+    for (const args of [
+      { texto: '   ' },
+      { texto: 'a'.repeat(301) },
+      { texto: 'x', extra: 1 },
+      {},
+    ]) {
       await expect(handler.callTool(leader, 'avisar', args)).rejects.toMatchObject({
         code: 'invalid_input',
       })
@@ -236,7 +241,9 @@ describe('tarefa_iniciar', () => {
       pedido: 'B',
       base_branch: 'feat/a',
     })
-    expect(actions.createTask).toHaveBeenCalledWith(expect.objectContaining({ baseBranch: 'feat/a' }))
+    expect(actions.createTask).toHaveBeenCalledWith(
+      expect.objectContaining({ baseBranch: 'feat/a' }),
+    )
     expect(result.data).toMatchObject({ base_branch: 'feat/a' })
   })
 
@@ -247,27 +254,43 @@ describe('tarefa_iniciar', () => {
       pedido: 'B',
       base_branch: 'task1',
     })
-    expect(actions.createTask).toHaveBeenCalledWith(expect.objectContaining({ baseBranch: 'eclipse/x' }))
+    expect(actions.createTask).toHaveBeenCalledWith(
+      expect.objectContaining({ baseBranch: 'eclipse/x' }),
+    )
     expect(result.data).toMatchObject({ base_branch: 'eclipse/x' })
   })
 
   it('base_branch com id de tarefa sem branch: erro claro e nao cria nada', async () => {
     const { handler, actions, tasks } = setup()
     const original = tasks.getTask('task1')
-    vi.spyOn(tasks, 'getTask').mockImplementation(() => ({ ...original, branch: null, name: 'Sem branch' }))
+    vi.spyOn(tasks, 'getTask').mockImplementation(() => ({
+      ...original,
+      branch: null,
+      name: 'Sem branch',
+    }))
     await expect(
-      handler.callTool(leader, 'tarefa_iniciar', { projeto: 'proj1', pedido: 'B', base_branch: 'task1' }),
+      handler.callTool(leader, 'tarefa_iniciar', {
+        projeto: 'proj1',
+        pedido: 'B',
+        base_branch: 'task1',
+      }),
     ).rejects.toMatchObject({
       code: 'invalid_input',
-      message: 'A tarefa "Sem branch" não tem branch: ela roda sem worktree. Passe o nome de uma branch.',
+      message:
+        'A tarefa "Sem branch" não tem branch: ela roda sem worktree. Passe o nome de uma branch.',
     })
     expect(actions.createTask).not.toHaveBeenCalled()
   })
 
   it('sem base_branch o data devolve a branch de origem da tarefa criada', async () => {
     const { handler, actions } = setup()
-    const result = await handler.callTool(leader, 'tarefa_iniciar', { projeto: 'proj1', pedido: 'B' })
-    expect(actions.createTask).toHaveBeenCalledWith(expect.not.objectContaining({ baseBranch: expect.anything() }))
+    const result = await handler.callTool(leader, 'tarefa_iniciar', {
+      projeto: 'proj1',
+      pedido: 'B',
+    })
+    expect(actions.createTask).toHaveBeenCalledWith(
+      expect.not.objectContaining({ baseBranch: expect.anything() }),
+    )
     expect(result.data).toMatchObject({ base_branch: 'main' })
   })
 
@@ -306,7 +329,11 @@ describe('tarefa_iniciar', () => {
   it('depois_de inexistente dá not_found em portugues e nao cria nada', async () => {
     const { handler, actions } = setup()
     await expect(
-      handler.callTool(leader, 'tarefa_iniciar', { projeto: 'proj1', pedido: 'B', depois_de: 'zzz' }),
+      handler.callTool(leader, 'tarefa_iniciar', {
+        projeto: 'proj1',
+        pedido: 'B',
+        depois_de: 'zzz',
+      }),
     ).rejects.toMatchObject({
       code: 'not_found',
       message: 'A tarefa indicada em depois_de não existe: zzz.',
@@ -330,7 +357,16 @@ describe('tarefa_iniciar', () => {
     const base = tasks.listProjects()
     tasks.listProjects = () => [
       ...base,
-      { id: 'proj3', name: 'Ereemby', rootPath: '/tmp/p3', textColor: null, bgColor: null, createdAt: 1, updatedAt: 1 },
+      {
+        id: 'proj3',
+        name: 'Ereemby',
+        rootPath: '/tmp/p3',
+        textColor: null,
+        bgColor: null,
+        worktreesPath: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
     ]
     await expect(
       handler.callTool(leader, 'tarefa_iniciar', { projeto: 'ereemby', pedido: 'x' }),
@@ -540,7 +576,10 @@ describe('tarefa_mover_para_main', () => {
 
   it('conflito: devolve os arquivos e marca erro', async () => {
     const { handler, actions } = setup()
-    vi.mocked(actions.moveTaskToDefaultBranch).mockResolvedValueOnce({ ok: false, conflicts: ['a.ts'] })
+    vi.mocked(actions.moveTaskToDefaultBranch).mockResolvedValueOnce({
+      ok: false,
+      conflicts: ['a.ts'],
+    })
     const result = await handler.callTool(leader, 'tarefa_mover_para_main', {})
     expect(result.isError).toBe(true)
     expect(result.text).toContain('a.ts')

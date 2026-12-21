@@ -291,11 +291,21 @@ export interface TaskService {
 
   listProjects(): Project[]
   getProject(id: ProjectId): Project
-  addProject(input: { rootPath: string; name?: string | undefined }): Project
+  addProject(input: {
+    rootPath: string
+    name?: string | undefined
+    worktreesPath?: string | undefined
+  }): Project
   /** Troca o nome (trim; vazio = invalid_input). Emite project.upserted. */
   updateProject(
     id: ProjectId,
-    patch: { name: string; textColor?: string | null; bgColor?: string | null },
+    patch: {
+      name: string
+      textColor?: string | null
+      bgColor?: string | null
+      /** Ausente = nao muda; null = volta ao padrao do app. */
+      worktreesPath?: string | null
+    },
   ): Project
   removeProject(id: ProjectId): void
   /** Ordem manual dos projetos: precisa listar todos, sem repetir (senao invalid_input). */

@@ -242,6 +242,20 @@ async function boot(): Promise<AppServices> {
         alreadyAdded: services.tasks.listProjects().some((p) => p.rootPath === root),
       }
     },
+    'projects.pickWorktreesFolder': async () => {
+      const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+      const options: OpenDialogOptions = {
+        title: 'Escolha a pasta das worktrees',
+        buttonLabel: 'Escolher pasta',
+        defaultPath: homedir(),
+        properties: ['openDirectory', 'createDirectory'],
+      }
+      const result = parent
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options)
+      const picked = result.canceled ? undefined : result.filePaths[0]
+      return picked ? { path: picked.length > 1 ? picked.replace(/\/+$/, '') : picked } : null
+    },
     'remote.get': async () => remote!.get(),
     'remote.save': async (input) => remote!.save(input),
     'remote.rotateToken': async () => remote!.rotateToken(),

@@ -1316,6 +1316,19 @@ describe('Lançada (subiu) e tarefa que espera outra', () => {
       waitForTaskId,
     })
 
+  it('a worktree nasce na pasta do projeto quando há worktreesPath, e na padrão quando é null', async () => {
+    const h = setup({ withWorktrees: true })
+    await createB(h, undefined)
+    expect(h.createdWorktrees[0]).toMatchObject({ worktreesRoot: `/wt/${h.fx.project.id}` })
+    const name = h.tasks.getProject(h.fx.project.id).name
+    h.tasks.updateProject(h.fx.project.id, { name, worktreesPath: '/data/minhas-wt' })
+    await createB(h, undefined)
+    expect(h.createdWorktrees[1]).toMatchObject({ worktreesRoot: '/data/minhas-wt' })
+    h.tasks.updateProject(h.fx.project.id, { name, worktreesPath: null })
+    await createB(h, undefined)
+    expect(h.createdWorktrees[2]).toMatchObject({ worktreesRoot: `/wt/${h.fx.project.id}` })
+  })
+
   it('B criada com depois_de espera, com worktree e sem Líder', async () => {
     const h = setup({ withWorktrees: true })
     const b = await createB(h, h.fx.task.id)
