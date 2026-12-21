@@ -2,6 +2,14 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.55 - 2026-12-21
+
+- O botão "+ agente" abre o agente avulso na pasta do projeto, na branch atual. Ele não cria mais worktree nem branch.
+- O botão "+ agente" mostra o rótulo "agente". A seta ao lado abre "Abrir com Claude" ou "Abrir com Codex": o agente abre na hora e vira o padrão.
+- A página Time não mostra mais a faixa "Ativos agora".
+- O ícone de Configurações no topo agora é uma engrenagem.
+- Em Configurações, a seção "Agentes" se chama "Limites e Líder" e tem o botão "Abrir Time".
+
 ## 0.1.54 - 2026-12-21
 
 - Na Nova tarefa, com "Worktree nova", o campo "Branch de origem" fica visível. Escolha de qual branch a tarefa nasce.
