@@ -9,7 +9,7 @@ import {
 import { sortTeamRoles } from '../store/format'
 import {
   agentInitial,
-  buildActiveNow,
+  busyRoleIds,
   draftFromRole,
   emptyDraft,
   isDirty,
@@ -17,15 +17,12 @@ import {
   removeRoleBody,
   toSaveInput,
   validateDraft,
-  type ActiveItem,
   type RoleFields,
 } from '../store/team'
 import { useAppState, useStore } from '../store/context'
-import { useNow } from '../store/useNow'
 import { isRemote } from '../remote'
 import { Confirm } from './Confirm'
 import { PlusIcon } from './icons'
-import { plural } from './plural'
 import './team.css'
 
 const ACCESS_LABELS: Record<RoleAccess, string> = {
@@ -122,9 +119,7 @@ function Field({ id, label, children }: { id: string; label: string; children: R
   )
 }
 
-const since = (a: ActiveItem) => (a.since === 'agora' ? 'agora' : `há ${a.since}`)
-
-/** Página "Time": agentes ativos agora, lista do time e ficha do agente. Ocupa o meio e a direita. */
+/** Página "Time": lista do time e ficha do agente. Ocupa o meio e a direita. */
 export function TeamPage() {
   const store = useStore()
   const readOnly = isRemote()
@@ -133,13 +128,9 @@ export function TeamPage() {
   const rolesMap = useAppState((s) => s.roles)
   const tasks = useAppState((s) => s.tasks)
   const subtasks = useAppState((s) => s.subtasks)
-  const now = useNow()
   const projectName = projects.find((p) => p.id === projectId)?.name ?? ''
   const roles = useMemo(() => sortTeamRoles(Object.values(rolesMap)), [rolesMap])
-  const active = useMemo(
-    () => buildActiveNow(tasks, subtasks, rolesMap, now),
-    [tasks, subtasks, rolesMap, now],
-  )
+  const busy = useMemo(() => busyRoleIds(tasks, subtasks), [tasks, subtasks])
 
   const [selected, setSelected] = useState<string | 'new' | null>(null)
   const role: Role | null = selected && selected !== 'new' ? (rolesMap[selected] ?? null) : null
@@ -257,48 +248,6 @@ export function TeamPage() {
         )}
       </div>
 
-      <section className="tm-live" aria-labelledby="team-live">
-        <h2 id="team-live">
-          Ativos agora
-          {active.items.length > 0 && (
-            <span> · {plural(active.items.length, 'agente', 'agentes')} neste projeto</span>
-          )}
-        </h2>
-        {active.items.length === 0 ? (
-          <p className="tm-empty">Ninguém trabalhando agora.</p>
-        ) : (
-          <ul className="tm-live-row">
-            {active.items.map((a) => (
-              <li key={a.subtaskId}>
-                <button
-                  type="button"
-                  className="tm-acard"
-                  data-testid={`active-${a.subtaskId}`}
-                  onClick={() => void store.selectSubtask(a.subtaskId)}
-                >
-                  <span className="tm-r1">
-                    <b>{a.roleName}</b>
-                    <span className="tm-when">{since(a)}</span>
-                  </span>
-                  <span className="tm-task">{a.subtaskTitle}</span>
-                  <span className="tm-task-sub">{a.taskTitle}</span>
-                  <span className="tm-r3">
-                    <span className={`tm-st ${a.state}`}>
-                      <i
-                        className={`ic ${a.state === 'working' ? 'st-working' : 'st-waiting'}`}
-                        aria-hidden="true"
-                      />
-                      {a.stateLabel}
-                    </span>
-                    <span>{a.partLabel}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       <div className="tm-work">
         <nav className="tm-alist" aria-label="Agentes do projeto">
           <h2>
@@ -324,7 +273,7 @@ export function TeamPage() {
                     Líder
                   </span>
                 )}
-                {active.busyRoleIds.has(r.id) && (
+                {busy.has(r.id) && (
                   <>
                     <i className="ic st-working tm-busy" aria-hidden="true" />
                     <span className="sr-only">Trabalhando</span>

@@ -69,107 +69,16 @@
   cursor: not-allowed;
   opacity: 0.7;
 }
-.tm-live {
-  flex: none;
-  padding: var(--sp-4) var(--sp-5);
-  border-bottom: 1px solid var(--line);
-}
-.tm-live h2,
 .tm-alist h2 {
   margin: 0 0 var(--sp-2);
   font-size: var(--t-small);
   font-weight: 600;
   color: var(--muted);
 }
-.tm-live h2 span {
-  font-weight: 500;
-}
-.tm-live-row {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--sp-3);
-}
-.tm-acard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  width: 100%;
-  min-width: 0;
-  text-align: left;
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  padding: 10px var(--sp-3);
-  cursor: pointer;
-  transition:
-    border-color var(--m-fast) var(--ease),
-    background var(--m-fast) var(--ease),
-    transform var(--m-fast) var(--ease);
-}
-.tm-acard:active {
-  transform: scale(0.99);
-}
-@media (hover: hover) {
-  .tm-acard:hover {
-    border-color: var(--line-2);
-    background: var(--raised);
-  }
-}
-.tm-acard:focus-visible,
 .tm-arow:focus-visible,
 .tm-seg button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-.tm-r1 {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.tm-r1 b {
-  font-weight: 650;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tm-when {
-  margin-left: auto;
-  flex: none;
-  font-size: var(--t-small);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.tm-task,
-.tm-task-sub {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.tm-task-sub {
-  font-size: var(--t-small);
-  color: var(--muted);
-}
-.tm-r3 {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) 10px;
-  align-items: center;
-  font-size: var(--t-small);
-  color: var(--muted);
-}
-.tm-st {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  font-weight: 500;
-}
-.tm-st.working {
-  color: var(--accent);
 }
 .tm-empty {
   margin: 0;
@@ -501,8 +410,7 @@ textarea.tm-field {
   .tm-g2 {
     grid-template-columns: 1fr;
   }
-  .tm-head,
-  .tm-live {
+  .tm-head {
     padding-left: var(--sp-3);
     padding-right: var(--sp-3);
   }
@@ -515,7 +423,6 @@ textarea.tm-field {
   overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: reduce) {
-  .tm-acard .st-working,
   .tm-arow .st-working {
     animation: none;
   }
@@ -527,11 +434,6 @@ textarea.tm-field {
 .tm-foot .tm-reason {
   order: -1;
   flex: 1 0 100%;
-}
-/* Muitos agentes ativos: a faixa rola, para a ficha e o Prompt nunca perderem a altura. */
-.tm-live {
-  max-height: 200px;
-  overflow-y: auto;
 }
 .tm-grow {
   min-height: 220px;
@@ -546,20 +448,11 @@ textarea.tm-field {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-@container team (max-width: 820px) {
-  .tm-live {
-    max-height: 136px;
-  }
-}
 /* Painel estreito: uma rolagem só (a página). Faixa, lista e ficha empilham sem rolagem própria
    e as trilhas da grade acompanham o conteúdo; sem isso a ficha cobria a lista. */
 @container team (max-width: 820px) {
   .team-page {
     overflow-y: auto;
-  }
-  .tm-live {
-    max-height: none;
-    overflow: visible;
   }
   .tm-work {
     flex: none;

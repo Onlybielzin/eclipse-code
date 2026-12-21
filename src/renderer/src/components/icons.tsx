@@ -16,6 +16,30 @@ export function PlusIcon({ size = 14 }: IconProps) {
   )
 }
 
+/** Configurações: engrenagem de 8 dentes com furo central. Gerada pelo Codex, traço 1.5 como os demais. */
+export function GearIcon({ size = 14 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M12.61 6.08L12.89 6.96L14.91 6.90L14.91 9.09L12.89 9.04L12.61 9.91L12.19 10.72L13.66 12.11L12.11 13.66L10.72 12.19L9.91 12.61L9.04 12.89L9.09 14.91L6.90 14.91L6.96 12.89L6.08 12.61L5.27 12.19L3.88 13.66L2.33 12.11L3.80 10.72L3.38 9.91L3.10 9.04L1.08 9.09L1.08 6.90L3.10 6.96L3.38 6.08L3.80 5.27L2.33 3.88L3.88 2.33L5.27 3.80L6.08 3.38L6.96 3.10L6.90 1.08L9.09 1.08L9.04 3.10L9.91 3.38L10.72 3.80L12.11 2.33L13.66 3.88L12.19 5.27Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle
+        cx="8"
+        cy="8"
+        r="2"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 /** Agente: robô simples (cabeça, antena, dois olhos). Gerado pelo Codex, traço 1.5 como os demais. */
 export function AgentIcon({ size = 14 }: IconProps) {
   return (

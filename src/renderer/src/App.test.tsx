@@ -547,7 +547,7 @@ describe('tela de 3 colunas', () => {
           projectId: 'p1',
           title: 'Claude',
           kind: 'solo',
-          useWorktree: true,
+          useWorktree: false,
           soloProvider: 'claude',
         },
       ]),

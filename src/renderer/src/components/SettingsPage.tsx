@@ -18,8 +18,8 @@ type SectionId =
 const SECTIONS: { id: SectionId; label: string; title: string; blurb: string }[] = [
   {
     id: 'agentes',
-    label: 'Agentes',
-    title: 'Agentes',
+    label: 'Limites e Líder',
+    title: 'Limites e Líder',
     blurb:
       'Limites de agentes vivos e o modo do Líder. Baixar um limite não derruba ninguém: só impede abrir o próximo.',
   },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { LeaderMode } from '@shared/ports'
-import { useStore } from '../store/context'
+import { useAppState, useStore } from '../store/context'
 import {
   IDLE_ERROR,
   LIMIT_ERROR,
@@ -18,9 +18,10 @@ const MODES = [
   { id: 'terminal' as const, label: 'Terminal' },
 ]
 
-/** Seção "Agentes": limites e modo do Líder. Texto e número passam pelo Salvar da seção. */
+/** Seção "Limites e Líder": limites e modo do Líder. Texto e número passam pelo Salvar da seção. */
 export function AgentsSettings({ onDirty }: { onDirty: (dirty: boolean) => void }) {
   const store = useStore()
+  const hasProject = useAppState((s) => s.projectId !== null)
   const [draft, setDraft] = useState<Draft>(INITIAL)
   /** Valores como estão salvos no main: base do "Descartar" e do "Alterado: era". */
   const [saved, setSaved] = useState<Draft>(INITIAL)
@@ -154,6 +155,21 @@ export function AgentsSettings({ onDirty }: { onDirty: (dirty: boolean) => void 
         if (dirty && !saving) void submit()
       }}
     >
+      <div className="settings-teamlink">
+        <p>Os agentes do projeto (nome, provedor, modelo e prompt) se configuram na página Time.</p>
+        <button
+          type="button"
+          className="ui-btn"
+          disabled={!hasProject}
+          aria-describedby={hasProject ? undefined : 'agents-team-reason'}
+          onClick={() => store.setTeamOpen(true)}
+        >
+          Abrir Time
+        </button>
+        {!hasProject && (
+          <span id="agents-team-reason">Selecione um projeto para abrir o Time.</span>
+        )}
+      </div>
       <div className="settings-card">
         <Row
           label="Máximo de agentes vivos no app"

@@ -5594,8 +5594,7 @@ button[aria-pressed='true'] > .q-mark {
 .add-agent .hd-btn:active:not(:disabled) {
   transform: none;
 }
-/* Largura menor que a padrão: "+ tarefa" também fica só com o ícone (o nome fica no aria-label e na dica).
-   O botão de agente nunca tem texto: seu ícone próprio o distingue do "+". */
+/* Largura menor que a padrão: "+ tarefa" e "agente" ficam só com o ícone (o nome fica no aria-label e na dica). */
 @container hd (max-width: 280px) {
   .hd-btn .hd-label {
     display: none;

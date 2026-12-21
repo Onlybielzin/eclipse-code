@@ -9,7 +9,7 @@ export const SOLO_PROVIDER_KEY = 'eclipse.soloProvider'
 
 const isProvider = (v: unknown): v is Provider => PROVIDERS.some((p) => p === v)
 
-/** "+ agente": abre um agente avulso na hora, sem modal. A seta escolhe o agente padrão. */
+/** "+ agente": abre um agente avulso na hora, sem modal. A seta abre com outro agente e o guarda como padrão. */
 export function SoloAgentButton() {
   const store = useStore()
   const projectId = useAppState((s) => s.projectId)
@@ -22,7 +22,7 @@ export function SoloAgentButton() {
   const startTip = useTooltip(
     projectId === null
       ? 'Selecione um projeto para abrir um agente'
-      : `Abre o ${PROVIDER_LABELS[provider]} na hora, sem perguntas`,
+      : `Abre o ${PROVIDER_LABELS[provider]} na pasta do projeto, sem perguntas`,
     { focusable: false, placement: 'bottom' },
   )
   const [pos, setPos] = useState<CSSProperties>({})
@@ -44,21 +44,21 @@ export function SoloAgentButton() {
     }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
-    menuRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus()
+    menuRef.current?.querySelector<HTMLButtonElement>('.cur')?.focus()
     return () => {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
   }, [open])
 
-  const start = async () => {
+  const start = async (provider: Provider) => {
     if (busy) return
     setBusy(true)
     try {
       await store.createTask({
         title: PROVIDER_LABELS[provider],
         kind: 'solo',
-        useWorktree: true,
+        useWorktree: false,
         soloProvider: provider,
       })
     } finally {
@@ -73,11 +73,13 @@ export function SoloAgentButton() {
     setOpen((v) => !v)
   }
 
+  /** Abre o agente na hora com o provedor escolhido e o guarda como padrão do botão. */
   const pick = (p: Provider) => {
     setProvider(p)
     savePref(SOLO_PROVIDER_KEY, p)
     setOpen(false)
     arrowRef.current?.focus()
+    void start(p)
   }
 
   return (
@@ -88,9 +90,10 @@ export function SoloAgentButton() {
           className="ui-btn hd-btn add-agent-main"
           aria-label="+ agente"
           disabled={projectId === null || busy}
-          onClick={() => void start()}
+          onClick={() => void start(provider)}
         >
           <AgentIcon size={14} />
+          <span className="hd-label">agente</span>
         </button>
         {startTip.tip}
       </span>
@@ -99,7 +102,7 @@ export function SoloAgentButton() {
         ref={arrowRef}
         className="ui-btn hd-btn add-agent-arrow"
         disabled={projectId === null}
-        aria-label="Escolher agente padrão"
+        aria-label="Abrir com outro agente"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={toggle}
@@ -111,19 +114,18 @@ export function SoloAgentButton() {
           ref={menuRef}
           className="status-menu"
           role="menu"
-          aria-label="Agente padrão"
+          aria-label="Agente a abrir"
           style={{ ...pos, minWidth: 150 }}
         >
           {PROVIDERS.map((p) => (
             <button
               key={p}
               type="button"
-              role="menuitemradio"
-              aria-checked={p === provider}
+              role="menuitem"
               className={`status-opt ${p === provider ? 'cur' : ''}`}
               onClick={() => pick(p)}
             >
-              {PROVIDER_LABELS[p]}
+              Abrir com {PROVIDER_LABELS[p]}
             </button>
           ))}
         </div>

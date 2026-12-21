@@ -462,6 +462,22 @@ describe('tarefa Terminal (avulso sem agente)', () => {
     expect(h.launches).toHaveLength(1)
     expect(h.launches[0]?.cwd).toBe('/repo/projeto')
   })
+
+  it('agente avulso sem worktree abre o agente na raiz do projeto, sem criar worktree', async () => {
+    const h = setup()
+    const task = await h.coordinator.createTask({
+      projectId: h.fx.project.id,
+      title: 'Claude',
+      kind: 'solo',
+      useWorktree: false,
+      soloProvider: 'claude',
+    })
+    await h.settle()
+    expect(task).toMatchObject({ kind: 'solo', worktreePath: null, branch: null })
+    expect(h.createdWorktrees).toEqual([])
+    expect(h.launches).toHaveLength(1)
+    expect(h.launches[0]).toMatchObject({ provider: 'claude', cwd: '/repo/projeto' })
+  })
 })
 
 describe('processos das abas Iniciar e Terminal', () => {

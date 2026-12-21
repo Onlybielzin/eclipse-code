@@ -5,6 +5,7 @@ import { ProjectPicker } from './ProjectPicker'
 import { openQuestions } from '../store/format'
 import { useAppState, useStore } from '../store/context'
 import { isRemote } from '../remote'
+import { GearIcon } from './icons'
 import { useTooltip } from './tooltip'
 
 /** Topo: seletor de projeto (Ctrl+O) e o contador "precisa de você". */
@@ -134,16 +135,7 @@ export function TitleBar() {
           onClick={() => store.setSettingsOpen(true)}
           {...settingsTip.props}
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            <path
-              d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-          </svg>
+          <GearIcon size={16} />
           {settingsTip.tip}
         </button>
       )}

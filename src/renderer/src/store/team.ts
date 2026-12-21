@@ -6,8 +6,6 @@ import {
   type Subtask,
   type Task,
 } from '@shared/domain'
-import { formatElapsed } from './format'
-import { partNumbers } from '../components/overviewTimeline'
 
 /** Campos de um papel que a ficha edita (os mesmos do roles.save). */
 export interface RoleFields {
@@ -20,56 +18,17 @@ export interface RoleFields {
   access: RoleAccess
 }
 
-export interface ActiveItem {
-  subtaskId: string
-  taskId: string
-  roleId: string
-  roleName: string
-  subtaskTitle: string
-  taskTitle: string
-  partLabel: string
-  /** Tempo curto: "4 min". Trabalhando conta desde a criação; esperando conta desde a última mudança. */
-  since: string
-  state: 'working' | 'waiting_leader'
-  stateLabel: string
-}
-
-/** "Ativos agora": subtarefas de tarefas abertas que trabalham ou esperam o Líder. */
-export function buildActiveNow(
+/** Papéis com subtarefa trabalhando em tarefa aberta (o selo "Trabalhando" da lista). */
+export function busyRoleIds(
   tasks: readonly Task[],
   subtasks: Record<string, Subtask[] | undefined>,
-  roles: Record<string, Role | undefined>,
-  now: number,
-): { items: ActiveItem[]; busyRoleIds: Set<string> } {
-  const items: (ActiveItem & { at: number })[] = []
+): Set<string> {
+  const ids = new Set<string>()
   for (const task of tasks) {
     if (task.status !== 'open') continue
-    const all = subtasks[task.id] ?? []
-    const num = partNumbers(all)
-    for (const s of all) {
-      if (s.state !== 'working' && s.state !== 'input_required') continue
-      const working = s.state === 'working'
-      const at = working ? s.createdAt : s.updatedAt
-      items.push({
-        subtaskId: s.id,
-        taskId: task.id,
-        roleId: s.roleId,
-        roleName: roles[s.roleId]?.name ?? 'Papel removido',
-        subtaskTitle: s.title,
-        taskTitle: task.title,
-        partLabel: `Parte ${num.get(s.id)} de ${all.length}`,
-        since: formatElapsed(at, now),
-        state: working ? 'working' : 'waiting_leader',
-        stateLabel: working ? 'Trabalhando' : 'Esperando o Líder',
-        at,
-      })
-    }
+    for (const s of subtasks[task.id] ?? []) if (s.state === 'working') ids.add(s.roleId)
   }
-  items.sort((a, b) => a.at - b.at)
-  return {
-    items: items.map(({ at: _at, ...i }) => i),
-    busyRoleIds: new Set(items.filter((i) => i.state === 'working').map((i) => i.roleId)),
-  }
+  return ids
 }
 
 export function emptyDraft(): RoleFields {

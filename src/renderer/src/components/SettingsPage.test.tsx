@@ -36,16 +36,18 @@ const field = async () => {
 describe('SettingsPage (menu e salvar por seção)', () => {
   it('começa em Agentes e troca de seção pelo menu, marcando a atual com aria-current', async () => {
     setup()
-    expect(menu().getByRole('button', { name: 'Agentes' }).getAttribute('aria-current')).toBe(
-      'page',
-    )
-    expect(screen.getByRole('heading', { level: 2, name: 'Agentes' })).toBeTruthy()
+    expect(
+      menu().getByRole('button', { name: 'Limites e Líder' }).getAttribute('aria-current'),
+    ).toBe('page')
+    expect(screen.getByRole('heading', { level: 2, name: 'Limites e Líder' })).toBeTruthy()
     fireEvent.click(menu().getByRole('button', { name: 'Cérebro' }))
     expect(screen.getByRole('heading', { level: 2, name: 'Cérebro' })).toBeTruthy()
     expect(menu().getByRole('button', { name: 'Cérebro' }).getAttribute('aria-current')).toBe(
       'page',
     )
-    expect(menu().getByRole('button', { name: 'Agentes' }).getAttribute('aria-current')).toBeNull()
+    expect(
+      menu().getByRole('button', { name: 'Limites e Líder' }).getAttribute('aria-current'),
+    ).toBeNull()
     expect(screen.queryByLabelText('Máximo de agentes vivos no app')).toBeNull()
   })
 
@@ -57,7 +59,7 @@ describe('SettingsPage (menu e salvar por seção)', () => {
     fireEvent.change(input, { target: { value: '8' } })
     expect(screen.getByText('Alterado: era 12')).toBeTruthy()
     expect(
-      within(menu().getByRole('button', { name: /Agentes/ })).getByText('Alterado'),
+      within(menu().getByRole('button', { name: /Limites e Líder/ })).getByText('Alterado'),
     ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
@@ -82,9 +84,9 @@ describe('SettingsPage (menu e salvar por seção)', () => {
     fireEvent.change(await field(), { target: { value: '3' } })
     fireEvent.click(menu().getByRole('button', { name: 'Status' }))
     const ask = screen.getByRole('alertdialog', { name: 'Alterações não salvas' })
-    expect(ask.textContent).toContain('Agentes')
+    expect(ask.textContent).toContain('Limites e Líder')
     expect(ask.textContent).toContain('Status')
-    expect(screen.getByRole('heading', { level: 2, name: 'Agentes' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Limites e Líder' })).toBeTruthy()
     fireEvent.click(within(ask).getByRole('button', { name: 'Cancelar' }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(screen.getByLabelText('Máximo de agentes vivos no app')).toHaveProperty('value', '3')
@@ -93,7 +95,7 @@ describe('SettingsPage (menu e salvar por seção)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Status' })).toBeTruthy()
     expect(api.callsTo('settings.save')).toEqual([])
     // Voltar a Agentes mostra o valor salvo, sem a mudança descartada.
-    fireEvent.click(menu().getByRole('button', { name: 'Agentes' }))
+    fireEvent.click(menu().getByRole('button', { name: 'Limites e Líder' }))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(await field()).toHaveProperty('value', '12')
   })
@@ -148,5 +150,36 @@ describe('SettingsPage (menu e salvar por seção)', () => {
 
     fireEvent.keyDown(btn, { key: 'Escape' }) // lista fechada: Esc fecha a página
     expect(esc).toHaveBeenCalledWith(false)
+  })
+
+  it('Abrir Time fica desabilitado sem projeto e diz o motivo', () => {
+    setup()
+    expect((screen.getByRole('button', { name: 'Abrir Time' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    )
+    expect(screen.getByText('Selecione um projeto para abrir o Time.')).toBeTruthy()
+  })
+
+  it('Abrir Time fecha Configurações e abre o Time', async () => {
+    setup()
+    await store.start()
+    store.setSettingsOpen(true)
+    const btn = await screen.findByRole('button', { name: 'Abrir Time' })
+    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByText('Selecione um projeto para abrir o Time.')).toBeNull()
+    fireEvent.click(btn)
+    expect(store.getState().teamOpen).toBe(true)
+    expect(store.getState().settingsOpen).toBe(false)
+  })
+
+  it('Abrir Time com alteração não salva pergunta antes de sair', async () => {
+    setup()
+    await store.start()
+    store.setSettingsOpen(true)
+    fireEvent.change(await field(), { target: { value: '8' } })
+    await waitFor(() => expect(store.getState().unsaved).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir Time' }))
+    expect(store.getState().leaveAsk).toBe(true)
+    expect(store.getState().teamOpen).toBe(false)
   })
 })

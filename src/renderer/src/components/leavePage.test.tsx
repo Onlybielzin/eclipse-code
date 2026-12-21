@@ -100,11 +100,6 @@ describe('sair da página Time com alteração não salva', () => {
       () => fireEvent.click(screen.getByTestId('task-solo1')),
       (s) => s.getState().selectedTaskId === 'solo1' && !s.getState().teamOpen,
     ],
-    [
-      'clique num cartão de Ativos agora',
-      () => fireEvent.click(screen.getByTestId('active-t')),
-      (s) => s.getState().selectedSubtaskId === 't' && !s.getState().teamOpen,
-    ],
   ]
   it.each(exits)('%s pergunta; Continuar editando fica e Descartar sai', async (_n, exit, done) => {
     const { store } = await teamDirty()

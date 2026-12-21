@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../App'
 import { AppStore } from '../store/appStore'
-import { FakeApi, mockupData, makeRole, makeSubtask, type FakeData } from '../test/fakeApi'
+import { FakeApi, mockupData, makeRole, type FakeData } from '../test/fakeApi'
 
 afterEach(() => {
   cleanup()
@@ -60,27 +60,12 @@ describe('Página Time', () => {
     expect(screen.queryByTestId('team-page')).toBeNull()
   })
 
-  it('Ativos agora: trabalhando e esperando o Líder aparecem com o estado em texto; clicar abre a tarefa', async () => {
-    const { store, page } = await openTeam()
-    const working = within(page).getByTestId('active-t')
-    expect(working.textContent).toContain('Testes')
-    expect(working.textContent).toContain('Trabalhando')
-    expect(working.textContent).toContain('Parte 3 de 3')
-    const waiting = within(page).getByTestId('active-d2')
-    expect(waiting.textContent).toContain('Esperando o Líder')
-    expect(waiting.textContent).toContain('Dev')
-    expect(waiting.textContent).toMatch(/há \d+ (min|h)/)
-    fireEvent.click(waiting)
-    expect(store.getState().teamOpen).toBe(false)
-    expect(store.getState().selectedSubtaskId).toBe('d2')
-    expect(store.getState().selectedTaskId).toBe('t1')
-  })
-
-  it('Ativos agora vazio mostra a frase', async () => {
-    const data = mockupData()
-    data.subtasks = [makeSubtask('x', 't1', { state: 'completed' })]
-    const { page } = await openTeam(data)
-    expect(within(page).getByText('Ninguém trabalhando agora.')).toBeTruthy()
+  it('não tem a seção Ativos agora; quem trabalha ganha o selo na lista', async () => {
+    const { page } = await openTeam()
+    expect(within(page).queryByText(/Ativos agora/)).toBeNull()
+    expect(within(page).queryByTestId('active-t')).toBeNull()
+    const nav = within(page).getByRole('navigation', { name: 'Agentes do projeto' })
+    expect(within(nav).getAllByText('Trabalhando').length).toBeGreaterThan(0)
   })
 
   it('lista: Líder primeiro com selo, provedor, modelo e acesso; ficha do primeiro aberta', async () => {
@@ -227,14 +212,6 @@ describe('Página Time', () => {
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Descartar' }),
     )
     expect(store.getState().teamOpen).toBe(false)
-  })
-
-  it('papel desconhecido numa subtarefa ativa aparece como Papel removido', async () => {
-    const data = mockupData()
-    data.subtasks = [makeSubtask('z', 't1', { roleId: 'sumiu', state: 'working' })]
-    data.roles = [makeRole('lead', 'Líder', { isLead: true })]
-    const { page } = await openTeam(data)
-    expect(within(page).getByTestId('active-z').textContent).toContain('Papel removido')
   })
 
   it('celular: só leitura, sem Novo agente, Salvar nem Remover, e diz o motivo', async () => {
