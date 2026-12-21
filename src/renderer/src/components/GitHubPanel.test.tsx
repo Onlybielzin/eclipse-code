@@ -109,15 +109,22 @@ describe('bloco GitHub', () => {
   })
 
   describe('issue da tarefa', () => {
-    const issue = (state: 'open' | 'closed' | 'unknown', title: string | null = 'Vincular issue') => ({
+    const issue = (
+      state: 'open' | 'blocked' | 'closed' | 'not_planned' | 'unknown',
+      title: string | null = 'Vincular issue',
+      projectStatus: string | null = null,
+    ) => ({
       ref: 'ereemby/tasks#72',
       url: 'https://github.com/ereemby/tasks/issues/72',
       title,
       state,
+      projectStatus,
     })
     it.each([
       ['open', 'Aberta'],
+      ['blocked', 'Bloqueada'],
       ['closed', 'Fechada'],
+      ['not_planned', 'Não planejada'],
     ] as const)('issue %s: link com ref, título e estado para leitor de tela', async (state, label) => {
       await setup(info({ issue: issue(state) }))
       const link = (await screen.findByRole('link', {
@@ -127,7 +134,18 @@ describe('bloco GitHub', () => {
       expect(link.getAttribute('target')).toBe('_blank')
       expect(link.textContent).toContain('ereemby/tasks#72')
       expect(link.textContent).toContain('Vincular issue')
-      expect(within(link).getByText(label).className).toContain('sr-only')
+      const el = within(link).getByText(label)
+      // Bloqueada fica visível (âmbar); os demais só para leitor de tela.
+      expect(el.className).toContain(state === 'blocked' ? 'gh-issue-flag' : 'sr-only')
+    })
+    it('chip do status do quadro só quando há projectStatus', async () => {
+      await setup(info({ issue: issue('open', 'Vincular issue', 'Em andamento') }))
+      expect(await screen.findByText('Em andamento')).toBeTruthy()
+    })
+    it('sem projectStatus: nenhum chip na linha da issue', async () => {
+      await setup(info({ issue: issue('open') }))
+      await screen.findByRole('link', { name: /ereemby\/tasks#72/ })
+      expect(panel().querySelector('.gh-issue-status')).toBeNull()
     })
     it('unknown: sem título, sem estado falado, ainda é link', async () => {
       await setup(info({ issue: issue('unknown', null) }))

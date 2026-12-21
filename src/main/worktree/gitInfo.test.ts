@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createGitInfoReader, parseGhPr, readLocalGit, type GhExec } from './gitInfo'
+import { createGitInfoReader, parseGhIssue, parseGhPr, readLocalGit, type GhExec } from './gitInfo'
 
 const ghJson = (extra: object) =>
   JSON.stringify({
@@ -131,12 +131,13 @@ describe('issue da tarefa', () => {
       return args[0] === 'issue' ? issueJson({ state: 'CLOSED' }) : ghJson({})
     })
     const info = await r.read(withIssue)
-    expect(seen).toContainEqual(['issue', 'view', '72', '--repo', 'o/r', '--json', 'number,title,url,state'])
+    expect(seen).toContainEqual(['issue', 'view', '72', '--repo', 'o/r', '--json', 'number,title,url,state,stateReason,blockedBy,projectItems'])
     expect(info.issue).toEqual({
       ref: 'o/r#72',
       url: 'https://github.com/o/r/issues/72',
       title: 'Vincular issue',
       state: 'closed',
+      projectStatus: null,
     })
     expect(info.pr?.number).toBe(7)
   })
@@ -151,6 +152,7 @@ describe('issue da tarefa', () => {
       url: 'https://github.com/o/r/issues/72',
       title: null,
       state: 'unknown',
+      projectStatus: null,
     })
     expect(info.github).toEqual({ available: true, reason: null })
     expect(info.pr?.number).toBe(7)
@@ -212,6 +214,7 @@ describe('createGitInfoReader', () => {
     [err(1, 'none of the git remotes configured for this repository point to a known GitHub host'), 'sem remote do GitHub'],
     [err(1, 'no git remotes found'), 'sem remote do GitHub'],
     [Object.assign(new Error('x'), { killed: true, code: null }), 'gh demorou demais'],
+    [err(1, 'GraphQL: API rate limit already exceeded for user ID 1.'), 'limite da API do GitHub'],
     [err(1, 'boom'), 'gh falhou'],
   ])('gh indisponível: %#', async (e, reason) => {
     const { r } = reader(async () => {
@@ -285,5 +288,37 @@ describe('readLocalGit (repositório temporário)', () => {
       ahead: 0,
       behind: 0,
     })
+  })
+})
+
+describe('parseGhIssue', () => {
+  const p = (o: object) => parseGhIssue(JSON.stringify({ title: 'T', state: 'OPEN', ...o }))
+  it('open, closed e sem título válido', () => {
+    expect(p({})).toEqual({ title: 'T', state: 'open', projectStatus: null })
+    expect(p({ state: 'CLOSED' })?.state).toBe('closed')
+    expect(p({ state: 'CLOSED', stateReason: 'COMPLETED' })?.state).toBe('closed')
+    expect(p({ title: 1 })).toBeNull()
+    expect(p({ state: 'X' })).toBeNull()
+    expect(parseGhIssue('nao json')).toBeNull()
+  })
+  it('not_planned: NOT_PLANNED e DUPLICATE', () => {
+    expect(p({ state: 'CLOSED', stateReason: 'NOT_PLANNED' })?.state).toBe('not_planned')
+    expect(p({ state: 'CLOSED', stateReason: 'DUPLICATE' })?.state).toBe('not_planned')
+  })
+  it('blocked: só com bloqueante aberta (lista ou {nodes})', () => {
+    expect(p({ blockedBy: [{ state: 'OPEN' }] })?.state).toBe('blocked')
+    expect(p({ blockedBy: { totalCount: 1, nodes: [{ state: 'OPEN' }] } })?.state).toBe('blocked')
+    expect(p({ blockedBy: [{ state: 'CLOSED' }] })?.state).toBe('open')
+    expect(p({ blockedBy: [] })?.state).toBe('open')
+    expect(p({ state: 'CLOSED', blockedBy: [{ state: 'OPEN' }] })?.state).toBe('closed')
+  })
+  it('projectStatus: primeiro quadro com Status; vazio e formato estranho viram null', () => {
+    expect(p({ projectItems: [] })?.projectStatus).toBeNull()
+    expect(p({ projectItems: [{ status: { name: 'Fazendo' } }] })?.projectStatus).toBe('Fazendo')
+    expect(p({ projectItems: [{ status: null }, { status: 'Em revisão' }] })?.projectStatus).toBe('Em revisão')
+    expect(p({ projectItems: { nodes: [{ status: { name: 'Em andamento' } }] } })?.projectStatus).toBe('Em andamento')
+    expect(p({ projectItems: 'x' })?.projectStatus).toBeNull()
+    expect(p({ projectItems: [null, 3, { status: { name: '' } }] })?.projectStatus).toBeNull()
+    expect(p({ blockedBy: 'x', projectItems: 7 })).toEqual({ title: 'T', state: 'open', projectStatus: null })
   })
 })

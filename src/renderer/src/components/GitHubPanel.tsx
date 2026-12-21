@@ -6,8 +6,10 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   DotIcon,
+  IssueBlockedIcon,
   IssueClosedIcon,
   IssueOpenedIcon,
+  IssueSkippedIcon,
   MergeIcon,
   PullRequestIcon,
   RingIcon,
@@ -61,7 +63,9 @@ function PrState({ state }: { state: GitHubPrState }) {
 
 const ISSUE_STATE = {
   open: { Icon: IssueOpenedIcon, tone: 'open', label: 'Aberta' },
+  blocked: { Icon: IssueBlockedIcon, tone: 'blocked', label: 'Bloqueada' },
   closed: { Icon: IssueClosedIcon, tone: 'closed', label: 'Fechada' },
+  not_planned: { Icon: IssueSkippedIcon, tone: 'not-planned', label: 'Não planejada' },
   unknown: { Icon: IssueOpenedIcon, tone: 'unknown', label: null },
 } as const
 
@@ -72,11 +76,12 @@ function IssueLine({ issue }: { issue: NonNullable<TaskGitInfo['issue']> }) {
     <Tip text={issue.title ? `${issue.ref} ${issue.title}` : issue.ref} className="gh-issue-tip">
       <a href={issue.url} target="_blank" rel="noreferrer" className={`gh-issue gh-issue-${tone}`}>
         <Icon />
-        {label && <span className="sr-only">{label}</span>}
+        {label && <span className={issue.state === 'blocked' ? 'gh-issue-flag' : 'sr-only'}>{label}</span>}
         <span className="gh-issue-ref" translate="no">
           {issue.ref}
         </span>
         {issue.title && <span className="gh-issue-title">{issue.title}</span>}
+        {issue.projectStatus && <span className="gh-chip gh-issue-status">{issue.projectStatus}</span>}
       </a>
     </Tip>
   )

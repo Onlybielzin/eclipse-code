@@ -191,7 +191,10 @@ export interface TaskGitInfo {
     ref: string
     url: string
     title: string | null
-    state: 'open' | 'closed' | 'unknown'
+    /** blocked = aberta com bloqueante aberta; not_planned = fechada como nao planejada ou duplicada. */
+    state: 'open' | 'blocked' | 'closed' | 'not_planned' | 'unknown'
+    /** Coluna Status do item no quadro (Projects); null = fora de quadro ou sem Status. */
+    projectStatus: string | null
   }
   github: { available: boolean; reason: string | null }
 }

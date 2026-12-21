@@ -9,7 +9,7 @@ import { runGit } from './git'
 
 const GH_TIMEOUT_MS = 15_000
 const CACHE_MS = 20_000
-const ISSUE_FIELDS = 'number,title,url,state'
+const ISSUE_FIELDS = 'number,title,url,state,stateReason,blockedBy,projectItems'
 const GH_FIELDS = 'number,title,url,state,isDraft,reviewDecision,statusCheckRollup'
 
 export interface GitInfoRequest {
@@ -141,6 +141,7 @@ function ghReason(error: unknown): string {
   if (e.code === 'ENOENT') return 'gh não instalado'
   if (e.killed === true) return 'gh demorou demais'
   const text = `${String(e.stderr ?? '')} ${String(e.message ?? '')}`.toLowerCase()
+  if (/rate limit/.test(text)) return 'limite da API do GitHub'
   if (/gh auth login|not logged in|authentication|gh_token/.test(text)) return 'sem login no gh'
   if (/known github host|no git remotes found/.test(text)) return 'sem remote do GitHub'
   if (/error connecting|could not resolve|dial tcp|network|timed out|econnrefused/.test(text)) return 'sem rede'
@@ -150,13 +151,35 @@ function ghReason(error: unknown): string {
 type GithubPart = Pick<TaskGitInfo, 'pr' | 'github'>
 type IssuePart = TaskGitInfo['issue']
 
-/** Saida do `gh issue view --json ...`; so o estado e o titulo vem do gh, a url vem do ref. */
-function parseGhIssue(stdout: string): { title: string; state: 'open' | 'closed' } | null {
+const asList = (v: unknown): unknown[] =>
+  Array.isArray(v) ? v : Array.isArray((v as { nodes?: unknown })?.nodes) ? (v as { nodes: unknown[] }).nodes : []
+
+/** Nome da coluna Status: aceita {name} ou texto; o formato real do gh nao foi conferido (cota). */
+const statusName = (v: unknown): string | null => {
+  const name = typeof v === 'string' ? v : (v as { name?: unknown } | null)?.name
+  return typeof name === 'string' && name.trim() ? name.trim() : null
+}
+
+/** Saida do `gh issue view --json ...`; so estado, titulo e status do quadro vem do gh, a url vem do ref. */
+export function parseGhIssue(
+  stdout: string,
+): { title: string; state: NonNullable<IssuePart>['state']; projectStatus: string | null } | null {
   try {
     const o = JSON.parse(stdout) as Record<string, unknown>
     if (typeof o['title'] !== 'string') return null
     if (o['state'] !== 'OPEN' && o['state'] !== 'CLOSED') return null
-    return { title: o['title'], state: o['state'] === 'OPEN' ? 'open' : 'closed' }
+    const projectStatus =
+      asList(o['projectItems'])
+        .map((i) => statusName((i as { status?: unknown } | null)?.status))
+        .find((s) => s !== null) ?? null
+    let state: NonNullable<IssuePart>['state']
+    if (o['state'] === 'CLOSED') {
+      state = o['stateReason'] === 'NOT_PLANNED' || o['stateReason'] === 'DUPLICATE' ? 'not_planned' : 'closed'
+    } else {
+      const blocked = asList(o['blockedBy']).some((b) => (b as { state?: unknown } | null)?.state === 'OPEN')
+      state = blocked ? 'blocked' : 'open'
+    }
+    return { title: o['title'], state, projectStatus }
   } catch {
     return null
   }
@@ -200,7 +223,7 @@ export function createGitInfoReader(
     } catch {
       // gh falhou: a issue fica 'unknown' e nao muda a PR nem github.available
     }
-    return { ref, url, title: null, state: 'unknown' }
+    return { ref, url, title: null, state: 'unknown', projectStatus: null }
   }
 
   /** Issue com o mesmo cache de 20 s; a chave inclui o ref. */
