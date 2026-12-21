@@ -544,6 +544,58 @@ describe('LeaderChat: caixa de escrever', () => {
       await waitFor(() => expect(api.callsTo('leader.queueSendNow')).toEqual([{ taskId: 't1' }]))
     })
 
+    it('Esc na caixa, com o Líder trabalhando e fila com item, para e envia a fila', async () => {
+      const { api } = await withQueue([prompt(1, 'faça')])
+      const hit = fireEvent.keyDown(box(), { key: 'Escape' })
+      expect(hit).toBe(false) // preventDefault chamado
+      await waitFor(() => expect(api.callsTo('leader.queueSendNow')).toEqual([{ taskId: 't1' }]))
+      expect(api.callsTo('leader.cancel')).toEqual([])
+    })
+
+    it('Esc na caixa, trabalhando e com a fila vazia, só para o Líder', async () => {
+      const { api } = await open([prompt(1, 'faça')])
+      await screen.findByRole('button', { name: 'Parar' })
+      expect(fireEvent.keyDown(box(), { key: 'Escape' })).toBe(false)
+      await waitFor(() => expect(api.callsTo('leader.cancel')).toEqual([{ taskId: 't1' }]))
+      expect(api.callsTo('leader.queueSendNow')).toEqual([])
+    })
+
+    it('Esc na caixa com o Líder parado não faz nada nem barra outros atalhos', async () => {
+      const { api } = await open([prompt(1, 'faça'), end(2)])
+      await screen.findByText('faça')
+      expect(fireEvent.keyDown(box(), { key: 'Escape' })).toBe(true)
+      expect(api.callsTo('leader.cancel')).toEqual([])
+      expect(api.callsTo('leader.queueSendNow')).toEqual([])
+    })
+
+    it('Esc com o menu "/" aberto só fecha o menu, mesmo trabalhando', async () => {
+      const probe = new FakeApi({ ...mockupData(), leaderActivity: [prompt(1, 'faça')] })
+      probe.overrides.set('leader.commands', () => ({
+        ok: true,
+        value: [{ name: 'compact', description: 'Resume a conversa' }],
+      }))
+      probe.overrides.set('leader.queue', () => ({
+        ok: true,
+        value: [item(7, 'e também isto')],
+      }))
+      const store = new AppStore(probe)
+      await store.start()
+      await store.openProject('p1')
+      render(
+        <StoreProvider store={store}>
+          <LeaderChat task={store.getState().tasks[0]!} />
+        </StoreProvider>,
+      )
+      await screen.findByText('Na fila')
+      await waitFor(() => expect(probe.callsTo('leader.commands').length).toBeGreaterThan(0))
+      fireEvent.change(box(), { target: { value: '/' } })
+      await screen.findAllByRole('option')
+      fireEvent.keyDown(box(), { key: 'Escape' })
+      expect(screen.queryByRole('listbox')).toBeNull()
+      expect(probe.callsTo('leader.queueSendNow')).toEqual([])
+      expect(probe.callsTo('leader.cancel')).toEqual([])
+    })
+
     it('Enter salva a edição, Esc cancela e o evento recarrega a fila', async () => {
       const { api, setQueue } = await withQueue([prompt(1, 'faça')])
       fireEvent.click(screen.getByRole('button', { name: 'Editar mensagem' }))

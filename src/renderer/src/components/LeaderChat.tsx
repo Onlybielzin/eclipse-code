@@ -736,6 +736,11 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
       e.preventDefault()
       void send()
     }
+    // Esc faz o mesmo que "Parar e enviar" (fila com item) ou "Parar"; parado, não consome o Esc.
+    if (e.key === 'Escape' && working && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      void (queue.length > 0 ? store.sendQueueNow(task.id) : store.cancelLeader(task.id))
+    }
   }
 
   return (
@@ -912,6 +917,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
             <span className="lc-hint">
               Enter envia. Shift+Enter quebra a linha.
               {!context && ' / mostra os comandos.'}
+              {working && (queue.length > 0 ? ' Esc para e envia a fila.' : ' Esc para.')}
             </span>
             {context && <ContextGauge meter={context} />}
             {working && (
