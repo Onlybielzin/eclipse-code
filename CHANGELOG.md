@@ -2,6 +2,13 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.56 - 2026-12-21
+
+- No chat do Líder, cada mensagem "Na fila" tem os botões Editar, Excluir e Parar e enviar.
+- Editar abre o texto da mensagem na própria fila. Salvar troca o texto antes de ela ir ao Líder.
+- Excluir pede confirmação. A mensagem excluída não vai ao Líder.
+- Parar e enviar para o turno atual do Líder e manda a fila na hora.
+
 ## 0.1.55 - 2026-12-21
 
 - O botão "+ agente" abre o agente avulso na pasta do projeto, na branch atual. Ele não cria mais worktree nem branch.
