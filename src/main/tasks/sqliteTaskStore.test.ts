@@ -138,11 +138,18 @@ describe('SqliteTaskStore', () => {
       rootPath: '/q',
       textColor: '#5ab9fc',
       bgColor: null,
+      worktreesPath: '/wt/q',
       createdAt: 1,
       updatedAt: 1,
     })
     store.updateProject({ ...store.getProject('q')!, bgColor: '#5ab9fc29' })
-    expect(store.getProject('q')).toMatchObject({ textColor: '#5ab9fc', bgColor: '#5ab9fc29' })
+    expect(store.getProject('q')).toMatchObject({
+      textColor: '#5ab9fc',
+      bgColor: '#5ab9fc29',
+      worktreesPath: '/wt/q',
+    })
+    store.updateProject({ ...store.getProject('q')!, worktreesPath: null })
+    expect(store.getProject('q')!.worktreesPath).toBeNull()
   })
 
   it('migração 18: avisos do banco 17 seguem iguais e ganham attachments_json "[]"', () => {
@@ -278,6 +285,7 @@ describe('SqliteTaskStore', () => {
       rootPath: `/${id}`,
       textColor: null,
       bgColor: null,
+      worktreesPath: null,
       createdAt,
       updatedAt: createdAt,
     })

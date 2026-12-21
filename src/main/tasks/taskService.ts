@@ -160,6 +160,21 @@ const PROMPT_ACTIVITY_MAX = MAX_ACTIVITY_TEXT_CHARS
  */
 export const MAX_PENDING_LEADER_NOTICES = 200
 
+/** Pasta das worktrees: absoluta e diferente da raiz (git worktree add na raiz exata quebra o repo). */
+function checkWorktreesPath(path: string | null, rootPath: string): string | null {
+  if (path === null) return null
+  // Checa o caminho cru: resolve() em normalizeRootPath tornaria um relativo absoluto.
+  if (!isAbsolutePath(path.trim()))
+    throw new DomainError('invalid_input', 'a pasta das worktrees precisa ser um caminho absoluto')
+  const normalized = normalizeRootPath(path)
+  if (normalized === rootPath)
+    throw new DomainError(
+      'invalid_input',
+      'a pasta das worktrees não pode ser a raiz do projeto. Escolha outra pasta.',
+    )
+  return normalized
+}
+
 function normalizeRootPath(rootPath: string): string {
   const resolved = resolve(rootPath.trim())
   return resolved.length > 1 ? resolved.replace(/\/+$/, '') : resolved
@@ -346,11 +361,16 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     )
   }
 
-  addProject(input: { rootPath: string; name?: string | undefined }): Project {
+  addProject(input: {
+    rootPath: string
+    name?: string | undefined
+    worktreesPath?: string | undefined
+  }): Project {
     const rootPath = normalizeRootPath(input.rootPath)
     if (!isAbsolutePath(rootPath)) {
       throw new DomainError('invalid_input', 'caminho do projeto precisa ser absoluto')
     }
+    const worktreesPath = checkWorktreesPath(input.worktreesPath ?? null, rootPath)
     return this.write(() => {
       if (this.store.getProjectByRoot(rootPath)) {
         throw new DomainError('conflict', `projeto já existe nesta pasta: ${rootPath}`)
@@ -363,6 +383,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         rootPath,
         textColor: null,
         bgColor: null,
+        worktreesPath,
         createdAt: now,
         updatedAt: now,
       }
@@ -379,7 +400,12 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
 
   updateProject(
     id: ProjectId,
-    patch: { name: string; textColor?: string | null; bgColor?: string | null },
+    patch: {
+      name: string
+      textColor?: string | null
+      bgColor?: string | null
+      worktreesPath?: string | null
+    },
   ): Project {
     const trimmed = patch.name.trim()
     if (!trimmed) throw new DomainError('invalid_input', 'o nome do projeto não pode ficar vazio')
@@ -388,9 +414,14 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         throw new DomainError('invalid_input', 'cor do projeto inválida')
     return this.write(() => {
       const current = this.getProject(id)
+      const worktreesPath =
+        patch.worktreesPath === undefined
+          ? current.worktreesPath
+          : checkWorktreesPath(patch.worktreesPath, current.rootPath)
       const project: Project = {
         ...current,
         name: trimmed,
+        worktreesPath,
         textColor: patch.textColor === undefined ? current.textColor : patch.textColor,
         bgColor: patch.bgColor === undefined ? current.bgColor : patch.bgColor,
         updatedAt: this.clock.now(),
@@ -971,7 +1002,8 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
 
   setTaskBaseBranch(id: TaskId, baseBranch: string): Task {
     const trimmed = baseBranch.trim()
-    if (!trimmed) throw new DomainError('invalid_input', 'a branch de origem não pode ficar em branco')
+    if (!trimmed)
+      throw new DomainError('invalid_input', 'a branch de origem não pode ficar em branco')
     return this.write(() => {
       const next: Task = { ...this.getTask(id), baseBranch: trimmed, updatedAt: this.clock.now() }
       this.store.updateTask(next)

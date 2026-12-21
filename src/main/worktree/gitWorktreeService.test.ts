@@ -160,12 +160,64 @@ describe('GitWorktreeService', () => {
     expect(wt.baseBranch).toBe('main')
     expect(wt.path).toBe(join(worktreesRoot, 'corrigir-login-ja'))
     expect(wt.head).toBe(git(repo, 'rev-parse', 'main'))
+    // Sem remote origin é o caso normal de um repo local: nasce da main local, sem aviso.
+    expect(wt.warning).toBeUndefined()
     expect(existsSync(join(wt.path, 'README.md'))).toBe(true)
     const listed = await service.list(repo)
     expect(listed.map((w) => [w.path, w.branch])).toEqual([
       [repo, 'main'],
       [wt.path, 'feat/corrigir-login-ja'],
     ])
+  })
+
+  describe('com origin', () => {
+    let remote: string
+    let clone: string
+    beforeEach(() => {
+      remote = join(base, 'remote')
+      mkdirSync(remote)
+      git(remote, 'init', '-q', '-b', 'main')
+      writeFileSync(join(remote, 'a.txt'), 'a\n')
+      git(remote, 'add', '.')
+      git(remote, 'commit', '-q', '-m', 'um')
+      clone = join(base, 'clone')
+      git(base, 'clone', '-q', remote, clone)
+    })
+
+    it('sem base explícita nasce de origin/main mais nova que a main local, sem upstream', async () => {
+      writeFileSync(join(remote, 'b.txt'), 'b\n')
+      git(remote, 'add', '.')
+      git(remote, 'commit', '-q', '-m', 'dois')
+      const wt = await service.create({ projectRoot: clone, worktreesRoot, name: 'nova' })
+      expect(wt.head).toBe(git(remote, 'rev-parse', 'main'))
+      expect(wt.head).not.toBe(git(clone, 'rev-parse', 'main'))
+      expect(wt.baseBranch).toBe('main')
+      expect(wt.warning).toBeUndefined()
+      // git config sai com 1 quando a chave não existe: a branch não tem upstream.
+      expect(() => git(clone, 'config', '--get', `branch.${wt.branch}.merge`)).toThrow()
+    })
+
+    it('fetch falhando cai na main local e devolve aviso', async () => {
+      git(clone, 'remote', 'set-url', 'origin', join(base, 'inexistente'))
+      const wt = await service.create({ projectRoot: clone, worktreesRoot, name: 'nova' })
+      expect(wt.head).toBe(git(clone, 'rev-parse', 'main'))
+      expect(wt.baseBranch).toBe('main')
+      expect(wt.warning).toContain('Não deu para buscar origin/main')
+      expect(wt.warning).toContain('main local')
+    })
+
+    it('base explícita não faz fetch nem usa a origin', async () => {
+      git(clone, 'remote', 'set-url', 'origin', join(base, 'inexistente'))
+      git(clone, 'branch', 'dev')
+      const wt = await service.create({
+        projectRoot: clone,
+        worktreesRoot,
+        name: 'nova',
+        baseBranch: 'dev',
+      })
+      expect(wt.baseBranch).toBe('dev')
+      expect(wt.warning).toBeUndefined()
+    })
   })
 
   it('nome em conflito ganha sufixo na branch e na pasta', async () => {

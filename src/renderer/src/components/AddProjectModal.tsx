@@ -3,6 +3,7 @@ import type { PickedFolder } from '@shared/ipc'
 import { useStore } from '../store/context'
 import { Scrim, useDialog } from './Modal'
 import { Tip } from './tooltip'
+import { WorktreesFolderField } from './WorktreesFolderField'
 
 /**
  * Modal "Adicionar projeto": o botão abre o explorador de pastas do sistema,
@@ -15,6 +16,7 @@ export function AddProjectModal({ onClose }: { onClose: () => void }) {
   const [picking, setPicking] = useState(false)
   const [saving, setSaving] = useState(false)
   const [initGit, setInitGit] = useState(true)
+  const [worktreesPath, setWorktreesPath] = useState<string | null>(null)
   const pickButton = useRef<HTMLButtonElement>(null)
 
   const dialog = useDialog<HTMLFormElement>(onClose, pickButton)
@@ -37,7 +39,8 @@ export function AddProjectModal({ onClose }: { onClose: () => void }) {
     if (!folder || folder.alreadyAdded) return
     setSaving(true)
     try {
-      if (await store.addProject(folder.path, name, !folder.isGitRepo && initGit)) onClose()
+      if (await store.addProject(folder.path, name, !folder.isGitRepo && initGit, worktreesPath))
+        onClose()
     } finally {
       setSaving(false)
     }
@@ -134,6 +137,14 @@ export function AddProjectModal({ onClose }: { onClose: () => void }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
+        )}
+
+        {folder && !folder.alreadyAdded && (
+          <WorktreesFolderField
+            value={worktreesPath}
+            onChange={setWorktreesPath}
+            disabled={saving}
+          />
         )}
 
         <footer className="modal-actions">

@@ -4134,6 +4134,14 @@ button[aria-pressed='true'] > .q-mark {
   outline: 2px solid var(--fg);
   outline-offset: 2px;
 }
+.wt-folder-path {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.wt-folder-actions {
+  display: flex;
+  gap: 8px;
+}
 .pc-custom {
   display: flex;
   align-items: center;

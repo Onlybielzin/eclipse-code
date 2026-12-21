@@ -114,6 +114,7 @@ function toProject(r: Row): Project {
     rootPath: str(r['root_path']),
     textColor: strOrNull(r['text_color']),
     bgColor: strOrNull(r['bg_color']),
+    worktreesPath: strOrNull(r['worktrees_path']),
     createdAt: num(r['created_at']),
     updatedAt: num(r['updated_at']),
   }
@@ -348,8 +349,8 @@ export class SqliteTaskStore implements TaskStore {
   }
   insertProject(p: Project): void {
     this.run(
-      `INSERT INTO projects (id, name, root_path, text_color, bg_color, created_at, updated_at, position)
-       VALUES (@id, @name, @rootPath, @textColor, @bgColor, @createdAt, @updatedAt,
+      `INSERT INTO projects (id, name, root_path, text_color, bg_color, worktrees_path, created_at, updated_at, position)
+       VALUES (@id, @name, @rootPath, @textColor, @bgColor, @worktreesPath, @createdAt, @updatedAt,
                (SELECT COALESCE(MAX(position) + 1, 0) FROM projects))`,
       { ...p },
     )
@@ -364,7 +365,7 @@ export class SqliteTaskStore implements TaskStore {
   updateProject(p: Project): void {
     this.run(
       `UPDATE projects SET name = @name, root_path = @rootPath, text_color = @textColor,
-              bg_color = @bgColor, updated_at = @updatedAt
+              bg_color = @bgColor, worktrees_path = @worktreesPath, updated_at = @updatedAt
        WHERE id = @id`,
       { ...p },
     )

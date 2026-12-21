@@ -75,6 +75,8 @@ export interface Project {
   textColor: string | null
   /** Cor de fundo da etiqueta no Seguindo (#rrggbb[aa]); null = sem cor. */
   bgColor: string | null
+  /** Pasta absoluta das worktrees das tarefas novas; null = padrao do app. */
+  worktreesPath: string | null
   createdAt: EpochMs
   updatedAt: EpochMs
 }

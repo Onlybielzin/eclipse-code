@@ -291,11 +291,21 @@ export interface TaskService {
 
   listProjects(): Project[]
   getProject(id: ProjectId): Project
-  addProject(input: { rootPath: string; name?: string | undefined }): Project
+  addProject(input: {
+    rootPath: string
+    name?: string | undefined
+    worktreesPath?: string | undefined
+  }): Project
   /** Troca o nome (trim; vazio = invalid_input). Emite project.upserted. */
   updateProject(
     id: ProjectId,
-    patch: { name: string; textColor?: string | null; bgColor?: string | null },
+    patch: {
+      name: string
+      textColor?: string | null
+      bgColor?: string | null
+      /** Ausente = nao muda; null = volta ao padrao do app. */
+      worktreesPath?: string | null
+    },
   ): Project
   removeProject(id: ProjectId): void
   /** Ordem manual dos projetos: precisa listar todos, sem repetir (senao invalid_input). */
@@ -810,7 +820,9 @@ export interface WorktreeService {
    * Cria worktree + branch. Nome em conflito ganha sufixo. Respeita symlinks
    * (correcao do app antigo: compara caminhos reais).
    */
-  create(request: CreateWorktreeRequest): Promise<WorktreeInfo & { baseBranch: string }>
+  create(
+    request: CreateWorktreeRequest,
+  ): Promise<WorktreeInfo & { baseBranch: string; warning?: string }>
   remove(request: {
     projectRoot: string
     worktreePath: string
@@ -826,7 +838,11 @@ export interface WorktreeService {
    */
   fastForwardToBase(request: { worktreePath: string; baseBranch: string }): Promise<boolean>
   /** aberta, na_main (a base e ancestral da branch padrao) ou sumiu (nem local nem origin). Nao faz fetch. */
-  stackState(request: { cwd: string; baseBranch: string; defaultBranch: string }): Promise<StackState>
+  stackState(request: {
+    cwd: string
+    baseBranch: string
+    defaultBranch: string
+  }): Promise<StackState>
   /**
    * Passa a branch da worktree para cima da branch padrao (fetch, rebase --onto, sem push).
    * Worktree com mudanca sem commit: DomainError 'conflict'. Base sumida: 'not_found'.

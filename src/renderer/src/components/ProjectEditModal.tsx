@@ -10,6 +10,7 @@ import {
 } from '@shared/projectColor'
 import { useStore } from '../store/context'
 import { Scrim, useDialog } from './Modal'
+import { WorktreesFolderField } from './WorktreesFolderField'
 
 /** Estado de uma fileira de cor: paleta ou "Personalizada" com campo hex. */
 function useColorField(initial: string | null, choices: ColorChoice[]) {
@@ -132,6 +133,7 @@ export function ProjectEditModal({ project, onClose }: { project: Project; onClo
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const [worktreesPath, setWorktreesPath] = useState(project.worktreesPath)
   const fg = useColorField(project.textColor, FG_COLORS)
   const bg = useColorField(project.bgColor, BG_COLORS)
 
@@ -154,11 +156,15 @@ export function ProjectEditModal({ project, onClose }: { project: Project; onClo
       store.renameProject(project.id, trimmed, {
         ...(fg.value !== project.textColor && { textColor: fg.value }),
         ...(bg.value !== project.bgColor && { bgColor: bg.value }),
+        ...(worktreesPath !== project.worktreesPath && { worktreesPath }),
       }),
     )
   }
 
-  const colorsChanged = fg.value !== project.textColor || bg.value !== project.bgColor
+  const colorsChanged =
+    fg.value !== project.textColor ||
+    bg.value !== project.bgColor ||
+    worktreesPath !== project.worktreesPath
   const colorInvalid = fg.invalid || bg.invalid
   const canSave = !!trimmed && !colorInvalid && (trimmed !== project.name || colorsChanged)
   const ratio = contrastRatio(fg.value, bg.value, PANEL_HEX)
@@ -189,6 +195,13 @@ export function ProjectEditModal({ project, onClose }: { project: Project; onClo
             onChange={(e) => setName(e.target.value)}
           />
         </label>
+
+        <WorktreesFolderField
+          value={worktreesPath}
+          onChange={setWorktreesPath}
+          disabled={busy}
+          note="Vale para as tarefas novas. As worktrees que já existem ficam onde estão."
+        />
 
         <ColorRow id="pc-fg" label="Cor do texto" choices={FG_COLORS} field={fg} text />
         <ColorRow id="pc-bg" label="Cor do fundo" choices={BG_COLORS} field={bg} />

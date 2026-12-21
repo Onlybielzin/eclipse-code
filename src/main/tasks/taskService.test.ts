@@ -263,6 +263,30 @@ describe('TaskService: projetos, papéis e tarefas', () => {
     )
   })
 
+  it('worktreesPath: grava ao adicionar, mantém, troca, limpa com null e recusa relativo ou a raiz', () => {
+    const { service } = createHarness()
+    const p = service.addProject({ rootPath: '/repo/wt', worktreesPath: '/data/wt' })
+    expect(p.worktreesPath).toBe('/data/wt')
+    expect(service.addProject({ rootPath: '/repo/wt2' }).worktreesPath).toBeNull()
+    expect(service.updateProject(p.id, { name: 'x' }).worktreesPath).toBe('/data/wt')
+    expect(service.updateProject(p.id, { name: 'x', worktreesPath: '/outra' }).worktreesPath).toBe(
+      '/outra',
+    )
+    expect(service.updateProject(p.id, { name: 'x', worktreesPath: null }).worktreesPath).toBeNull()
+    expect(service.getProject(p.id).worktreesPath).toBeNull()
+    const bad = (worktreesPath: string) =>
+      errorCode(() => service.updateProject(p.id, { name: 'x', worktreesPath }))
+    expect(bad('relativo/pasta')).toBe('invalid_input')
+    expect(bad('/repo/wt')).toBe('invalid_input')
+    expect(bad('/repo/wt/')).toBe('invalid_input')
+    expect(errorCode(() => service.addProject({ rootPath: '/repo/r', worktreesPath: 'rel' }))).toBe(
+      'invalid_input',
+    )
+    expect(
+      errorCode(() => service.addProject({ rootPath: '/repo/r', worktreesPath: '/repo/r' })),
+    ).toBe('invalid_input')
+  })
+
   it('reorderProjects grava a ordem e recusa lista faltando, repetida ou com id desconhecido', () => {
     const { service } = createHarness()
     const a = service.addProject({ rootPath: '/repo/a' })

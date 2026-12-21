@@ -331,6 +331,8 @@ export const ipcCommands = {
 
   'projects.list': command<Project[]>()(emptyInput),
   'projects.pickFolder': command<PickedFolder | null>()(emptyInput),
+  /** Dialogo de pasta para as worktrees do projeto. Cancelar devolve null. */
+  'projects.pickWorktreesFolder': command<{ path: string } | null>()(emptyInput),
   'projects.add': command<Project>()(
     z
       .object({
@@ -338,6 +340,7 @@ export const ipcCommands = {
         name: titleSchema.optional(),
         /** Pasta sem git: roda git init e o primeiro commit vazio antes de adicionar. */
         initGit: z.boolean().optional(),
+        worktreesPath: absolutePathSchema.optional(),
       })
       .strict(),
   ),
@@ -349,6 +352,8 @@ export const ipcCommands = {
         /** Ausente = nao muda; null = tira a cor. */
         textColor: projectColorSchema.optional(),
         bgColor: projectColorSchema.optional(),
+        /** Ausente = nao muda; null = volta a pasta padrao do app. */
+        worktreesPath: absolutePathSchema.nullable().optional(),
       })
       .strict(),
   ),

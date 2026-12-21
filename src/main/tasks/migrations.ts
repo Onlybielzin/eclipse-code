@@ -443,6 +443,12 @@ export const MIGRATIONS: readonly Migration[] = [
   },
   {
     version: 21,
+    name: 'pasta das worktrees do projeto',
+    // NULL = pasta padrao do app (<userData>/worktrees/<projectId>).
+    sql: `ALTER TABLE projects ADD COLUMN worktrees_path TEXT;`,
+  },
+  {
+    version: 22,
     name: 'issue da tarefa',
     // owner/repo#N normalizado; NULL = sem issue. Quem grava e a ferramenta tarefa_vincular_issue.
     sql: `ALTER TABLE tasks ADD COLUMN issue_ref TEXT;`,

@@ -232,7 +232,9 @@ export class GitWorktreeService implements WorktreeService {
     )
   }
 
-  async create(request: CreateWorktreeRequest): Promise<WorktreeInfo & { baseBranch: string }> {
+  async create(
+    request: CreateWorktreeRequest,
+  ): Promise<WorktreeInfo & { baseBranch: string; warning?: string }> {
     const root = requireAbsolute(request.projectRoot, 'projectRoot')
     const worktreesRoot = requireAbsolute(request.worktreesRoot, 'worktreesRoot')
     return this.withRepoLock(root, async () => {
@@ -257,7 +259,8 @@ export class GitWorktreeService implements WorktreeService {
         throw new DomainError('invalid_input', `nome de branch inválido: ${requestedBranch}`)
       }
 
-      const baseBranch = request.baseBranch?.trim() || (await this.getDefaultBranch(root))
+      const explicitBase = request.baseBranch?.trim()
+      const baseBranch = explicitBase || (await this.getDefaultBranch(root))
       if (!baseBranch) {
         throw new DomainError('invalid_input', 'não foi possível descobrir a branch de origem')
       }
@@ -268,6 +271,27 @@ export class GitWorktreeService implements WorktreeService {
       )
       if (baseCheck.exitCode !== 0) {
         throw new DomainError('invalid_input', `branch de origem não existe: ${baseBranch}. Use projeto_branches para ver as branches do projeto.`)
+      }
+
+      // Base implícita: parte de origin/<padrão> atualizada, porque a main local pode estar velha.
+      let startPoint = baseBranch
+      let warning: string | undefined
+      if (!explicitBase) {
+        const remotes = (await runGit(['remote'], root, 'observation')).stdout.split(/\r?\n/)
+        if (remotes.map((r) => r.trim()).includes('origin')) {
+          // 'observation' tem prazo de 30 s: sem rede o fetch não trava a criação.
+          const fetch = await runGit(['fetch', 'origin', baseBranch], root, 'observation')
+          const remoteRef = `origin/${baseBranch}`
+          const remoteOk =
+            fetch.exitCode === 0 &&
+            (await runGit(['rev-parse', '--verify', '--quiet', `${remoteRef}^{commit}`], root, 'observation'))
+              .exitCode === 0
+          if (remoteOk) startPoint = remoteRef
+          else {
+            const reason = firstLine(fetch.stderr) || 'a ref remota não existe'
+            warning = `Não deu para buscar ${remoteRef}: ${reason}. A worktree nasceu da ${baseBranch} local.`
+          }
+        }
       }
 
       const branches = await this.listBranches(root)
@@ -296,7 +320,7 @@ export class GitWorktreeService implements WorktreeService {
       if (!path) throw new DomainError('conflict', 'sem pasta livre para a worktree')
 
       const add = await runGit(
-        ['worktree', 'add', '-b', branch, path, baseBranch],
+        ['worktree', 'add', '--no-track', '-b', branch, path, startPoint],
         root,
         'mutation',
       )
@@ -308,6 +332,7 @@ export class GitWorktreeService implements WorktreeService {
         branch,
         head: head.exitCode === 0 ? firstLine(head.stdout) : null,
         baseBranch,
+        ...(warning ? { warning } : {}),
       }
     })
   }
