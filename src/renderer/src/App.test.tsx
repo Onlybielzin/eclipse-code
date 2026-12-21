@@ -1837,17 +1837,15 @@ describe('design C: topo, lista e subtarefas', () => {
     expect(btn().textContent).not.toContain('/')
   })
 
-  it('cartão mostra as subtarefas prontas sobre o total, ou "Sem subtarefas"', async () => {
+  it('cartão não mostra barra de progresso; o painel de subtarefas mostra o total', async () => {
     await renderApp()
     const card = screen.getByTestId('task-t1')
-    expect(card.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
-      '1 de 3 subtarefas prontas',
-    )
-    expect(card.textContent).toContain('1/3')
+    expect(card.querySelector('[role="img"]')).toBeNull()
+    expect(card.textContent).not.toContain('1/3')
     expect(
       within(screen.getByRole('region', { name: 'Subtarefas' })).getByText(/1\/3/),
     ).toBeTruthy()
-    expect(screen.getByTestId('task-solo1').textContent).toContain('Sem subtarefas')
+    expect(screen.getByTestId('task-solo1').textContent).not.toContain('Sem subtarefas')
   })
 
   it('treeitem do cartão tem nome curto: título e status', async () => {

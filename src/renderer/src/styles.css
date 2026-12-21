@@ -4402,29 +4402,6 @@ textarea.ui-field {
   box-shadow: var(--shadow-float);
 }
 
-/* Barra de progresso de subtarefas: um segmento por subtarefa.
-   <div class="ui-progress" role="img" aria-label="2 de 3 subtarefas prontas"><i class="ready"></i>... */
-.ui-progress {
-  display: flex;
-  gap: 3px;
-  min-width: 0;
-}
-.ui-progress > i {
-  flex: 1;
-  height: 4px;
-  border-radius: 3px;
-  background: var(--raised);
-}
-.ui-progress > i.ready {
-  background: var(--st-green);
-}
-.ui-progress > i.work {
-  background: var(--st-blue);
-}
-.ui-progress > i.doubt {
-  background: var(--st-amber);
-}
-
 /* ===== direção B, F1: moldura (topo e colunas em painéis) ===== */
 .app {
   background: var(--bg);
@@ -4725,31 +4702,6 @@ textarea.ui-field {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.task-card-prog {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font-size: 11.5px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.task-card-prog.none {
-  color: var(--faint);
-}
-.task-card-prog .ui-progress {
-  flex: 1;
-}
-.ui-progress.bulk {
-  gap: 0;
-  height: 4px;
-  border-radius: 3px;
-  background: var(--raised);
-  overflow: hidden;
-}
-.ui-progress.bulk > i {
-  flex: none;
-  border-radius: 0;
-}
 /* Subtarefas ficam dentro do cartão, sob uma linha fina; borda, fundo e destaque são os do cartão. */
 .task-card .chev {
   display: inline-block;
@@ -4793,11 +4745,6 @@ textarea.ui-field {
   .task-card .chev {
     transition: none;
   }
-}
-/* Trilha vazia visível também no cartão selecionado (fundo accent-soft). */
-.task-card .ui-progress > i:not(.ready, .work, .doubt),
-.task-card .ui-progress.bulk {
-  background: color-mix(in srgb, var(--fg) 16%, transparent);
 }
 /* Seguindo: parada em fundo de aviso, como na B. */
 .rt {

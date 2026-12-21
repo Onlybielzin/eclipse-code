@@ -4,16 +4,9 @@ import {
   taskStatusKey,
   taskStatusName,
   PROVIDER_LABELS,
-  type Subtask,
   type Task,
 } from '@shared/domain'
-import {
-  formatTaskAge,
-  groupOpenTasks,
-  splitTasks,
-  STATE_ICON_CLASS,
-  subtaskProgress,
-} from '../store/format'
+import { formatTaskAge, groupOpenTasks, splitTasks, STATE_ICON_CLASS } from '../store/format'
 import { cardClickAction } from '../store/cardClick'
 import { useIsPhone } from '../remote'
 import { useNow } from '../store/useNow'
@@ -192,7 +185,6 @@ export function TaskList() {
             <ShortAgo at={task.updatedAt} />
           </Tip>
         </span>
-        <TaskProgress subs={subs} />
         {open && hasSubs && (
           // Clique nas subtarefas não abre nem fecha o cartão.
           <div
@@ -363,31 +355,4 @@ export function TaskList() {
 /** Tempo da linha: o relogio de 30 s redesenha so este trecho, nao a lista toda. */
 function ShortAgo({ at }: { at: number }) {
   return <>{formatTaskAge(at, useNow())}</>
-}
-
-/** Acima disso a barra vira um preenchimento só: um segmento por subtarefa ficaria ilegível. */
-const MAX_SEGMENTS = 12
-
-/** Barra de subtarefas prontas sobre o total, com o número ao lado. */
-function TaskProgress({ subs }: { subs: readonly Subtask[] }) {
-  const { done, total, label } = subtaskProgress(subs)
-  if (total === 0) {
-    return <span className="task-card-prog none">Sem subtarefas</span>
-  }
-  return (
-    <span className="task-card-prog">
-      <span
-        className={`ui-progress${total > MAX_SEGMENTS ? ' bulk' : ''}`}
-        role="img"
-        aria-label={`${done} de ${total} ${total === 1 ? 'subtarefa pronta' : 'subtarefas prontas'}`}
-      >
-        {total > MAX_SEGMENTS ? (
-          <i className="ready" style={{ width: `${(done / total) * 100}%` }} />
-        ) : (
-          Array.from({ length: total }, (_, i) => <i key={i} className={i < done ? 'ready' : ''} />)
-        )}
-      </span>
-      <span className="tnum">{label}</span>
-    </span>
-  )
 }

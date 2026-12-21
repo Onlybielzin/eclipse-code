@@ -224,16 +224,6 @@ export function formatTaskAge(fromMs: number, toMs: number): string {
   return `${Math.floor(min / 1440)} d`
 }
 
-/** Subtarefas prontas sobre o total da tarefa ("1/4"); 0/0 quando não há subtarefa. */
-export function subtaskProgress(subtasks: readonly Subtask[]): {
-  done: number
-  total: number
-  label: string
-} {
-  const done = countCompleted(subtasks)
-  return { done, total: subtasks.length, label: `${done}/${subtasks.length}` }
-}
-
 /** Hora local no formato HH:MM (a hora da listra do chat). Data inválida vira "". */
 export function clockHM(at: number): string {
   const d = new Date(at)
