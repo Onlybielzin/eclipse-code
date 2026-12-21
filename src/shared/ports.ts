@@ -461,6 +461,8 @@ export interface LeaderNotice {
   subtaskId: SubtaskId | null
   /** Anexos da mensagem do usuario; [] nos demais avisos. */
   attachments: LeaderNoticeAttachment[]
+  /** true so para mensagem digitada pelo usuario no chat (editavel e excluivel na fila). */
+  fromUser: boolean
 }
 
 /**
@@ -473,6 +475,7 @@ export interface LeaderNoticeStore {
     text: string,
     subtaskId?: SubtaskId,
     attachments?: readonly LeaderNoticeAttachment[],
+    fromUser?: boolean,
   ): LeaderNotice
   /**
    * O Lider ja viu estas subtarefas (subtarefas_esperar / subtarefas_ver): descarta os avisos
@@ -826,7 +829,11 @@ export interface WorktreeService {
    */
   fastForwardToBase(request: { worktreePath: string; baseBranch: string }): Promise<boolean>
   /** aberta, na_main (a base e ancestral da branch padrao) ou sumiu (nem local nem origin). Nao faz fetch. */
-  stackState(request: { cwd: string; baseBranch: string; defaultBranch: string }): Promise<StackState>
+  stackState(request: {
+    cwd: string
+    baseBranch: string
+    defaultBranch: string
+  }): Promise<StackState>
   /**
    * Passa a branch da worktree para cima da branch padrao (fetch, rebase --onto, sem push).
    * Worktree com mudanca sem commit: DomainError 'conflict'. Base sumida: 'not_found'.

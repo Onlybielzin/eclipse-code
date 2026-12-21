@@ -278,6 +278,7 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     },
     onLeaderActivity: (taskId, activity) =>
       emitUi({ channel: 'leader.activity', payload: { taskId, activity } }),
+    onLeaderQueue: (taskId) => emitUi({ channel: 'leader.queue', payload: { taskId } }),
     onLeaderContext: (taskId, usage) =>
       emitUi({ channel: 'leader.context', payload: { taskId, ...usage } }),
     worktrees,

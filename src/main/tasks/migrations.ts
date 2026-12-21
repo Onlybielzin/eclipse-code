@@ -441,6 +441,12 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE projects ADD COLUMN bg_color TEXT;
     `,
   },
+  {
+    version: 21,
+    name: 'marca de mensagem do usuario na fila do lider',
+    // 1 so em sendToLeader: aviso do app ([eclipse]) e mensagem do usuario dividem a tabela.
+    sql: `ALTER TABLE leader_notices ADD COLUMN from_user INTEGER NOT NULL DEFAULT 0;`,
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 0

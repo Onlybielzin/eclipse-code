@@ -185,6 +185,11 @@ export function createIpcHandlers(
         description: c.description,
       })),
     'leader.context': async (input) => coordinator.getLeaderContext(input.taskId),
+    'leader.queue': async (input) => coordinator.listLeaderQueue(input.taskId),
+    'leader.queueEdit': async (input) =>
+      coordinator.editQueuedMessage(input.taskId, input.id, input.text),
+    'leader.queueDelete': async (input) => coordinator.deleteQueuedMessage(input.taskId, input.id),
+    'leader.queueSendNow': (input) => coordinator.sendQueuedNow(input.taskId),
     'terminal.attach': async (input) => coordinator.attachTerminal(input.sessionId),
     // Terminais da aba Terminal usam o ptyId como sessionId.
     'terminal.write': async (input) =>

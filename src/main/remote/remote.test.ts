@@ -178,7 +178,18 @@ describe('servidor remoto', () => {
 
   it('o celular chama os comandos do Líder; comando fora da lista segue recusado', async () => {
     const { base } = await boot()
-    for (const channel of ['tasks.running', 'leader.send', 'leader.cancel', 'leader.activity', 'leader.commands', 'leader.context']) {
+    for (const channel of [
+      'tasks.running',
+      'leader.send',
+      'leader.cancel',
+      'leader.activity',
+      'leader.commands',
+      'leader.context',
+      'leader.queue',
+      'leader.queueEdit',
+      'leader.queueDelete',
+      'leader.queueSendNow',
+    ]) {
       expect(REMOTE_ALLOWED_COMMANDS).toContain(channel)
       expect((await json(await post(base, { channel, input: {} }))).ok).toBe(true)
     }

@@ -211,6 +211,10 @@ function defaultStatusMessage(
   return null
 }
 
+function leaderNoticeGone(): DomainError {
+  return new DomainError('conflict', 'A mensagem já foi enviada ao Líder.')
+}
+
 function notFound(what: string, id: string): DomainError {
   return new DomainError('not_found', `${what} não encontrado(a): ${id}`, { id })
 }
@@ -961,7 +965,8 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
 
   setTaskBaseBranch(id: TaskId, baseBranch: string): Task {
     const trimmed = baseBranch.trim()
-    if (!trimmed) throw new DomainError('invalid_input', 'a branch de origem não pode ficar em branco')
+    if (!trimmed)
+      throw new DomainError('invalid_input', 'a branch de origem não pode ficar em branco')
     return this.write(() => {
       const next: Task = { ...this.getTask(id), baseBranch: trimmed, updatedAt: this.clock.now() }
       this.store.updateTask(next)
@@ -1763,8 +1768,34 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     text: string,
     subtaskId?: SubtaskId,
     attachments?: readonly LeaderNoticeAttachment[],
+    fromUser?: boolean,
   ): LeaderNotice {
-    return this.write(() => this.insertLeaderNotice(taskId, text, subtaskId, attachments))
+    return this.write(() => this.insertLeaderNotice(taskId, text, subtaskId, attachments, fromUser))
+  }
+
+  /** Mensagens do usuario pendentes (chat do Lider), da mais antiga para a mais nova. */
+  listPendingUserNotices(taskId: TaskId): LeaderNotice[] {
+    return this.store.listPendingUserNotices(taskId)
+  }
+
+  /** Troca o texto de mensagem pendente; anexos ficam. Conflito se ela ja saiu da fila. */
+  editPendingUserNotice(taskId: TaskId, id: number, text: string): void {
+    this.write(() => {
+      const notice = this.store.listPendingUserNotices(taskId).find((n) => n.id === id)
+      if (!notice) throw leaderNoticeGone()
+      const body = text.trim()
+      if (!body && notice.attachments.length === 0) {
+        throw new DomainError('invalid_input', 'a mensagem está vazia')
+      }
+      this.store.updatePendingUserNoticeText(taskId, id, body)
+    })
+  }
+
+  deletePendingUserNotice(taskId: TaskId, id: number): void {
+    // delivered_at = -3: o usuario excluiu da fila; nunca colado e nunca volta na lista.
+    this.write(() => {
+      if (!this.store.discardPendingUserNotice(taskId, id, -3)) throw leaderNoticeGone()
+    })
   }
 
   discardPendingLeaderNoticesForSubtasks(taskId: TaskId, subtaskIds: readonly SubtaskId[]): void {
@@ -1777,6 +1808,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     text: string,
     subtaskId?: SubtaskId,
     attachments?: readonly LeaderNoticeAttachment[],
+    fromUser?: boolean,
   ): LeaderNotice {
     if (!this.store.getTask(taskId)) throw notFound('tarefa', taskId)
     const notice = this.store.insertLeaderNotice(
@@ -1785,6 +1817,7 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       this.clock.now(),
       subtaskId ?? null,
       attachments,
+      fromUser,
     )
     const excess = this.store.countPendingLeaderNotices(taskId) - MAX_PENDING_LEADER_NOTICES
     if (excess > 0) {

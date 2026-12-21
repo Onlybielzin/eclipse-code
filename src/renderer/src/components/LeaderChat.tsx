@@ -1,6 +1,20 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { SUBTASK_STATE_LABELS, type JsonValue, type Subtask, type Task } from '@shared/domain'
-import { LEADER_MAX_ATTACHMENTS, LEADER_MAX_ATTACHMENT_BYTES } from '@shared/ipc'
+import {
+  LEADER_MAX_ATTACHMENTS,
+  LEADER_MAX_ATTACHMENT_BYTES,
+  type LeaderQueueItem,
+} from '@shared/ipc'
 import { isRemote } from '../remote'
 import { useAppState, useStore } from '../store/context'
 import { clockHM } from '../store/format'
@@ -18,7 +32,16 @@ import { partNumbers } from './overviewTimeline'
 import { contextMeter, type ContextMeter } from './contextUsage'
 import { useTooltip } from './tooltip'
 import { QuestionBox } from './DeliveryView'
-import { ChevronDownIcon, ChevronRightIcon, CloseIcon, PlusIcon } from './icons'
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  EditIcon,
+  PlusIcon,
+  StopSendIcon,
+  TrashIcon,
+} from './icons'
+import { ConfirmBar } from './ConfirmBar'
 import { LeaderMarkdown } from './leaderMarkdown'
 import './leaderChat.css'
 
@@ -360,6 +383,174 @@ function ContextGauge({ meter }: { meter: ContextMeter }) {
   )
 }
 
+const EMPTY_QUEUE: LeaderQueueItem[] = []
+
+/** Botão de ícone com dica própria e rótulo acessível. */
+function QueueButton({
+  label,
+  onClick,
+  children,
+  btnRef,
+}: {
+  label: string
+  onClick: () => void
+  children: ReactNode
+  btnRef?: Ref<HTMLButtonElement>
+}) {
+  const { props, tip } = useTooltip(label, { focusable: false })
+  return (
+    <button
+      ref={btnRef}
+      type="button"
+      className="lc-queue-btn"
+      aria-label={label}
+      onClick={onClick}
+      {...props}
+    >
+      {children}
+      {tip}
+    </button>
+  )
+}
+
+/** Mensagem "Na fila": editar, excluir (com confirmação) e Parar e enviar (só com o Líder trabalhando). */
+function QueueItem({
+  item,
+  taskId,
+  working,
+  onError,
+  onGone,
+}: {
+  item: LeaderQueueItem
+  taskId: string
+  working: boolean
+  onError: (message: string | null) => void
+  /** O item saiu da fila com edição ou confirmação aberta; `byUser` quando foi ação dele. */
+  onGone: (taskId: string, byUser: boolean) => void
+}) {
+  const store = useStore()
+  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
+  const [draft, setDraft] = useState(item.text)
+  const body = item.text || item.attachments.join(', ')
+  const editBtn = useRef<HTMLButtonElement>(null)
+  const deleteBtn = useRef<HTMLButtonElement>(null)
+  // Botão que recebe o foco quando a edição ou a confirmação fecha.
+  const back = useRef<'edit' | 'delete' | null>(null)
+  const modeRef = useRef(mode)
+  modeRef.current = mode
+  // Ação do usuário em andamento: o item sair da fila por causa dela não é aviso.
+  const acting = useRef(false)
+  useEffect(
+    () => () => {
+      if (modeRef.current !== 'view' || acting.current) onGone(taskId, acting.current)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só no desmonte
+    [],
+  )
+  useEffect(() => {
+    if (mode !== 'view' || !back.current) return
+    ;(back.current === 'edit' ? editBtn : deleteBtn).current?.focus()
+    back.current = null
+  }, [mode])
+  const closeEdit = () => {
+    back.current = 'edit'
+    setMode('view')
+  }
+  const closeDelete = () => {
+    back.current = 'delete'
+    setMode('view')
+  }
+  const save = async () => {
+    onError(null)
+    acting.current = true
+    const failure = await store.editQueuedMessage(taskId, item.id, draft)
+    acting.current = false
+    if (failure) onError(failure)
+    else closeEdit()
+  }
+  const remove = async () => {
+    onError(null)
+    acting.current = true
+    const failure = await store.deleteQueuedMessage(taskId, item.id)
+    if (failure) {
+      acting.current = false
+      onError(failure)
+    }
+    setMode('view')
+  }
+  if (mode === 'edit') {
+    return (
+      <li data-kind="queued" data-mode="edit">
+        <span className="lc-queue-tag">Na fila</span>
+        <textarea
+          className="lc-queue-edit"
+          aria-label="Editar mensagem na fila"
+          rows={2}
+          value={draft}
+          autoFocus
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation()
+              closeEdit()
+            } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              void save()
+            }
+          }}
+        />
+        <button type="button" className="primary" onClick={() => void save()}>
+          Salvar
+        </button>
+        <button type="button" className="ghost" onClick={closeEdit}>
+          Cancelar
+        </button>
+      </li>
+    )
+  }
+  return (
+    <li data-kind="queued">
+      <span className="lc-queue-tag">Na fila</span>
+      <span className="lc-queue-text">{body}</span>
+      {mode === 'delete' ? (
+        <ConfirmBar
+          label="Excluir mensagem da fila"
+          confirmLabel="Excluir"
+          onConfirm={() => void remove()}
+          onCancel={closeDelete}
+        >
+          Excluir esta mensagem da fila? Ela não vai ao Líder.
+        </ConfirmBar>
+      ) : (
+        <span className="lc-queue-actions">
+          <QueueButton
+            btnRef={editBtn}
+            label="Editar mensagem"
+            onClick={() => {
+              setDraft(item.text)
+              setMode('edit')
+            }}
+          >
+            <EditIcon size={14} />
+          </QueueButton>
+          <QueueButton
+            btnRef={deleteBtn}
+            label="Excluir mensagem"
+            onClick={() => setMode('delete')}
+          >
+            <TrashIcon size={14} />
+          </QueueButton>
+          {working && (
+            <QueueButton label="Parar e enviar" onClick={() => void store.sendQueueNow(taskId)}>
+              <StopSendIcon size={14} />
+            </QueueButton>
+          )}
+        </span>
+      )}
+    </li>
+  )
+}
+
 /** Tela de chat do Lider ACP: conversa ao vivo, caixa de escrever, menu / e anexos. */
 export function LeaderChat({ task, visible = false }: { task: Task; visible?: boolean }) {
   const store = useStore()
@@ -379,7 +570,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [queued, setQueued] = useState<{ text: string; afterId: number }[]>([])
+  const queue = useAppState((s) => s.leaderQueue[task.id]) ?? EMPTY_QUEUE
   const [dismissed, setDismissed] = useState(false)
   const [active, setActive] = useState(0)
   const [now, setNow] = useState(() => Date.now())
@@ -391,6 +582,14 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     if (visible && !isRemote()) areaRef.current?.focus({ preventScroll: true })
   }, [visible, task.id])
   const pickRef = useRef<HTMLInputElement | null>(null)
+  const taskIdRef = useRef(task.id)
+  taskIdRef.current = task.id
+  // Item que saiu da fila: foco na caixa e, se não foi ação do usuário, aviso do rascunho perdido.
+  const itemGone = useCallback((id: string, byUser: boolean) => {
+    if (id !== taskIdRef.current) return
+    if (!byUser) setError('A mensagem já foi enviada ao Líder.')
+    areaRef.current?.focus({ preventScroll: true })
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -398,6 +597,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     void store.loadLeaderActivity(task.id).then((ok) => live && setPhase(ok ? 'ready' : 'error'))
     void store.loadLeaderCommands(task.id)
     void store.loadLeaderContext(task.id)
+    void store.loadLeaderQueue(task.id)
     return () => {
       live = false
     }
@@ -452,18 +652,11 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     }
     return out
   }, [items, terminalStarts])
-  // A mensagem na fila some quando o prompt dela chega na lista.
-  const pending = queued.filter(
-    (q) =>
-      !events.some(
-        (e) => e.id > q.afterId && e.payload.kind === 'prompt' && e.payload.text.includes(q.text),
-      ),
-  )
 
   useEffect(() => {
     const el = threadRef.current
     if (el && stickRef.current) el.scrollTop = el.scrollHeight
-  }, [items, pending.length, question?.id, phase])
+  }, [items, queue.length, question?.id, phase])
 
   useEffect(() => {
     const el = areaRef.current
@@ -509,7 +702,6 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     if ((!body && files.length === 0) || busy) return
     setBusy(true)
     setError(null)
-    const afterId = events.at(-1)?.id ?? 0
     const ok = await store.sendToLeader(task.id, body, files)
     setBusy(false)
     if (!ok) {
@@ -517,8 +709,6 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
       store.clearError()
       return
     }
-    if (working)
-      setQueued((q) => [...q, { text: body || files.map((f) => f.name).join(', '), afterId }])
     setText('')
     setFiles([])
   }
@@ -561,7 +751,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
           stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
         }}
       >
-        <div className="lc-col" data-rail={items.length > 0 || pending.length > 0 || !!question}>
+        <div className="lc-col" data-rail={items.length > 0 || queue.length > 0 || !!question}>
           {phase === 'loading' && (
             <p className="lc-muted" role="status">
               Carregando a conversa...
@@ -575,7 +765,7 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
               </button>
             </p>
           )}
-          {phase === 'ready' && items.length === 0 && pending.length === 0 && (
+          {phase === 'ready' && items.length === 0 && queue.length === 0 && (
             <p className="lc-muted">O Líder ainda não começou.</p>
           )}
           {chunks.map(({ key, items: group, cards }) => {
@@ -654,14 +844,18 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
               ))}
             </div>
           )}
-          {/* Mensagem enviada com o Líder trabalhando fica presa na caixa até o turno dela começar. */}
-          {pending.length > 0 && (
+          {/* A fila vem do main: mensagem enviada com o Líder trabalhando espera o turno seguinte. */}
+          {queue.length > 0 && (
             <ul className="lc-queue" aria-label="Mensagens na fila">
-              {pending.map((q, i) => (
-                <li key={i} data-kind="queued">
-                  <span className="lc-queue-tag">Na fila</span>
-                  <span className="lc-queue-text">{splitAttachments(q.text).body || q.text}</span>
-                </li>
+              {queue.map((q) => (
+                <QueueItem
+                  key={q.id}
+                  item={q}
+                  taskId={task.id}
+                  working={working}
+                  onError={setError}
+                  onGone={itemGone}
+                />
               ))}
             </ul>
           )}

@@ -111,6 +111,7 @@ export interface TeamTurnRelay {
     text: string,
     subtaskId?: SubtaskId,
     attachments?: readonly LeaderNoticeAttachment[],
+    fromUser?: boolean,
   ): void
   /**
    * O Lider acabou de ver estas subtarefas (subtarefas_esperar / subtarefas_ver): descarta os
@@ -131,8 +132,9 @@ export function createMemoryLeaderNoticeStore(): LeaderNoticeStore {
   let nextId = 1
   const pending: LeaderNotice[] = []
   return {
-    enqueueLeaderNotice(taskId, text, subtaskId, attachments) {
+    enqueueLeaderNotice(taskId, text, subtaskId, attachments, fromUser) {
       const notice = {
+        fromUser: fromUser ?? false,
         id: nextId++,
         taskId,
         text,
@@ -298,8 +300,9 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
     text: string,
     subtaskId?: SubtaskId,
     attachments?: readonly LeaderNoticeAttachment[],
+    fromUser?: boolean,
   ): void => {
-    notices.enqueueLeaderNotice(taskId, text, subtaskId, attachments)
+    notices.enqueueLeaderNotice(taskId, text, subtaskId, attachments, fromUser)
     void drain(taskId)
   }
 
@@ -409,7 +412,7 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
     pending(taskId) {
       return notices.listPendingLeaderNotices(taskId).map((n) => n.text)
     },
-    notify(taskId, text, subtaskId, attachments) {
+    notify(taskId, text, subtaskId, attachments, fromUser) {
       if (stopped) return
       // O Lider ja viu a subtarefa depois da ultima transicao: o aviso chegaria velho.
       if (subtaskId !== undefined) {
@@ -420,7 +423,7 @@ export function startTeamTurnRelay(deps: TeamTurnRelayDeps): TeamTurnRelay {
           // subtarefa desconhecida: avisa mesmo assim
         }
       }
-      enqueue(taskId, text, subtaskId, attachments)
+      enqueue(taskId, text, subtaskId, attachments, fromUser)
     },
     markLeaderInterrupted(taskId) {
       if (!stopped) interruptedTasks.add(taskId)

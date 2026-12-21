@@ -514,22 +514,131 @@ describe('LeaderChat: caixa de escrever', () => {
     expect(screen.getByText(/Trabalhando há/)).toBeTruthy()
   })
 
-  it('mensagem enviada com o Líder trabalhando fica "Na fila" presa na caixa', async () => {
-    const { api } = await open([prompt(1, 'faça')])
-    await screen.findByText('faça')
-    fireEvent.change(box(), { target: { value: 'e também isto' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
-    await waitFor(() =>
-      expect(document.querySelector('.lc-box [data-kind="queued"]')?.textContent).toContain(
-        'Na fila',
-      ),
-    )
-    expect(document.querySelector('.lc-thread [data-kind="queued"]')).toBeNull()
-    act(() =>
-      api.emitDomain({ type: 'leader_activity.appended', events: [prompt(2, 'e também isto')] }),
-    )
-    await waitFor(() => expect(document.querySelector('[data-kind="queued"]')).toBeNull())
-    expect(screen.getByText('e também isto')).toBeTruthy()
+  describe('fila vinda do main', () => {
+    const item = (id: number, text: string) => ({ id, text, attachments: [], createdAt: id })
+    const withQueue = async (events: LeaderActivityEvent[], list = [item(7, 'e também isto')]) => {
+      let queue = list
+      const probe = new FakeApi({ ...mockupData(), leaderActivity: events })
+      probe.overrides.set('leader.queue', () => ({ ok: true, value: queue }))
+      const store = new AppStore(probe)
+      await store.start()
+      await store.openProject('p1')
+      const task = store.getState().tasks.find((t) => t.id === 't1')!
+      render(
+        <StoreProvider store={store}>
+          <LeaderChat task={task} />
+        </StoreProvider>,
+      )
+      await screen.findByText('Na fila')
+      return { api: probe, setQueue: (next: typeof list) => (queue = next) }
+    }
+
+    it('mostra a fila do main com Editar e Excluir; Parar e enviar só com o Líder trabalhando', async () => {
+      await withQueue([prompt(1, 'faça'), end(2)])
+      expect(screen.getByRole('button', { name: 'Editar mensagem' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Excluir mensagem' })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Parar e enviar' })).toBeNull()
+      cleanup()
+      const { api } = await withQueue([prompt(1, 'faça')])
+      fireEvent.click(screen.getByRole('button', { name: 'Parar e enviar' }))
+      await waitFor(() => expect(api.callsTo('leader.queueSendNow')).toEqual([{ taskId: 't1' }]))
+    })
+
+    it('Enter salva a edição, Esc cancela e o evento recarrega a fila', async () => {
+      const { api, setQueue } = await withQueue([prompt(1, 'faça')])
+      fireEvent.click(screen.getByRole('button', { name: 'Editar mensagem' }))
+      const area = screen.getByRole('textbox', { name: 'Editar mensagem na fila' })
+      fireEvent.keyDown(area, { key: 'Escape' })
+      expect(screen.queryByRole('textbox', { name: 'Editar mensagem na fila' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Editar mensagem' }))
+      const again = screen.getByRole('textbox', { name: 'Editar mensagem na fila' })
+      fireEvent.change(again, { target: { value: 'texto novo' } })
+      fireEvent.keyDown(again, { key: 'Enter', shiftKey: true })
+      expect(api.callsTo('leader.queueEdit')).toEqual([])
+      fireEvent.keyDown(again, { key: 'Enter' })
+      await waitFor(() =>
+        expect(api.callsTo('leader.queueEdit')).toEqual([
+          { taskId: 't1', id: 7, text: 'texto novo' },
+        ]),
+      )
+      setQueue([])
+      act(() => api.emit('leader.queue', { taskId: 't1' }))
+      await waitFor(() => expect(document.querySelector('[data-kind="queued"]')).toBeNull())
+    })
+
+    it('conflito na edição aparece como erro do chat e o item sai na recarga', async () => {
+      const { api, setQueue } = await withQueue([prompt(1, 'faça')])
+      api.overrides.set('leader.queueEdit', () => ({
+        ok: false,
+        error: { code: 'conflict', message: 'A mensagem já foi enviada ao Líder.' },
+      }))
+      setQueue([])
+      fireEvent.click(screen.getByRole('button', { name: 'Editar mensagem' }))
+      fireEvent.keyDown(screen.getByRole('textbox', { name: 'Editar mensagem na fila' }), {
+        key: 'Enter',
+      })
+      expect((await screen.findByRole('alert')).textContent).toContain('já foi enviada ao Líder')
+      await waitFor(() => expect(document.querySelector('[data-kind="queued"]')).toBeNull())
+    })
+
+    it('item em edição que entra no lote do Líder some com aviso no erro do chat', async () => {
+      const { api, setQueue } = await withQueue([prompt(1, 'faça')])
+      fireEvent.click(screen.getByRole('button', { name: 'Editar mensagem' }))
+      expect(screen.queryByRole('alert')).toBeNull()
+      setQueue([])
+      act(() => api.emit('leader.queue', { taskId: 't1' }))
+      expect((await screen.findByRole('alert')).textContent).toContain(
+        'A mensagem já foi enviada ao Líder.',
+      )
+      expect(document.querySelector('[data-kind="queued"]')).toBeNull()
+      expect(document.activeElement).toBe(box())
+    })
+
+    it('sem edição aberta, o item sair da fila não gera aviso', async () => {
+      const { api, setQueue } = await withQueue([prompt(1, 'faça')])
+      setQueue([])
+      act(() => api.emit('leader.queue', { taskId: 't1' }))
+      await waitFor(() => expect(document.querySelector('[data-kind="queued"]')).toBeNull())
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('Esc na edição devolve o foco ao botão Editar mensagem', async () => {
+      await withQueue([prompt(1, 'faça')])
+      fireEvent.click(screen.getByRole('button', { name: 'Editar mensagem' }))
+      fireEvent.keyDown(screen.getByRole('textbox', { name: 'Editar mensagem na fila' }), {
+        key: 'Escape',
+      })
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Editar mensagem' }))
+    })
+
+    it('cancelar a exclusão devolve o foco ao botão Excluir mensagem', async () => {
+      await withQueue([prompt(1, 'faça')])
+      fireEvent.click(screen.getByRole('button', { name: 'Excluir mensagem' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Excluir mensagem' }))
+    })
+
+    it('excluir de fato manda o foco para a caixa do chat', async () => {
+      const { api, setQueue } = await withQueue([prompt(1, 'faça')])
+      fireEvent.click(screen.getByRole('button', { name: 'Excluir mensagem' }))
+      setQueue([])
+      fireEvent.click(screen.getByRole('button', { name: 'Excluir' }))
+      act(() => api.emit('leader.queue', { taskId: 't1' }))
+      await waitFor(() => expect(document.querySelector('[data-kind="queued"]')).toBeNull())
+      expect(document.activeElement).toBe(box())
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('Excluir pede confirmação nomeando o alvo e só então chama o main', async () => {
+      const { api } = await withQueue([prompt(1, 'faça')])
+      fireEvent.click(screen.getByRole('button', { name: 'Excluir mensagem' }))
+      expect(screen.getByText('Excluir esta mensagem da fila? Ela não vai ao Líder.')).toBeTruthy()
+      expect(api.callsTo('leader.queueDelete')).toEqual([])
+      fireEvent.click(screen.getByRole('button', { name: 'Excluir' }))
+      await waitFor(() =>
+        expect(api.callsTo('leader.queueDelete')).toEqual([{ taskId: 't1', id: 7 }]),
+      )
+    })
   })
 })
 

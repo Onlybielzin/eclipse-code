@@ -101,6 +101,15 @@ const leaderAttachmentSchema = z
   .strict()
 
 export type LeaderCommandInfo = { name: string; description: string }
+/** Mensagem do usuario esperando na fila do Lider (fora do lote em curso). */
+export interface LeaderQueueItem {
+  id: number
+  text: string
+  /** Nomes dos anexos. */
+  attachments: string[]
+  createdAt: number
+}
+
 /** Uso do contexto do modelo do Lider: tokens usados e tamanho da janela. */
 export type LeaderContextUsage = { used: number; size: number }
 
@@ -540,6 +549,23 @@ export const ipcCommands = {
   /** Comandos com / que o Lider ACP anunciou. [] se ainda nao anunciou. */
   'leader.commands': command<LeaderCommandInfo[]>()(z.object({ taskId: idSchema }).strict()),
   'leader.context': command<LeaderContextUsage | null>()(z.object({ taskId: idSchema }).strict()),
+  /** Mensagens do usuario na fila do Lider, da mais antiga para a mais nova. [] se nao ha. */
+  'leader.queue': command<LeaderQueueItem[]>()(z.object({ taskId: idSchema }).strict()),
+  /** Troca o texto de uma mensagem da fila (anexos ficam). 'conflict' se ela ja saiu. */
+  'leader.queueEdit': command<void>()(
+    z
+      .object({
+        taskId: idSchema,
+        id: z.number().int().positive(),
+        text: z.string().max(MAX_DESCRIPTION_CHARS),
+      })
+      .strict(),
+  ),
+  'leader.queueDelete': command<void>()(
+    z.object({ taskId: idSchema, id: z.number().int().positive() }).strict(),
+  ),
+  /** Parar e enviar: cancela o turno em curso; a fila sai no turno seguinte. */
+  'leader.queueSendNow': command<void>()(z.object({ taskId: idSchema }).strict()),
 
   'terminal.attach': command<TerminalAttachResult>()(z.object({ sessionId: idSchema }).strict()),
   'terminal.write': command<void>()(
@@ -686,6 +712,8 @@ export interface IpcEvents {
   'leader.activity': { taskId: string; activity: LeaderActivityState }
   /** Uso do contexto do Lider ACP mudou. Leve; nao passa pelo SQLite. */
   'leader.context': { taskId: string; used: number; size: number }
+  /** A fila de mensagens do Lider mudou: a tela pede 'leader.queue' de novo. */
+  'leader.queue': { taskId: string }
   /** Saida do terminal do Lider. Volume alto; nao passa pelo SQLite. */
   'terminal.data': { sessionId: string; data: string }
   'terminal.exit': { sessionId: string; exitCode: number | null; signal: string | null }
@@ -713,6 +741,7 @@ export const IPC_EVENT_CHANNELS = [
   'domain.event',
   'leader.activity',
   'leader.context',
+  'leader.queue',
   'terminal.data',
   'terminal.exit',
   'taskTerminals.changed',

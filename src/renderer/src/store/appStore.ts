@@ -39,6 +39,7 @@ import type {
   IpcCommandRequest,
   LeaderCommandInfo,
   LeaderContextUsage,
+  LeaderQueueItem,
   PickedFolder,
   ProjectsSummary,
   SubtaskDetail,
@@ -150,6 +151,8 @@ export interface AppState {
   /** Comandos com / que o Lider anunciou, por tarefa. */
   leaderCommands: Record<string, LeaderCommandInfo[]>
   leaderContext: Record<string, LeaderContextUsage | null>
+  /** Mensagens do usuario na fila do Lider (vem do main), por tarefa. */
+  leaderQueue: Record<string, LeaderQueueItem[]>
   lastRevision: number
 }
 
@@ -190,6 +193,7 @@ export const initialState: AppState = {
   leaderActivity: {},
   leaderCommands: {},
   leaderContext: {},
+  leaderQueue: {},
   lastRevision: 0,
 }
 
@@ -358,6 +362,7 @@ export class AppStore {
           void this.goToTask(projectId, taskId)
         }),
         this.api.on('leader.activity', () => this.scheduleRunning()),
+        this.api.on('leader.queue', ({ taskId }) => void this.loadLeaderQueue(taskId)),
         this.api.on('leader.context', ({ taskId, used, size }) =>
           this.set((s) => ({ leaderContext: { ...s.leaderContext, [taskId]: { used, size } } })),
         ),
@@ -961,6 +966,38 @@ export class AppStore {
       const usage = await this.call('leader.context', { taskId })
       this.set((s) => ({ leaderContext: { ...s.leaderContext, [taskId]: usage } }))
     })
+  }
+
+  async loadLeaderQueue(taskId: string): Promise<void> {
+    await this.guard(async () => {
+      const queue = await this.call('leader.queue', { taskId })
+      this.set((s) => ({ leaderQueue: { ...s.leaderQueue, [taskId]: queue } }))
+    })
+  }
+
+  /** Edita uma mensagem da fila. Devolve a mensagem do main se falhou (sem erro global) e recarrega a fila. */
+  async editQueuedMessage(taskId: string, id: number, text: string): Promise<string | null> {
+    return this.queueCommand(taskId, () => this.call('leader.queueEdit', { taskId, id, text }))
+  }
+
+  async deleteQueuedMessage(taskId: string, id: number): Promise<string | null> {
+    return this.queueCommand(taskId, () => this.call('leader.queueDelete', { taskId, id }))
+  }
+
+  async sendQueueNow(taskId: string): Promise<void> {
+    await this.guard(() => this.call('leader.queueSendNow', { taskId }))
+  }
+
+  private async queueCommand(taskId: string, run: () => Promise<void>): Promise<string | null> {
+    let message: string | null = null
+    try {
+      await run()
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error)
+    }
+    // Conflito: a mensagem ja saiu; a lista nova tira o item da tela.
+    await this.loadLeaderQueue(taskId)
+    return message
   }
 
   /** Manda a mensagem ao Lider; true se o main aceitou. */
