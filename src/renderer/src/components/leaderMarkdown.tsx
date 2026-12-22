@@ -3,9 +3,31 @@ import type { ReactNode } from 'react'
 // Italico: *texto* colado nos asteriscos ("2 * 3" e "a*b" continuam texto).
 const ITALIC = /^\*[^\s*](?:[^*\n]*[^\s*])?\*$/
 
-/** Negrito, italico e codigo inline. Sem HTML cru: tudo vira elemento React, nunca innerHTML. */
-function inline(text: string): ReactNode[] {
-  return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^\s*](?:[^*\n]*[^\s*])?\*)/g).map((part, i) => {
+const LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/
+const SAFE_HREF = /^(?:https?:\/\/|mailto:)/i
+const BARE_URL = /^https?:\/\/\S+$/i
+
+/** Tira ".,;:!?" do fim; tira ")" do fim só se sobra ")" sem "(" par. */
+function trimUrl(raw: string): string {
+  let url = raw
+  for (;;) {
+    const next = /[.,;:!?]$/.test(url)
+      ? url.slice(0, -1)
+      : url.endsWith(')') && url.split(')').length > url.split('(').length
+        ? url.slice(0, -1)
+        : url
+    if (next === url) return url
+    url = next
+  }
+}
+
+/** Negrito, italico, codigo e link inline. Sem HTML cru: tudo vira elemento React, nunca innerHTML.
+ *  Com links:false o link sai como texto (dentro de button nao cabe <a>). */
+function inline(text: string, { links = true } = {}): ReactNode[] {
+  const parts = text.split(
+    /(`[^`]+`|\*\*[^*]+\*\*|\*[^\s*](?:[^*\n]*[^\s*])?\*|\[[^\]]+\]\([^)\s]+\)|https?:\/\/[^\s<>]+)/g,
+  )
+  return parts.map((part, i) => {
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return <code key={i}>{part.slice(1, -1)}</code>
     }
@@ -13,12 +35,35 @@ function inline(text: string): ReactNode[] {
       return <strong key={i}>{part.slice(2, -2)}</strong>
     }
     if (ITALIC.test(part)) return <em key={i}>{part.slice(1, -1)}</em>
+    const link = LINK.exec(part)
+    if (link) {
+      if (!links) return <span key={i}>{inline(link[1]!, { links: false })}</span>
+      if (!SAFE_HREF.test(link[2]!)) return part
+      return (
+        <a key={i} href={link[2]} target="_blank" rel="noreferrer">
+          {inline(link[1]!, { links: false })}
+        </a>
+      )
+    }
+    if (BARE_URL.test(part)) {
+      // Pontuação final da frase não faz parte da URL.
+      const url = trimUrl(part)
+      if (!links) return part
+      return (
+        <span key={i}>
+          <a href={url} target="_blank" rel="noreferrer">
+            {url}
+          </a>
+          {part.slice(url.length)}
+        </span>
+      )
+    }
     return part
   })
 }
 
 /** Só o markdown inline: serve onde só cabe conteúdo de frase (ex.: dentro de button). */
-export const MarkdownInline = ({ text }: { text: string }) => <>{inline(text)}</>
+export const MarkdownInline = ({ text }: { text: string }) => <>{inline(text, { links: false })}</>
 
 const BULLET = /^\s*[-*]\s+(.*)$/
 const NUMBER = /^\s*\d+[.)]\s+(.*)$/
