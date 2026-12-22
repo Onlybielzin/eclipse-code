@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import type { Shortcut } from '@shared/domain'
+import { SHORTCUT_VARIABLES, type Shortcut } from '@shared/domain'
 import { useStore } from '../store/context'
 import { Scrim, useDialog } from './Modal'
 
@@ -109,6 +109,16 @@ export function ShortcutEditor({
               {errors.command}
             </small>
           )}
+          <small>
+            Variáveis disponíveis. O valor já entra entre aspas. Não ponha aspas em volta.
+          </small>
+          <ul className="sc-vars" aria-label="Variáveis disponíveis">
+            {SHORTCUT_VARIABLES.map((v) => (
+              <li key={v.name}>
+                <code>{`{${v.name}}`}</code> {v.label}
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="modal-field">

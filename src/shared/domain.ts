@@ -824,6 +824,18 @@ export interface Shortcut {
   updatedAt: EpochMs
 }
 
+/** Variaveis aceitas no comando do atalho, como {nome}. O main troca antes de abrir o terminal. */
+export const SHORTCUT_VARIABLES = [
+  { name: 'worktree_path', label: 'Pasta da tarefa (ou a raiz do projeto, sem worktree)' },
+  { name: 'project_path', label: 'Raiz do projeto' },
+  { name: 'project_name', label: 'Nome do projeto' },
+  { name: 'branch', label: 'Branch da tarefa' },
+  { name: 'base_branch', label: 'Branch de origem da tarefa' },
+  { name: 'task_id', label: 'Id da tarefa' },
+  { name: 'task_name', label: 'Nome da tarefa' },
+] as const
+export type ShortcutVariableName = (typeof SHORTCUT_VARIABLES)[number]['name']
+
 // ---------------------------------------------------------------------------
 // Eventos de dominio (main -> tela)
 // ---------------------------------------------------------------------------

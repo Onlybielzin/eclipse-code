@@ -33,7 +33,7 @@ export interface PtyProcessLike {
 
 export type SpawnPty = (
   file: string,
-  args: string[],
+  args: string[] | string,
   options: {
     name: string
     cwd: string

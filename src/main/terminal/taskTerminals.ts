@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { DomainError, type Task, type TaskId, type Project } from '@shared/domain'
 import type { PtyExit, PtyHost, Unsubscribe } from '@shared/ports'
+import { expandShortcutVariables, gitCurrentBranch } from './shortcutVariables'
 import { MAX_TASK_TERMINALS, type TaskTerminal, type TaskTerminalAttach } from '@shared/ipc'
 
 export interface TaskTerminalsDeps {
@@ -16,6 +17,8 @@ export interface TaskTerminalsDeps {
   shell?: () => string
   size?: { cols: number; rows: number }
   platform?: NodeJS.Platform
+  /** Branch atual da raiz do projeto (teste troca; padrao: git). */
+  currentBranch?: (root: string) => Promise<string>
   now?: () => number
   newId?: () => string
 }
@@ -86,6 +89,23 @@ export class TaskTerminals {
     return task.worktreePath ?? this.deps.tasks.getProject(task.projectId).rootPath
   }
 
+  private expand(task: Task, command: string, win: boolean): Promise<string> {
+    const project = this.deps.tasks.getProject(task.projectId)
+    return expandShortcutVariables(command, {
+      values: {
+        worktree_path: this.baseDir(task),
+        project_path: project.rootPath,
+        project_name: project.name,
+        task_id: task.id,
+        task_name: task.name,
+        branch: task.branch,
+        base_branch: task.baseBranch,
+      },
+      currentBranch: () => (this.deps.currentBranch ?? gitCurrentBranch)(project.rootPath),
+      win,
+    })
+  }
+
   private find(taskId: TaskId, terminalId: string): TaskTerminal {
     const found = this.byTask.get(taskId)?.find((t) => t.id === terminalId)
     if (!found) throw notFound(terminalId)
@@ -115,6 +135,11 @@ export class TaskTerminals {
 
   async open(taskId: TaskId, input: OpenTaskTerminalInput): Promise<TaskTerminal> {
     const task = this.assertNotArchived(taskId)
+    const command = input.command?.trim() || null
+    const win = (this.deps.platform ?? process.platform) === 'win32'
+    // `command` (cru) fica no terminal e no titulo; so o que vai ao shell tem as variaveis trocadas.
+    const run = command ? await this.expand(task, command, win) : null
+    // O await acima vem antes da contagem: o limite e o `opening` seguem sincronos.
     const pending = this.opening.get(taskId) ?? 0
     if (this.list(taskId).length + pending >= MAX_TASK_TERMINALS) {
       throw new DomainError(
@@ -123,12 +148,12 @@ export class TaskTerminals {
         { limit: MAX_TASK_TERMINALS },
       )
     }
-    const command = input.command?.trim() || null
-    const win = (this.deps.platform ?? process.platform) === 'win32'
-    const args = command
+    // Windows: string = linha pronta; o node-pty trocaria `"` por `\"` e o cmd nao entende.
+    // Com `/s`, o cmd tira a primeira e a ultima aspas e roda o resto como esta.
+    const args: string[] | string = run
       ? win
-        ? ['/d', '/s', '/c', command]
-        : ['-lc', command]
+        ? `/d /s /c "${run}"`
+        : ['-lc', run]
       : win
         ? []
         : ['-l']

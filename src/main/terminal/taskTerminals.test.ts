@@ -9,7 +9,7 @@ import { TaskTerminals } from './taskTerminals'
 
 interface Call {
   file: string
-  args: string[]
+  args: string[] | string
   cwd: string
 }
 
@@ -107,6 +107,34 @@ describe('TaskTerminals', () => {
     ])
     expect(s.changes.at(-1)?.[1]).toMatchObject({ status: 'exited', exitCode: 2 })
     expect(s.terms.owns(dev.ptyId)).toBe(true)
+  })
+
+  it('troca variáveis no comando e guarda o comando cru', async () => {
+    const s = setup()
+    const t = await s.terms.open(s.task.id, { command: 'code {worktree_path} {branch}' })
+    expect(s.calls[0]!.args).toEqual(['-lc', `code '${s.wt}' 'feat/rodar'`])
+    expect(t.command).toBe('code {worktree_path} {branch}')
+    expect(t.title).toBe('code {worktree_path} {branch}')
+    expect(s.terms.list(s.task.id)[0]!.command).toBe('code {worktree_path} {branch}')
+  })
+
+  it('no cmd usa aspas duplas e recusa valor sem escape seguro', async () => {
+    const s = setup()
+    const win = new TaskTerminals({
+      ptyHost: s.ptyHost,
+      tasks: s.h.service,
+      shell: () => 'cmd.exe',
+      platform: 'win32',
+    })
+    await win.open(s.task.id, { command: 'echo {task_name}' })
+    expect(s.calls[0]!.args).toBe('/d /s /c "echo "Rodar app""')
+    await win.open(s.task.id, { command: 'code {worktree_path}' })
+    expect(s.calls[1]!.args).toBe(`/d /s /c "code "${s.wt}""`)
+    await win.open(s.task.id, {})
+    expect(s.calls[2]!.args).toEqual([])
+    s.h.service.renameTask(s.task.id, 'a"b')
+    await expect(win.open(s.task.id, { command: 'echo {task_name}' })).rejects.toThrow(/cmd/)
+    expect(s.calls).toHaveLength(3)
   })
 
   it('attach devolve o terminal, o tamanho e o scrollback', async () => {

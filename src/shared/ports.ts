@@ -572,7 +572,11 @@ export interface TeamCoordinator extends McpToolHandler {
 
 export interface PtySpawnOptions {
   command: string
-  args: string[]
+  /**
+   * string = linha de comando pronta do Windows: o node-pty a usa como esta e nao reescapa as
+   * aspas (o cmd.exe nao entende `\"`).
+   */
+  args: string[] | string
   cwd: string
   /** Ambiente completo do processo (o chamador ja mesclou process.env). */
   env: Record<string, string>

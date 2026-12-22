@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Shortcut } from '@shared/domain'
+import { SHORTCUT_VARIABLES, type Shortcut } from '@shared/domain'
 import { AppStore } from '../store/appStore'
 import { StoreProvider } from '../store/context'
 import { FakeApi, mockupData } from '../test/fakeApi'
@@ -117,6 +117,17 @@ describe('bloco Atalhos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apagar' }))
     await waitFor(() => expect(api.shortcuts).toHaveLength(0))
     expect(within(panel()).queryByText('Testes')).toBeNull()
+  })
+
+  it('o editor lista as variáveis do comando', async () => {
+    await setup([])
+    fireEvent.click(screen.getByRole('button', { name: 'Novo atalho' }))
+    const dialog = screen.getByRole('dialog', { name: 'Novo atalho' })
+    const list = within(dialog).getByRole('list', { name: 'Variáveis disponíveis' })
+    for (const v of SHORTCUT_VARIABLES) {
+      expect(within(list).getByText(`{${v.name}}`)).toBeTruthy()
+    }
+    expect(within(dialog).getByText(/O valor já entra entre aspas/)).toBeTruthy()
   })
 
   it('valida nome e comando no editor e Esc fecha', async () => {
