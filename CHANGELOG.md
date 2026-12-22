@@ -2,6 +2,12 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.58 - 2026-12-22
+
+- O texto da pergunta para você aceita markdown: negrito, itálico, código, listas, tabelas e blocos de código.
+- A descrição das opções da pergunta aceita negrito, itálico e código.
+- Links no texto da pergunta e no chat do Líder abrem no navegador com um clique.
+
 ## 0.1.57 - 2026-12-21
 
 - O cartão de tarefa na lista não mostra mais a barra de progresso das subtarefas. A contagem de subtarefas prontas continua no painel de Subtarefas.
