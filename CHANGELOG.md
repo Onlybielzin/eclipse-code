@@ -2,6 +2,13 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.59 - 2026-12-22
+
+- O comando do atalho aceita variáveis: {worktree_path}, {project_path}, {project_name}, {branch}, {base_branch}, {task_id} e {task_name}. Exemplo: `code {worktree_path}` abre a pasta da tarefa aberta.
+- O valor da variável já entra entre aspas. Caminho com espaço funciona, e o nome da tarefa não vira comando.
+- O editor do atalho mostra as variáveis disponíveis.
+- No Windows, atalho com aspas no comando agora funciona.
+
 ## 0.1.58 - 2026-12-22
 
 - O texto da pergunta para você aceita markdown: negrito, itálico, código, listas, tabelas e blocos de código.
