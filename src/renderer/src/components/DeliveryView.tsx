@@ -10,6 +10,7 @@ import {
 import type { SubtaskDetail } from '@shared/ipc'
 import { STATE_BADGE_CLASS, STATE_ICON_CLASS } from '../store/format'
 import { useAppState, useStore } from '../store/context'
+import { LeaderMarkdown, MarkdownInline } from './leaderMarkdown'
 
 const FAILURE_TEXT: Record<string, string> = {
   member_blocked: 'o membro se declarou bloqueado',
@@ -272,7 +273,9 @@ export function QuestionBox({ question }: { question: UserQuestion }) {
       </h4>
       {item && (
         <div key={item.id} className="q-item">
-          <p className="q-prompt">{item.prompt}</p>
+          <div className="q-prompt q-md">
+            <LeaderMarkdown text={item.prompt} />
+          </div>
           <div className="answer">
             {item.options.map((o) => {
               const on = (picked[item.id] ?? []).includes(o.id)
@@ -290,7 +293,11 @@ export function QuestionBox({ question }: { question: UserQuestion }) {
                       {optionTitle(o.label)}
                       {isSuggestedOption(o.label) && <span className="q-tag">sugerida</span>}
                     </span>
-                    {o.description && <span className="q-opt-d">{o.description}</span>}
+                    {o.description && (
+                      <span className="q-opt-d">
+                        <MarkdownInline text={o.description} />
+                      </span>
+                    )}
                   </span>
                 </button>
               )

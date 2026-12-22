@@ -17,6 +17,9 @@ function inline(text: string): ReactNode[] {
   })
 }
 
+/** Só o markdown inline: serve onde só cabe conteúdo de frase (ex.: dentro de button). */
+export const MarkdownInline = ({ text }: { text: string }) => <>{inline(text)}</>
+
 const BULLET = /^\s*[-*]\s+(.*)$/
 const NUMBER = /^\s*\d+[.)]\s+(.*)$/
 // Tabela GFM: linha com | seguida da linha de separacao (|---|:--:|).
