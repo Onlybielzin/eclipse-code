@@ -121,6 +121,17 @@ describe('parseIpcInvokeRequest', () => {
     expect(switchMode({ taskId: 't1', mode: 'terminal' })).toBe(true)
     expect(switchMode({ taskId: 't1', mode: 'outro' })).toBe(false)
     expect(switchMode({ taskId: 't1' })).toBe(false)
+    const info = (input: unknown) =>
+      parseIpcInvokeRequest({ channel: 'leader.rewindInfo', input }).ok
+    expect(info({ taskId: 't1', eventId: 7 })).toBe(true)
+    expect(info({ taskId: 't1', eventId: 0 })).toBe(false)
+    expect(info({ taskId: 't1', eventId: 1.5 })).toBe(false)
+    expect(info({ taskId: 't1', eventId: 7, files: true })).toBe(false)
+    const rewind = (input: unknown) => parseIpcInvokeRequest({ channel: 'leader.rewind', input }).ok
+    expect(rewind({ taskId: 't1', eventId: 7, files: false })).toBe(true)
+    expect(rewind({ taskId: 't1', eventId: 7 })).toBe(false)
+    expect(rewind({ taskId: 't1', eventId: '7', files: true })).toBe(false)
+    expect(rewind({ taskId: 't1', eventId: 7, files: true, extra: 1 })).toBe(false)
     expect(parseIpcInvokeRequest({ channel: 'settings.get', input: {} }).ok).toBe(true)
     expect(parseIpcInvokeRequest({ channel: 'settings.get', input: { x: 1 } }).ok).toBe(false)
   })

@@ -3,6 +3,7 @@ import {
   REMOTE_BODY_LIMIT,
   REMOTE_FILE_LIMIT,
   decideRemoteFile,
+  mergeRewindDraft,
   pastedFiles,
   prepareLeaderAttachments,
 } from './leaderChat'
@@ -86,5 +87,16 @@ describe('pastedFiles', () => {
     expect(pastedFiles({ files: [jpg] as unknown as FileList }, at)[0]!.name).toBe(
       'imagem-colada-140509.jpg',
     )
+  })
+})
+
+describe('mergeRewindDraft', () => {
+  it('sem rascunho, só o texto devolvido; com rascunho, o devolvido vem antes, em outro parágrafo', () => {
+    expect(mergeRewindDraft('faça isto', '')).toBe('faça isto')
+    expect(mergeRewindDraft('faça isto', '  \n')).toBe('faça isto')
+    expect(mergeRewindDraft('faça isto', 'e depois aquilo')).toBe('faça isto\n\ne depois aquilo')
+  })
+  it('nunca apaga o rascunho, mesmo se o texto devolvido vier vazio (mensagem só com anexo)', () => {
+    expect(mergeRewindDraft('', 'rascunho')).toBe('rascunho')
   })
 })

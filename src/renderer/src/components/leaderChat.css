@@ -774,3 +774,104 @@
   resize: vertical;
   font: inherit;
 }
+
+/* Voltar para cá: botão de ícone no cabeçalho da mensagem do usuário. Some em repouso, mas ocupa o lugar. */
+.lc-rewind,
+.lc-rewind-slot {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: -4px -6px -4px 0;
+}
+.lc-rewind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm, 4px);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.lc-you:hover .lc-rewind,
+.lc-you:focus-within .lc-rewind,
+.lc-you[data-asking] .lc-rewind,
+.lc-rewind:focus-visible {
+  opacity: 1;
+}
+/* Sem mouse (celular) não existe hover: o botão fica sempre visível e com alvo maior. */
+@media (hover: none) {
+  .lc-rewind {
+    opacity: 1;
+  }
+}
+@media (pointer: coarse) {
+  .lc-rewind,
+  .lc-rewind-slot {
+    width: 32px;
+    height: 32px;
+  }
+}
+.lc-rewind:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--surface-2, var(--line));
+  color: var(--text, inherit);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lc-rewind:hover {
+    background: var(--surface-2, var(--line));
+    color: var(--text, inherit);
+  }
+}
+.lc-rewind:active {
+  transform: scale(0.97);
+}
+.lc-rewind[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+@media (hover: hover) {
+  .lc-you:not(:hover):not(:focus-within):not([data-asking]) .lc-rewind[aria-disabled='true'] {
+    opacity: 0;
+  }
+}
+@media (hover: none) {
+  .lc-rewind[aria-disabled='true'] {
+    opacity: 0.5;
+  }
+}
+/* Com a confirmação aberta a mensagem ocupa a largura que a faixa pede. */
+.lc-you[data-asking] {
+  width: 100%;
+  max-width: 100%;
+}
+.lc-you .term-confirm {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--r-sm, 4px);
+}
+.lc-you .term-confirm > span {
+  flex: 1 1 100%;
+}
+.lc-rewind-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.term-confirm button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-rewind {
+    transition: none;
+  }
+}

@@ -1,16 +1,24 @@
-import type { LeaderActivityEvent } from '@shared/domain'
+import { activeLeaderEvents, type LeaderActivityEvent } from '@shared/domain'
 
 /**
  * "Trabalhando": o ultimo 'prompt' do Lider ainda nao tem 'turn_end' depois dele.
  * A lista vem ordenada por id; sem nenhum prompt, o Lider nao esta trabalhando.
+ * So contam os eventos ativos: o que um rewind cortou nao vale.
  */
-export function isLeaderWorking(events: readonly LeaderActivityEvent[]): boolean {
+export function isLeaderWorking(all: readonly LeaderActivityEvent[]): boolean {
+  const events = activeLeaderEvents(all)
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const kind = events[i]?.payload.kind
     if (kind === 'turn_end') return false
     if (kind === 'prompt') return true
   }
   return false
+}
+
+/** Texto devolvido pelo rewind vai antes do rascunho, separado por linha em branco; nunca apaga o rascunho. */
+export function mergeRewindDraft(returned: string, draft: string): string {
+  if (!draft.trim()) return returned
+  return returned ? `${returned}\n\n${draft}` : draft
 }
 
 /** Junta eventos novos a lista (ordenada por id) sem repetir o mesmo id. */

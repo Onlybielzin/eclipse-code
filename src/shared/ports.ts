@@ -64,7 +64,13 @@ import type {
   TurnResult,
   UserQuestion,
 } from './domain'
-import type { ActivityPage, LeaderActivityPage, ProjectSummary, SubtaskDetail } from './ipc'
+import type {
+  ActivityPage,
+  LeaderActivityPage,
+  LeaderRewindFiles,
+  ProjectSummary,
+  SubtaskDetail,
+} from './ipc'
 import type {
   McpCaller,
   McpCliTaskInput,
@@ -181,6 +187,8 @@ export interface TaskStore {
   listLeaderActivity(taskId: TaskId, afterId: number | null, limit: number): LeaderActivityPage
   /** Ultimo evento da sessao (maior id), ou null. */
   lastLeaderActivity(sessionId: SessionId): LeaderActivityEvent | null
+  /** Ultimo evento do chat da tarefa (maior id), ou null. */
+  lastLeaderEvent(taskId: TaskId): LeaderActivityEvent | null
 
   listOpenQuestions(projectId: ProjectId): UserQuestion[]
   /** Perguntas 'open' de uma tarefa, da mais antiga a mais nova. */
@@ -555,6 +563,10 @@ export interface TeamCoordinator extends McpToolHandler {
   ensureLeader(taskId: TaskId): Promise<Session>
   /** Troca o Lider Claude de tarefa 'team' entre chat e terminal, retomando a mesma conversa. */
   switchLeaderMode(taskId: TaskId, mode: LeaderMode): Promise<Session>
+  /** Se o rewind a partir deste 'prompt' do chat consegue voltar os arquivos tambem. */
+  leaderRewindInfo(taskId: TaskId, eventId: number): Promise<LeaderRewindFiles>
+  /** Volta a conversa do Lider para antes do 'prompt' (e os arquivos, se pedido); devolve o texto dele. */
+  rewindLeader(taskId: TaskId, eventId: number, files: boolean): Promise<string>
   answerUserQuestion(questionId: QuestionId, answers: QuestionAnswer[]): Promise<UserQuestion>
   /**
    * Na partida: retoma Lideres com --resume/resume; subtarefas cujo membro nao volta ficam

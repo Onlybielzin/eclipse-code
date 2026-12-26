@@ -110,6 +110,9 @@ export interface LeaderQueueItem {
   createdAt: number
 }
 
+/** Se "Voltar para cá" pode devolver os arquivos da worktree junto com a conversa. */
+export type LeaderRewindFiles = 'available' | 'no_worktree' | 'no_snapshot' | 'members_working'
+
 /** Uso do contexto do modelo do Lider: tokens usados e tamanho da janela. */
 export type LeaderContextUsage = { used: number; size: number }
 
@@ -556,6 +559,19 @@ export const ipcCommands = {
    */
   'leader.switchMode': command<Session>()(
     z.object({ taskId: idSchema, mode: z.enum(['chat', 'terminal']) }).strict(),
+  ),
+  /** Diz se o rewind a partir desta mensagem do usuario consegue voltar os arquivos. */
+  'leader.rewindInfo': command<{ files: LeaderRewindFiles }>()(
+    z.object({ taskId: idSchema, eventId: z.number().int().positive() }).strict(),
+  ),
+  /**
+   * Volta a conversa do Lider para ANTES da mensagem (evento 'prompt' ativo) e, com files,
+   * os arquivos da worktree. Devolve o texto da mensagem para a caixa de envio.
+   */
+  'leader.rewind': command<{ text: string }>()(
+    z
+      .object({ taskId: idSchema, eventId: z.number().int().positive(), files: z.boolean() })
+      .strict(),
   ),
   /** Para o turno em curso do Lider (session/cancel). */
   'leader.cancel': command<void>()(z.object({ taskId: idSchema }).strict()),

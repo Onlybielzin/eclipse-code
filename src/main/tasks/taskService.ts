@@ -41,6 +41,7 @@ import {
   type ActivityEventDraft,
   type LeaderActivityEvent,
   type LeaderActivityEventDraft,
+  activeLeaderEvents,
   isLeaderKind,
   type ActivityDiff,
   type ActivityPayload,
@@ -1625,7 +1626,10 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
       }
     }
     const events = this.store.appendLeaderActivity(
-      drafts.map((d) => ({ ...d, payload: clipPayload(d.payload) })),
+      drafts.map((d) => ({
+        ...d,
+        payload: d.payload.kind === 'rewind' ? d.payload : clipPayload(d.payload),
+      })),
     )
     this.emit({ type: 'leader_activity.appended', events })
     return events
@@ -1635,6 +1639,22 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     return this.store.listLeaderActivity(taskId, afterId, Math.max(1, Math.min(limit, 1_000)))
   }
 
+  lastLeaderEvent(taskId: TaskId): LeaderActivityEvent | null {
+    return this.store.lastLeaderEvent(taskId)
+  }
+
+  /** Eventos do chat que ainda valem (sem o que um rewind cortou), em ordem. Inclui os 'rewind'. */
+  listActiveLeaderEvents(taskId: TaskId): LeaderActivityEvent[] {
+    const all: LeaderActivityEvent[] = []
+    for (let after: number | null = null; ;) {
+      const page = this.store.listLeaderActivity(taskId, after, 1_000)
+      all.push(...page.events)
+      if (!page.hasMore) break
+      after = page.lastId
+    }
+    return activeLeaderEvents(all)
+  }
+
   importLeaderReplay(
     sessionId: SessionId,
     replay: readonly ActivityPayload[],
@@ -1642,12 +1662,10 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
     if (replay.length === 0) return []
     return this.write(() => {
       const { taskId } = this.getSession(sessionId)
+      // So o que vale depois dos rewinds: o cortado nao esta mais na conversa que o replay traz.
       const existing: ActivityPayload[] = []
-      for (let after: number | null = null; ;) {
-        const page = this.store.listLeaderActivity(taskId, after, 1_000)
-        existing.push(...page.events.map((e) => e.payload))
-        if (!page.hasMore) break
-        after = page.lastId
+      for (const e of this.listActiveLeaderEvents(taskId)) {
+        if (e.payload.kind !== 'rewind') existing.push(e.payload)
       }
       const fresh = newReplaySuffix(existing, replay)
       if (fresh.length === 0) return []
@@ -1949,7 +1967,8 @@ export class SqliteTaskService implements TaskService, LeaderNoticeStore {
         // Lider ACP caiu no meio do turno: fecha o turno na tela, senao ela fica "trabalhando".
         if (session.kind === 'leader-acp') {
           const last = this.store.lastLeaderActivity(session.id)
-          if (last && last.payload.kind !== 'turn_end') {
+          // 'rewind' tambem fecha: o Lider estava parado quando o rewind foi gravado.
+          if (last && last.payload.kind !== 'turn_end' && last.payload.kind !== 'rewind') {
             report.interruptedLeaderTaskIds.push(session.taskId)
             this.appendLeaderActivityInWrite([
               {

@@ -28,6 +28,7 @@ import {
   type AcpMemberRuntimeOptions,
 } from '../acp'
 import { createBrainService, type BrainCipher, type BrainService } from '../brain'
+import { createSessionCopier } from '../leader/sessionFork'
 import { createLeaderModule, type LeaderModule, type LeaderModuleOptions } from '../leader'
 import { createMcpBridgeServer, startTeamTurnRelay, type TeamTurnRelay } from '../mcp'
 import {
@@ -43,6 +44,7 @@ import {
 } from '../tasks'
 import { createPtyHost, TaskTerminals, type PtyHostOptions } from '../terminal'
 import { createWorktreeService } from '../worktree'
+import { hasSnapshot, restoreSnapshot, takeSnapshot } from '../worktree/snapshot'
 import { AppTeamCoordinator, silentLogger, type AppLogger } from './teamCoordinator'
 import { createUserAlerts, type SystemNotifier, type UserAlerts } from './userAlerts'
 import type { McpBridgeServer, PtyHost, WorktreeService } from '@shared/ports'
@@ -273,6 +275,8 @@ export async function startAppServices(options: AppServicesOptions): Promise<App
     leader,
     members,
     ...(options.acpLeaders === false ? {} : { leaderAgents }),
+    sessionCopier: createSessionCopier(),
+    snapshots: { take: takeSnapshot, has: hasSnapshot, restore: restoreSnapshot },
     emitLeaderEvent: (event) => {
       for (const listener of acpLeaderListeners) listener(event)
     },

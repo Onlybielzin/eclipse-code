@@ -501,6 +501,12 @@ export class FakeApi implements EclipseApi {
         return undefined
       case 'leader.commands':
         return [{ name: 'compact', description: 'Resume a conversa' }]
+      case 'leader.rewindInfo':
+        return { files: 'available' }
+      case 'leader.rewind': {
+        const sent = (d.leaderActivity ?? []).find((e) => e.id === input.eventId)
+        return { text: sent && sent.payload.kind === 'prompt' ? sent.payload.text : '' }
+      }
       case 'leader.send':
       case 'leader.cancel':
         return undefined

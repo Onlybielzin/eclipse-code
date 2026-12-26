@@ -9,16 +9,23 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { SUBTASK_STATE_LABELS, type JsonValue, type Subtask, type Task } from '@shared/domain'
+import {
+  activeLeaderEvents,
+  SUBTASK_STATE_LABELS,
+  type JsonValue,
+  type Subtask,
+  type Task,
+} from '@shared/domain'
 import {
   LEADER_MAX_ATTACHMENTS,
   LEADER_MAX_ATTACHMENT_BYTES,
   type LeaderQueueItem,
+  type LeaderRewindFiles,
 } from '@shared/ipc'
 import { isRemote } from '../remote'
 import { useAppState, useStore } from '../store/context'
 import { clockHM } from '../store/format'
-import { isLeaderWorking, pastedFiles } from '../store/leaderChat'
+import { isLeaderWorking, mergeRewindDraft, pastedFiles } from '../store/leaderChat'
 import {
   buildBlocks,
   groupItems,
@@ -26,6 +33,7 @@ import {
   EventRow,
   ReadsRow,
   ToolRow,
+  type TimelineEvent,
   type ToolBlock,
 } from './ActivityView'
 import { partNumbers } from './overviewTimeline'
@@ -33,6 +41,7 @@ import { contextMeter, type ContextMeter } from './contextUsage'
 import { useTooltip } from './tooltip'
 import { QuestionBox } from './DeliveryView'
 import {
+  ArrowLeftIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CloseIcon,
@@ -45,7 +54,21 @@ import { ConfirmBar } from './ConfirmBar'
 import { LeaderMarkdown } from './leaderMarkdown'
 import './leaderChat.css'
 
-type Item = ReturnType<typeof groupItems>[number]
+type RewindItem = { type: 'rewind'; key: string; files: boolean }
+type Item = ReturnType<typeof groupItems>[number] | RewindItem
+/** O que a mensagem do usuário precisa para "Voltar para cá". */
+interface RewindCtx {
+  /** Id do primeiro prompt do usuário: dele não há para onde voltar. */
+  firstId: number | null
+  /** Líder que não é Claude: o main sempre recusa o rewind, então não há botão. */
+  supported: boolean
+  working: boolean
+  /** Mensagem com a confirmação aberta (só uma por vez) e a que está voltando agora. */
+  asking: number | null
+  setAsking: (eventId: number | null) => void
+  busyId: number | null
+  run: (eventId: number, files: boolean, hadFiles: boolean) => Promise<void>
+}
 const EMPTY: never[] = []
 const EMPTY_SUBTASKS: Subtask[] = []
 const NOTICE = '[eclipse]'
@@ -246,13 +269,157 @@ function McpCard({ block, taskId }: { block: ToolBlock; taskId: string }) {
   return null
 }
 
-function Bubble({ text, at }: { text: string; at?: number }) {
-  const { body, names } = splitAttachments(text)
+const FILES_BLOCKED: Record<Exclude<LeaderRewindFiles, 'available'>, string> = {
+  no_worktree: 'Esta tarefa não tem worktree própria.',
+  no_snapshot: 'Não há foto dos arquivos desta mensagem.',
+  members_working: 'Há membros trabalhando. Espere ou cancele as subtarefas.',
+}
+
+/** Por que "Conversa e arquivos" não está disponível; null com a escolha liberada. */
+function filesReason(info: LeaderRewindFiles | 'loading' | 'error'): string | null {
+  if (info === 'available') return null
+  if (info === 'loading') return 'Verificando os arquivos desta mensagem...'
+  if (info === 'error') return 'Não deu para verificar os arquivos desta mensagem.'
+  return FILES_BLOCKED[info]
+}
+
+/** Botão de ícone "Voltar para cá": desabilitado com o Líder trabalhando, sempre com o motivo na dica. */
+function RewindButton({
+  at,
+  preview,
+  blocked,
+  reason,
+  asking,
+  onClick,
+  btnRef,
+}: {
+  at?: number
+  /** Começo do texto da mensagem: duas mensagens no mesmo minuto ainda têm nomes diferentes. */
+  preview: string
+  blocked: boolean
+  reason: string | null
+  asking: boolean
+  onClick: () => void
+  btnRef: Ref<HTMLButtonElement>
+}) {
+  const hour = `(mensagem${at === undefined ? '' : ` das ${clockHM(at)}`}${preview ? `: ${preview}` : ''})`
+  const { props, tip } = useTooltip(reason ?? 'Voltar para cá', { focusable: false })
   return (
-    <div className="lc-you" data-kind="prompt" data-side="end">
+    <button
+      ref={btnRef}
+      type="button"
+      className="lc-rewind"
+      aria-label={`Voltar para cá ${hour}`}
+      aria-disabled={blocked || undefined}
+      aria-expanded={asking}
+      onClick={() => !blocked && onClick()}
+      {...props}
+    >
+      <ArrowLeftIcon size={14} />
+      {tip}
+    </button>
+  )
+}
+
+/** Confirmação no lugar: "Só a conversa", "Conversa e arquivos" (com o motivo se bloqueada) e Cancelar. */
+function RewindBar({
+  info,
+  busy,
+  eventId,
+  onRun,
+  onCancel,
+}: {
+  info: LeaderRewindFiles | 'loading' | 'error'
+  busy: boolean
+  eventId: number
+  onRun: (files: boolean) => void
+  onCancel: () => void
+}) {
+  const why = filesReason(info)
+  const reasonId = `rw-why-${eventId}`
+  return (
+    <ConfirmBar
+      label="Voltar a conversa para esta mensagem"
+      confirmLabel="Só a conversa"
+      busy={busy}
+      onConfirm={() => onRun(false)}
+      onCancel={onCancel}
+      extra={
+        <button
+          type="button"
+          className="primary"
+          aria-disabled={busy || why !== null || undefined}
+          aria-describedby={reasonId}
+          onClick={() => !busy && why === null && onRun(true)}
+        >
+          Conversa e arquivos
+        </button>
+      }
+    >
+      {busy ? (
+        <span role="status">Voltando...</span>
+      ) : (
+        <>
+          Voltar a conversa para antes desta mensagem? O Líder esquece o que veio depois. O texto
+          volta para a caixa.
+          <span className="lc-rewind-note" id={reasonId}>
+            {why ??
+              'Conversa e arquivos: os arquivos da worktree voltam ao estado de antes desta mensagem. O que você, o Líder e os membros editaram depois é desfeito. Os commits ficam.'}
+          </span>
+        </>
+      )}
+    </ConfirmBar>
+  )
+}
+
+function Bubble({
+  text,
+  at,
+  eventId,
+  taskId,
+  rewind,
+}: {
+  text: string
+  at?: number
+  eventId: number
+  taskId: string
+  rewind: RewindCtx
+}) {
+  const store = useStore()
+  const { body, names } = splitAttachments(text)
+  const btn = useRef<HTMLButtonElement>(null)
+  const [info, setInfo] = useState<LeaderRewindFiles | 'loading' | 'error'>('loading')
+  const canRewind = rewind.supported && eventId !== rewind.firstId
+  const busy = rewind.busyId === eventId
+  const asking = rewind.asking === eventId || busy
+  const open = () => {
+    setInfo('loading')
+    store.clearRewindError(taskId)
+    rewind.setAsking(eventId)
+    void store.rewindInfo(taskId, eventId).then((files) => setInfo(files ?? 'error'))
+  }
+  const close = () => {
+    store.clearRewindError(taskId)
+    rewind.setAsking(null)
+    btn.current?.focus()
+  }
+  return (
+    <div className="lc-you" data-kind="prompt" data-side="end" data-asking={asking || undefined}>
       <header className="lc-head">
         <b>Você</b>
         <Stamp at={at} />
+        {canRewind && (
+          <RewindButton
+            at={at}
+            preview={body.replace(/\s+/g, ' ').trim().slice(0, 40)}
+            blocked={rewind.working || rewind.busyId !== null}
+            reason={rewind.working ? 'Espere o Líder terminar ou aperte Parar.' : null}
+            asking={asking}
+            onClick={open}
+            btnRef={btn}
+          />
+        )}
+        {!canRewind && rewind.supported && <span className="lc-rewind-slot" aria-hidden="true" />}
       </header>
       <div className="lc-you-text">{body}</div>
       {names.length > 0 && (
@@ -263,6 +430,15 @@ function Bubble({ text, at }: { text: string; at?: number }) {
             </span>
           ))}
         </div>
+      )}
+      {canRewind && asking && (
+        <RewindBar
+          info={info}
+          busy={busy}
+          eventId={eventId}
+          onRun={(files) => void rewind.run(eventId, files, names.length > 0)}
+          onCancel={close}
+        />
       )}
     </div>
   )
@@ -292,11 +468,21 @@ function ChatItem({
   item,
   taskId,
   worktree,
+  rewind,
 }: {
   item: Item
   taskId: string
   worktree: string | null
+  rewind: RewindCtx
 }) {
+  if (item.type === 'rewind')
+    return (
+      <Notice>
+        {item.files
+          ? 'Conversa e arquivos voltaram para este ponto.'
+          : 'Conversa voltou para este ponto.'}
+      </Notice>
+    )
   if (item.type === 'reads') return <ReadsRow group={item} />
   if (item.type === 'tool') {
     const mcp = mcpName(item.title) ?? ''
@@ -310,7 +496,13 @@ function ChatItem({
       return p.text.startsWith(NOTICE) ? (
         <Notice>{p.text.slice(NOTICE.length).trim()}</Notice>
       ) : (
-        <Bubble text={p.text} at={item.at} />
+        <Bubble
+          text={p.text}
+          at={item.at}
+          eventId={item.ev.id ?? -1}
+          taskId={taskId}
+          rewind={rewind}
+        />
       )
     case 'text':
       return (
@@ -554,7 +746,9 @@ function QueueItem({
 /** Tela de chat do Lider ACP: conversa ao vivo, caixa de escrever, menu / e anexos. */
 export function LeaderChat({ task, visible = false }: { task: Task; visible?: boolean }) {
   const store = useStore()
-  const events = useAppState((s) => s.leaderActivity[task.id]) ?? EMPTY
+  const all = useAppState((s) => s.leaderActivity[task.id]) ?? EMPTY
+  // O chat mostra só o que vale depois dos rewinds.
+  const events = useMemo(() => activeLeaderEvents(all), [all])
   const commands = useAppState((s) => s.leaderCommands[task.id]) ?? EMPTY
   const usage = useAppState((s) => s.leaderContext[task.id]) ?? null
   const context = usage ? contextMeter(usage.used, usage.size) : null
@@ -570,6 +764,19 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const [caretTick, setCaretTick] = useState(0)
+  const draft = useAppState((s) => s.rewindDrafts[task.id]) ?? null
+  const rewindState = useAppState((s) => s.rewindState[task.id]) ?? null
+  const rewinding = rewindState !== null && rewindState.eventId !== null
+  const rewindSupported = useAppState((s) =>
+    task.leadRoleId ? s.roles[task.leadRoleId]?.provider === 'claude' : false,
+  )
+  const [askingId, setAskingId] = useState<number | null>(null)
+  // Texto devolvido ainda não enviado: se a tela desmontar, volta ao store (ver o efeito abaixo).
+  const returned = useRef<{ hadFiles: boolean } | null>(null)
+  const textRef = useRef('')
+  const mounted = useRef(true)
   const queue = useAppState((s) => s.leaderQueue[task.id]) ?? EMPTY_QUEUE
   const [dismissed, setDismissed] = useState(false)
   const [active, setActive] = useState(0)
@@ -614,7 +821,8 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     if (seen && seen.taskId === task.id && turnEnds > seen.n) {
       // O espaço final força nova leitura quando a frase se repete.
       setAnnounce(`O Líder terminou de responder.${turnEnds % 2 ? '' : ' '}`)
-    } else if (!seen || seen.taskId !== task.id) {
+    } else if (!seen || seen.taskId !== task.id || turnEnds < seen.n) {
+      // Outra tarefa, ou um rewind cortou fins de turno: a contagem pode voltar ao mesmo número.
       setAnnounce('')
     }
     seenEnds.current = { taskId: task.id, n: turnEnds }
@@ -631,7 +839,43 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     return now
   }, [events, now])
 
-  const items = useMemo(() => groupItems(buildBlocks(events)), [events])
+  // O 'rewind' vira uma linha no ponto da volta; os blocos de ferramenta não atravessam a volta.
+  const items = useMemo(() => {
+    const out: Item[] = []
+    let part: TimelineEvent[] = []
+    const flush = () => {
+      out.push(...groupItems(buildBlocks(part)))
+      part = []
+    }
+    for (const e of events) {
+      const p = e.payload
+      if (p.kind === 'rewind') {
+        flush()
+        out.push({ type: 'rewind', key: `rewind:${e.id}`, files: p.files })
+      } else part.push({ ...e, payload: p })
+    }
+    flush()
+    return out
+  }, [events])
+  const firstId = useMemo(
+    () =>
+      events.find((e) => e.payload.kind === 'prompt' && !e.payload.text.startsWith(NOTICE))?.id ??
+      null,
+    [events],
+  )
+  const rewind: RewindCtx = {
+    firstId,
+    supported: rewindSupported,
+    working,
+    asking: askingId,
+    setAsking: setAskingId,
+    busyId: rewindState?.eventId ?? null,
+    run: async (eventId, files, hadFiles) => {
+      setError(null)
+      const failure = await store.rewindLeader(task.id, eventId, files, hadFiles)
+      if (!failure) setAskingId(null)
+    },
+  }
   // Chaves dos blocos que abrem um trecho feito no terminal (a chave do bloco e a do 1o evento).
   const terminalStarts = useMemo(() => {
     const starts = new Set<string>()
@@ -657,6 +901,40 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
     const el = threadRef.current
     if (el && stickRef.current) el.scrollTop = el.scrollHeight
   }, [items, queue.length, question?.id, phase])
+
+  // Texto devolvido pelo rewind: entra antes do rascunho (que nunca é apagado) e o cursor vai ao fim.
+  useEffect(() => {
+    if (!draft) return
+    const taken = store.takeRewindDraft(task.id)
+    if (!taken) return
+    returned.current = { hadFiles: taken.hadFiles }
+    setText((current) => mergeRewindDraft(taken.text, current))
+    setNote(taken.hadFiles ? 'A mensagem tinha anexos. Anexe os arquivos de novo.' : null)
+    setCaretTick((n) => n + 1)
+  }, [draft, store, task.id])
+  textRef.current = text
+  // Saiu da tarefa antes de enviar o texto devolvido: guarda a caixa de volta no store.
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useEffect(
+    () => () => {
+      const pending = returned.current
+      if (pending && textRef.current.trim())
+        store.stashRewindDraft(taskIdRef.current, textRef.current, pending.hadFiles)
+    },
+    [store],
+  )
+  useEffect(() => {
+    if (caretTick === 0) return
+    const el = areaRef.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [caretTick])
 
   useEffect(() => {
     const el = areaRef.current
@@ -694,23 +972,36 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
       return setError(`Envie no máximo ${LEADER_MAX_ATTACHMENTS} arquivos por mensagem.`)
     }
     setError(null)
+    setNote(null)
     setFiles(next)
   }
 
   const send = async () => {
     const body = text.trim()
-    if ((!body && files.length === 0) || busy) return
+    if ((!body && files.length === 0) || busy || rewinding) return
     setBusy(true)
     setError(null)
-    const ok = await store.sendToLeader(task.id, body, files)
-    setBusy(false)
+    store.clearRewindError(task.id)
+    // Zerado antes do await: trocar de tarefa durante o envio não guarda o texto já enviado.
+    const pending = returned.current
+    returned.current = null
+    const taskId = task.id
+    const ok = await store.sendToLeader(taskId, body, files)
+    if (mounted.current) setBusy(false)
     if (!ok) {
+      // Falhou: o texto devolvido não se perde (caixa montada ou store da tarefa).
+      if (!mounted.current) {
+        if (pending && body) store.stashRewindDraft(taskId, body, pending.hadFiles)
+        return
+      }
+      returned.current = pending
       setError(store.getState().error ?? 'Não deu para enviar a mensagem.')
       store.clearError()
       return
     }
     setText('')
     setFiles([])
+    setNote(null)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -786,11 +1077,17 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
                         item={g}
                         taskId={task.id}
                         worktree={task.worktreePath}
+                        rewind={rewind}
                       />
                     ))}
                   </div>
                 ) : (
-                  <ChatItem item={it} taskId={task.id} worktree={task.worktreePath} />
+                  <ChatItem
+                    item={it}
+                    taskId={task.id}
+                    worktree={task.worktreePath}
+                    rewind={rewind}
+                  />
                 )}
               </Fragment>
             )
@@ -803,6 +1100,11 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
         </div>
       </div>
       <div className="lc-composer">
+        {rewinding && (
+          <div className="lc-state" role="status">
+            <span>Voltando a conversa...</span>
+          </div>
+        )}
         {working && (
           <div className="lc-state" role="status">
             <span className="lc-dot" aria-hidden="true" />
@@ -924,14 +1226,20 @@ export function LeaderChat({ task, visible = false }: { task: Task; visible?: bo
                 Parar
               </button>
             )}
-            <button type="button" className="lc-send" disabled={busy} onClick={() => void send()}>
+            <button
+              type="button"
+              className="lc-send"
+              disabled={busy || rewinding}
+              onClick={() => void send()}
+            >
               Enviar
             </button>
           </div>
         </div>
-        {error && (
+        {note && <p className="lc-muted">{note}</p>}
+        {(error ?? rewindState?.error) && (
           <p className="lc-error" role="alert">
-            {error}
+            {error ?? rewindState?.error}
           </p>
         )}
       </div>

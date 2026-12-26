@@ -15,10 +15,10 @@ interface Entry {
   payloads: ActivityPayload[]
 }
 
-const norm = (s: string): string => s.replace(/…$/, '').replace(/\s+/g, ' ').trim()
+export const norm = (s: string): string => s.replace(/…$/, '').replace(/\s+/g, ' ').trim()
 
 /** Texto truncado (…) ou ainda incompleto no banco continua casando com o inteiro. */
-function sameText(a: string, b: string): boolean {
+export function sameText(a: string, b: string): boolean {
   return a === b || (a !== '' && b !== '' && (a.startsWith(b) || b.startsWith(a)))
 }
 

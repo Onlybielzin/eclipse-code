@@ -82,6 +82,8 @@ export const REMOTE_ALLOWED_COMMANDS = [
   'sessions.list',
   'leader.ensure',
   'leader.send',
+  'leader.rewindInfo',
+  'leader.rewind',
   'leader.cancel',
   'leader.activity',
   'leader.commands',

@@ -781,6 +781,14 @@ export class SqliteTaskStore implements TaskStore {
     const events = hasMore ? rows.slice(0, limit) : rows
     return { events, lastId: events.at(-1)?.id ?? null, hasMore }
   }
+  /** Ultimo evento do chat da tarefa (maior id), ou null. */
+  lastLeaderEvent(taskId: TaskId): LeaderActivityEvent | null {
+    return this.one(
+      'SELECT * FROM leader_activity WHERE task_id = ? ORDER BY id DESC LIMIT 1',
+      toLeaderActivity,
+      taskId,
+    )
+  }
   lastLeaderActivity(sessionId: SessionId): LeaderActivityEvent | null {
     return this.one(
       'SELECT * FROM leader_activity WHERE session_id = ? ORDER BY id DESC LIMIT 1',

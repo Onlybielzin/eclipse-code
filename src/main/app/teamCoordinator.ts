@@ -61,6 +61,7 @@ import type { LeaderActivityState } from '@shared/running'
 import type {
   LeaderContextUsage,
   LeaderQueueItem,
+  LeaderRewindFiles,
   StackInfo,
   TaskWaitInfo,
   TerminalAttachResult,
@@ -85,6 +86,8 @@ import { describeTaskWait, releasesWaitingTasks } from '@shared/taskWorkflow'
 import { claudeSessionIdFor, type LeaderModule } from '../leader'
 import { LEADER_CLAUDE_ENV, MCP_TOOL_TIMEOUT_SECONDS } from '../leader/commands'
 import { fitInbox } from '../leader/inbox'
+import type { SessionCopier } from '../leader/sessionFork'
+import { countUserText, findForkPoint, sameUserText } from '../leader/sessionFork'
 import { createMcpToolHandler, type DisposableMcpToolHandler, type McpTeamActions } from '../mcp'
 import {
   resolveAgentLimits,
@@ -104,6 +107,7 @@ import {
   composeMemberStoppedNotice,
   composeLeaderInterruptedNotice,
   composeLeaderResumedNotice,
+  composeLeaderRewindNote,
   composeSessionLostNotice,
   composeSpawnFailureNotice,
 } from './prompts'
@@ -136,6 +140,14 @@ export interface TeamCoordinatorDeps {
   onLeaderContext?: (taskId: TaskId, usage: LeaderContextUsage) => void
   /** A fila de mensagens do usuario ao Lider mudou (entrou, editou, excluiu, entrou no lote, saiu). */
   onLeaderQueue?: (taskId: TaskId) => void
+  /** Copia da conversa do Lider ate antes de uma mensagem (rewind do chat). Sem ele o rewind recusa. */
+  sessionCopier?: SessionCopier
+  /** Foto dos arquivos da worktree (worktree/snapshot.ts). Sem ela nao ha foto nem rewind de arquivos. */
+  snapshots?: {
+    take(worktree: string, name: string): Promise<void>
+    has(worktree: string, name: string): Promise<boolean>
+    restore(worktree: string, name: string): Promise<{ safety: string }>
+  }
   worktrees: WorktreeService
   bridge: McpBridgeServer
   /** AppPaths.worktrees: as worktrees de cada projeto ficam em <raiz>/<projectId>. */
@@ -220,6 +232,11 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   /** Tarefas no meio de closeTaskAgents: abrir Lider agora escaparia da lista que o fechamento leu. */
   private readonly closingTasks = new Set<TaskId>()
   private readonly leaderLocks = new Map<TaskId, Promise<Session>>()
+  /** Tarefas no meio de um rewind: a fila nao entrega e o replay do session/load nao importa. */
+  private readonly rewinding = new Set<TaskId>()
+  /** Lideres tirando a foto antes do turno: Parar nessa janela nao acha turno para cancelar. */
+  private readonly snapshotting = new Set<SessionId>()
+  private readonly cancelledBeforeTurn = new Set<SessionId>()
   private readonly closingLeaders = new Set<SessionId>()
   /** Lideres abertos com --resume e quando abriram (para detectar retomada que falhou). */
   private readonly resumedLeaders = new Map<SessionId, { taskId: TaskId; startedAt: number }>()
@@ -890,11 +907,12 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
 
   /**
    * `mode` forca chat/terminal (troca de modo); `strict` nao aceita conversa nova no lugar da
-   * retomada: a troca nunca perde a conversa em silencio.
+   * retomada: a troca nunca perde a conversa em silencio. `resumeId` retoma esta conversa no
+   * lugar da ultima sessao (rewind: a copia).
    */
   private async openLeader(
     taskId: TaskId,
-    opts: { mode?: LeaderMode; strict?: boolean } = {},
+    opts: { mode?: LeaderMode; strict?: boolean; resumeId?: string } = {},
   ): Promise<Session> {
     this.assertRunning()
     this.assertNotClosing(taskId)
@@ -929,7 +947,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     const role = this.findRole(task.leadRoleId)
     const provider: Provider = role?.provider ?? task.soloProvider ?? 'claude'
     const latest = this.tasks.getLatestLeaderSession(taskId)
-    let resumeId = latest?.provider === provider ? latest.providerSessionId : null
+    let resumeId =
+      opts.resumeId ?? (latest?.provider === provider ? latest.providerSessionId : null)
     // So Lider Claude de tarefa com time vai para o ACP. Vale o modo da ultima sessao de Lider;
     // sem sessao anterior, a configuracao leaderMode.
     const wantsChat =
@@ -1132,6 +1151,221 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     }
   }
 
+  /** Valida a mensagem do rewind: tarefa de time com Lider Claude no chat e um 'prompt' ativo do usuario. */
+  private rewindTarget(taskId: TaskId, eventId: number) {
+    const task = this.tasks.getTask(taskId)
+    const role = this.findRole(task.leadRoleId)
+    const provider: Provider = role?.provider ?? task.soloProvider ?? 'claude'
+    const latest = this.tasks.getLatestLeaderSession(taskId)
+    if (
+      task.kind !== 'team' ||
+      provider !== 'claude' ||
+      !this.deps.leaderAgents ||
+      latest?.kind !== 'leader-acp'
+    )
+      throw new DomainError('invalid_input', 'Só o chat do Líder Claude volta no tempo.', {
+        reason: 'rewind_unsupported',
+      })
+    const event = this.tasks.listActiveLeaderEvents(taskId).find((e) => e.id === eventId)
+    const payload = event?.payload
+    if (!event || payload?.kind !== 'prompt' || payload.text.startsWith('[eclipse]'))
+      throw new DomainError('invalid_input', 'Só dá para voltar para uma mensagem sua no chat.', {
+        reason: 'rewind_invalid_event',
+      })
+    return { task, latest, prompt: { id: event.id, turnId: event.turnId, text: payload.text } }
+  }
+
+  private membersWorking(taskId: TaskId): boolean {
+    return this.tasks
+      .listSubtasks(taskId)
+      .some((s) => s.state === 'working' || s.state === 'submitted')
+  }
+
+  private async rewindFilesState(
+    task: Task,
+    prompt: { turnId: string },
+  ): Promise<LeaderRewindFiles> {
+    if (!task.worktreePath) return 'no_worktree'
+    if (this.membersWorking(task.id)) return 'members_working'
+    const has = await this.deps.snapshots?.has(task.worktreePath, prompt.turnId).catch(() => false)
+    return has ? 'available' : 'no_snapshot'
+  }
+
+  /** Os arquivos voltam junto com a conversa neste ponto? (leader.rewindInfo) */
+  async leaderRewindInfo(taskId: TaskId, eventId: number): Promise<LeaderRewindFiles> {
+    const { task, prompt } = this.rewindTarget(taskId, eventId)
+    return this.rewindFilesState(task, prompt)
+  }
+
+  /**
+   * "Voltar para cá": a conversa do Lider volta para ANTES da mensagem `eventId` (e os arquivos,
+   * com `files`). Ordem: valida, copia a conversa, fecha o Lider, restaura os arquivos, reabre
+   * na copia e so entao grava o evento 'rewind'. Falha em qualquer passo depois da copia: os
+   * arquivos voltam pela foto "antes-", o Lider reabre na conversa original e nada e gravado.
+   * Devolve o texto da mensagem para a caixa de envio. Subtarefas nao mudam.
+   */
+  async rewindLeader(taskId: TaskId, eventId: number, files: boolean): Promise<string> {
+    this.assertRunning()
+    const { task, latest, prompt } = this.rewindTarget(taskId, eventId)
+    const copier = this.deps.sessionCopier
+    const original = latest.providerSessionId
+    if (!copier || !original)
+      throw new DomainError('unavailable', 'O Líder ainda não tem conversa para copiar.', {
+        reason: 'leader_resume_failed',
+      })
+    const live = this.tasks.getLiveLeaderSession(taskId)
+    const busy = (reason: string) =>
+      new DomainError('conflict', 'Espere o Líder terminar o turno ou aperte Parar.', { reason })
+    if (this.leaderLocks.has(taskId) || (live && this.openingLeaders.has(live.id)))
+      throw busy('leader_opening')
+    if (this.leaderActivity(taskId) === 'working' || (live && this.leaderBusy.has(live.id)))
+      throw busy('leader_working')
+
+    // Marcado antes de qualquer await: a fila nao entrega nada no meio.
+    this.rewinding.add(taskId)
+    // Em espera/arquivar durante o rewind: o epoch muda e nada abre nem restaura depois.
+    const epoch = this.closeEpoch.get(taskId) ?? 0
+    const closed = () =>
+      this.closingTasks.has(taskId) || (this.closeEpoch.get(taskId) ?? 0) !== epoch
+    const assertOpen = () => {
+      if (this.shuttingDown) throw new DomainError('unavailable', 'o app está fechando')
+      if (closed())
+        throw new DomainError(
+          'conflict',
+          'A tarefa foi posta em espera ou arquivada durante a volta.',
+          {
+            reason: 'rewind_task_closed',
+          },
+        )
+    }
+    const job = (async (): Promise<Session> => {
+      if (files) {
+        const state = await this.rewindFilesState(task, prompt)
+        if (state !== 'available')
+          throw new DomainError('unavailable', 'Os arquivos não voltam neste ponto.', {
+            reason: `rewind_files_${state}`,
+          })
+      }
+      assertOpen()
+      const active = this.tasks.listActiveLeaderEvents(taskId)
+      const same = active.filter(
+        (e) => e.payload.kind === 'prompt' && sameUserText(e.payload.text, prompt.text),
+      )
+      // Prompts ativos iguais depois deste: o transcript tem os mesmos textos (ex.: "continua").
+      const later = same.filter((e) => e.id > prompt.id).length
+      const messages = await copier.messages(original, latest.cwd)
+      assertOpen()
+      // Turno que caiu (process_exited) grava o prompt no banco e pode nao estar no transcript:
+      // com texto repetido e totais diferentes, contar do fim aponta para a mensagem errada.
+      if (same.length > 1 && same.length !== countUserText(messages, prompt.text))
+        throw new DomainError(
+          'unavailable',
+          'Há mensagens iguais a esta no chat e não consigo achar qual delas é. Volte para outra mensagem.',
+          { reason: 'rewind_ambiguous' },
+        )
+      const upTo = findForkPoint(messages, prompt.text, later)
+      const forkId = await copier.fork(original, latest.cwd, upTo)
+      assertOpen()
+
+      if (live) await this.closeLeaderForSwitch(live)
+      let safety: string | null = null
+      try {
+        assertOpen()
+        if (files && task.worktreePath && this.deps.snapshots) {
+          // Sincrono, logo antes de restaurar: membro pode ter comecado durante a copia.
+          if (this.membersWorking(taskId))
+            throw new DomainError('unavailable', 'Os arquivos não voltam neste ponto.', {
+              reason: 'rewind_files_members_working',
+            })
+          safety = (await this.deps.snapshots.restore(task.worktreePath, prompt.turnId)).safety
+          this.log.info('rewind: arquivos voltaram; a foto "antes-" recupera o estado anterior', {
+            taskId,
+            safety,
+          })
+        }
+        assertOpen()
+        const session = await this.openLeader(taskId, {
+          mode: 'chat',
+          strict: true,
+          resumeId: forkId,
+        })
+        if (session.kind !== 'leader-acp' || session.status === 'exited')
+          throw new DomainError('unavailable', 'O chat não conseguiu abrir a conversa copiada.', {
+            reason: 'leader_resume_failed',
+          })
+        // Sem 'rewind' gravado o chat nao mudou: com o app fechando, os arquivos tambem voltam.
+        if (this.shuttingDown) throw new DomainError('unavailable', 'o app está fechando')
+        assertOpen()
+        this.tasks.appendLeaderActivity([
+          {
+            taskId,
+            sessionId: session.id,
+            turnId: randomUUID(),
+            at: this.now(),
+            payload: { kind: 'rewind', toEventId: prompt.id, files },
+          },
+        ])
+        return session
+      } catch (error) {
+        this.log.warn('rewind do Líder falhou; voltando ao estado anterior', {
+          taskId,
+          error: errorMessage(error),
+        })
+        const current = this.tasks.getLiveLeaderSession(taskId)
+        if (current) await this.closeLeaderForSwitch(current).catch(() => undefined)
+        // Depois da falha a tarefa nao pode ficar apontando para a copia.
+        for (const s of this.tasks.listSessions(taskId))
+          if (s.providerSessionId === forkId)
+            this.safely('desfazer o id da cópia', () =>
+              this.tasks.updateSession(s.id, { providerSessionId: original }),
+            )
+        if (safety && task.worktreePath && this.deps.snapshots) {
+          try {
+            await this.deps.snapshots.restore(task.worktreePath, safety)
+          } catch (rollback) {
+            this.log.error('arquivos não voltaram pela foto de segurança', {
+              taskId,
+              safety,
+              error: errorMessage(rollback),
+            })
+          }
+        }
+        // Tarefa em espera/arquivada: reabrir o Lider o poria vivo onde ele foi fechado de proposito.
+        if (live && !closed()) {
+          try {
+            await this.openLeader(taskId, { mode: 'chat', strict: true, resumeId: original })
+          } catch (rollback) {
+            this.log.error('Líder não reabriu na conversa original', {
+              taskId,
+              error: errorMessage(rollback),
+            })
+          }
+        }
+        throw error instanceof DomainError
+          ? error
+          : new DomainError(
+              'unavailable',
+              `Não foi possível voltar a conversa: ${errorMessage(error)}`,
+              { reason: 'rewind_failed' },
+            )
+      }
+    })()
+    // Rastreado: o desligar espera a restauracao (ou a volta pela "antes-") terminar.
+    this.track(job)
+    this.leaderLocks.set(taskId, job)
+    try {
+      await job
+    } finally {
+      this.rewinding.delete(taskId)
+      if (this.leaderLocks.get(taskId) === job) this.leaderLocks.delete(taskId)
+      // A fila segurada durante o rewind anda: o relay oferece de novo quando o Lider fica ocioso.
+      const now = this.tasks.getLiveLeaderSession(taskId)
+      if (now?.kind === 'leader-acp' && !this.leaderBusy.has(now.id))
+        this.deps.emitLeaderEvent?.({ type: 'activity', sessionId: now.id, activity: 'idle' })
+    }
+    return rewindBoxText(prompt.text)
+  }
+
   /** Fecha o Lider vivo e espera o processo sair: a conversa so abre em outro modo depois. */
   private async closeLeaderForSwitch(session: Session): Promise<void> {
     const ptyId = this.leaderPtys.get(session.id)
@@ -1275,16 +1509,64 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     sessionId: SessionId,
     text: string,
     attachments: readonly PromptBlock[],
-    afterTurn?: (result: TurnResult) => void,
+    afterTurn?: (result: TurnResult, skipped?: boolean) => void,
+    /** Tira a foto dos arquivos antes do prompt (turno da fila; o kickoff nao tira). */
+    snapshot = false,
+    /** Texto so das mensagens do usuario do lote: o que o chat grava se Parar cancelar na foto. */
+    userText = '',
   ): Promise<void> {
     this.leaderBusy.add(sessionId)
     const agents = this.deps.leaderAgents!
     const taskId = this.tasks.getSession(sessionId).taskId
     this.setActivity(sessionId, 'working')
     this.safely('marcar tarefa em andamento', () => this.tasks.markTaskWorkStarted(taskId))
+    const turnId = randomUUID()
     try {
+      if (snapshot) {
+        this.snapshotting.add(sessionId)
+        try {
+          await this.snapshotBeforeTurn(taskId, turnId)
+        } finally {
+          this.snapshotting.delete(sessionId)
+        }
+        // Fechou durante a foto: o turno nao abre e o aviso segue pendente.
+        if (this.shuttingDown || !agents.isAlive(sessionId)) return
+        // Parar durante a foto: o turno nao abre; a mensagem do usuario fica no chat como um turno
+        // cancelado e sai da fila. Aviso do app nao vai ao chat nem sai da fila (o Lider nunca o
+        // recebeu); lote so de avisos: Parar vale para esta oferta e o aviso sai na proxima.
+        if (this.cancelledBeforeTurn.delete(sessionId)) {
+          if (!userText) return
+          const at = this.now()
+          this.tasks.appendLeaderActivity([
+            { taskId, sessionId, turnId, at, payload: { kind: 'prompt', text: userText } },
+            {
+              taskId,
+              sessionId,
+              turnId,
+              at,
+              payload: { kind: 'turn_end', stopReason: 'cancelled', error: null },
+            },
+          ])
+          if (afterTurn)
+            this.safely('fechar turno do Líder', () =>
+              afterTurn(
+                {
+                  turnId,
+                  sessionId,
+                  outcome: { kind: 'stopped', stopReason: 'cancelled' },
+                  finalText: '',
+                  deliveries: [],
+                  startedAt: at,
+                  endedAt: at,
+                },
+                true,
+              ),
+            )
+          return
+        }
+      }
       const result = await agents.prompt(sessionId, {
-        turnId: randomUUID(),
+        turnId,
         text,
         blocks: [{ type: 'text', text }, ...attachments],
       })
@@ -1293,6 +1575,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     } catch (error) {
       this.log.warn('turno do Líder não rodou', { sessionId, error: errorMessage(error) })
     } finally {
+      this.cancelledBeforeTurn.delete(sessionId)
       this.leaderBusy.delete(sessionId)
       if (this.leaderBatch.delete(sessionId)) this.emitQueue(taskId)
       if (!this.shuttingDown) {
@@ -1300,6 +1583,21 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
         this.safely('marcar atividade da tarefa', () => this.tasks.touchTask(taskId))
         this.deps.emitLeaderEvent?.({ type: 'activity', sessionId, activity: 'idle' })
       }
+    }
+  }
+
+  /** Foto dos arquivos antes do turno (chave = turnId do 'prompt'). Falha so vira log. */
+  private async snapshotBeforeTurn(taskId: TaskId, turnId: string): Promise<void> {
+    const snapshots = this.deps.snapshots
+    if (!snapshots) return
+    try {
+      const worktree = this.tasks.getTask(taskId).worktreePath
+      if (worktree) await snapshots.take(worktree, turnId)
+    } catch (error) {
+      this.log.warn('foto dos arquivos antes do turno falhou', {
+        taskId,
+        error: errorMessage(error),
+      })
     }
   }
 
@@ -1321,6 +1619,7 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     )
       return []
     const taskId = this.tasks.getSession(sessionId).taskId
+    if (this.rewinding.has(taskId)) return []
     const ids = new Set(offered.map((n) => n.id))
     const pending = this.tasks.listPendingLeaderNotices(taskId).filter((n) => ids.has(n.id))
     const fits = new Set(fitInbox(pending).map((n) => n.id))
@@ -1330,12 +1629,25 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
     this.leaderBatch.set(sessionId, new Set(batch.map((n) => n.id)))
     this.emitQueue(taskId)
     const { text, blocks } = composeLeaderPromptBlocks(batch)
+    // Primeiro turno depois de um rewind: o Lider precisa saber (nao aparece no chat).
+    const last = this.tasks.lastLeaderEvent(taskId)?.payload
+    if (last?.kind === 'rewind')
+      blocks.push({ type: 'text', text: composeLeaderRewindNote(last.files) })
     this.track(
-      this.runLeaderTurn(sessionId, text, blocks, (result) => {
-        const code = result.outcome.kind === 'error' ? result.outcome.error.code : null
-        if (code === 'process_exited' || code === 'session_closed') return
-        for (const notice of batch) this.tasks.markLeaderNoticeDelivered(notice.id)
-      }),
+      this.runLeaderTurn(
+        sessionId,
+        text,
+        blocks,
+        (result, skipped) => {
+          const code = result.outcome.kind === 'error' ? result.outcome.error.code : null
+          if (code === 'process_exited' || code === 'session_closed') return
+          // Turno que nao abriu (Parar na foto): so a mensagem do usuario conta como entregue.
+          for (const notice of batch)
+            if (!skipped || notice.fromUser) this.tasks.markLeaderNoticeDelivered(notice.id)
+        },
+        true,
+        composeLeaderPromptBlocks(batch.filter((n) => n.fromUser)).text,
+      ),
     )
     return []
   }
@@ -1406,7 +1718,9 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   /** Para o turno em curso do Lider ACP (session/cancel); solta subtarefas_esperar. */
   async cancelLeader(taskId: TaskId): Promise<void> {
     const live = this.tasks.getLiveLeaderSession(taskId)
-    if (live?.kind === 'leader-acp') await this.deps.leaderAgents?.cancel(live.id)
+    if (live?.kind !== 'leader-acp') return
+    if (this.snapshotting.has(live.id)) this.cancelledBeforeTurn.add(live.id)
+    await this.deps.leaderAgents?.cancel(live.id)
   }
 
   recordLeaderCommands(sessionId: SessionId, commands: readonly AvailableCommand[]): void {
@@ -1432,6 +1746,8 @@ export class AppTeamCoordinator implements TeamCoordinator, McpTeamActions {
   /** Historico do session/load do Lider: o que veio do terminal entra no chat. Nao abre turno nem aviso. */
   importLeaderReplay(sessionId: SessionId, replay: readonly ActivityPayload[]): void {
     this.safely('importar o histórico do Líder', () => {
+      // Rewind: o replay e a copia da conversa; o 'rewind' ainda nao foi gravado e nada entra.
+      if (this.rewinding.has(this.tasks.getSession(sessionId).taskId)) return
       const added = this.tasks.importLeaderReplay(sessionId, replay)
       if (added.length > 0)
         this.log.info('Líder: trecho do terminal importado', { sessionId, events: added.length })
@@ -2126,6 +2442,13 @@ function describeStack(base: string, defaultBranch: string, state: StackState): 
   if (state === 'sumiu')
     return `A branch ${base} não existe mais. Use Mover para a ${defaultBranch}.`
   return `Em cima de ${base}.`
+}
+
+/** Texto da mensagem para a caixa de envio: sem a linha "Anexos: ..." nem os avisos do app. */
+function rewindBoxText(text: string): string {
+  const parts = text.split('\n\n').filter((p) => !p.startsWith('[eclipse]'))
+  if (parts.at(-1)?.startsWith('Anexos: ')) parts.pop()
+  return parts.join('\n\n')
 }
 
 /**

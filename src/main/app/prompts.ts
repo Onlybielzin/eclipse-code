@@ -246,6 +246,18 @@ export function composeLeaderResumedNotice(): string {
   return '[eclipse] O app reiniciou e esta sessão foi retomada. Nenhuma subtarefa parou. Continue de onde parou só se houver trabalho pendente; não comece nada novo sem pedido.'
 }
 
+/** Bloco no fim do primeiro prompt depois de um rewind do chat (nao aparece no chat). */
+export function composeLeaderRewindNote(files: boolean): string {
+  return [
+    '[eclipse] A conversa voltou a um ponto anterior a pedido do usuário; o que veio depois dele foi descartado.',
+    files
+      ? 'Os arquivos da worktree também voltaram, mas os commits não.'
+      : 'Os arquivos não voltaram: podem ter mudanças que você não lembra.',
+    'As subtarefas seguem como estão.',
+    'Confira git status, git log e subtarefas_ver antes de agir.',
+  ].join(' ')
+}
+
 /** Aviso ao Lider que estava no meio do turno quando o app reiniciou. */
 export function composeLeaderInterruptedNotice(): string {
   return '[eclipse] O app reiniciou no meio do seu turno e esta sessão foi retomada. O último comando pode não ter terminado: confira o estado e continue de onde parou.'

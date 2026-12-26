@@ -753,7 +753,32 @@ export type ActivityEventDraft = Omit<ActivityEvent, 'seq'>
  * Payload do chat do Lider: o do membro, mais `origin: 'terminal'` no que foi importado do
  * historico da conversa (session/load) e aconteceu no terminal. Ausente = veio pelo chat.
  */
-export type LeaderActivityPayload = ActivityPayload & { origin?: 'terminal' }
+export type LeaderActivityPayload = (ActivityPayload | LeaderRewindPayload) & {
+  origin?: 'terminal'
+}
+
+/**
+ * A conversa voltou para antes do 'prompt' toEventId. O historico e append-only: nada some do
+ * banco, este evento diz que os de id >= toEventId anteriores a ele deixaram de valer.
+ * `files`: os arquivos da worktree voltaram junto.
+ */
+export type LeaderRewindPayload = { kind: 'rewind'; toEventId: number; files: boolean }
+
+/** Eventos que valem depois dos rewinds (os cortados saem; o proprio 'rewind' fica). */
+export function activeLeaderEvents<E extends { id: number; payload: { kind: string } }>(
+  events: readonly E[],
+): E[] {
+  let active: E[] = []
+  for (const event of events) {
+    const payload = event.payload as Partial<LeaderRewindPayload>
+    if (payload.kind === 'rewind' && typeof payload.toEventId === 'number') {
+      const to = payload.toEventId
+      active = active.filter((e) => e.id < to)
+    }
+    active.push(event)
+  }
+  return active
+}
 
 /** Atividade do Lider ACP (tela de chat). Mesmo payload do membro; chave por tarefa. */
 export interface LeaderActivityEvent {

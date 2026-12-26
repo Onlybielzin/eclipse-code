@@ -325,4 +325,71 @@ describe('isLeaderWorking', () => {
     expect(isLeaderWorking([prompt(1), end(2), prompt(3)])).toBe(true)
     expect(isLeaderWorking([end(1)])).toBe(false)
   })
+
+  it('ignora o que um rewind cortou: voltar para um prompt já respondido não é trabalhar', () => {
+    const rewind = leaderEv(5, { kind: 'rewind', toEventId: 3, files: false })
+    // 3 (prompt sem fim) foi cortado; sobram 1 e 2 (respondido) e o rewind.
+    expect(isLeaderWorking([prompt(1), end(2), prompt(3), rewind])).toBe(false)
+    expect(isLeaderWorking([prompt(1), end(2), prompt(3), rewind, prompt(6)])).toBe(true)
+  })
+})
+
+describe('AppStore: rewind do Líder', () => {
+  it('rewindLeader guarda o texto devolvido por tarefa e takeRewindDraft recolhe', async () => {
+    const { api, store } = await started()
+    api.overrides.set('leader.rewind', () => ({ ok: true, value: { text: 'de novo' } }))
+    expect(await store.rewindLeader('t1', 4, true, true)).toBeNull()
+    expect(api.callsTo('leader.rewind')).toEqual([{ taskId: 't1', eventId: 4, files: true }])
+    expect(store.getState().rewindDrafts).toEqual({ t1: { text: 'de novo', hadFiles: true } })
+    expect(store.takeRewindDraft('t1')).toEqual({ text: 'de novo', hadFiles: true })
+    expect(store.getState().rewindDrafts).toEqual({})
+    // A segunda leitura não devolve nada: no StrictMode o texto não pode entrar duas vezes.
+    expect(store.takeRewindDraft('t1')).toBeNull()
+  })
+
+  it('guarda por tarefa o rewind em andamento e o erro final, que some ao limpar', async () => {
+    const { api, store } = await started()
+    let done: (v: unknown) => void = () => undefined
+    api.overrides.set('leader.rewind', (() => new Promise((r) => (done = r))) as never)
+    const run = store.rewindLeader('t1', 4, false, false)
+    expect(store.getState().rewindState.t1).toEqual({ eventId: 4, error: null })
+    done({ ok: false, error: { code: 'conflict', message: 'Falhou.' } })
+    await run
+    expect(store.getState().rewindState.t1).toEqual({ eventId: null, error: 'Falhou.' })
+    store.clearRewindError('t1')
+    expect(store.getState().rewindState.t1).toBeUndefined()
+    api.overrides.set('leader.rewind', () => ({ ok: true, value: { text: 'x' } }))
+    await store.rewindLeader('t1', 4, false, false)
+    expect(store.getState().rewindState.t1).toBeUndefined()
+  })
+
+  it('stashRewindDraft devolve o texto da caixa ao store', async () => {
+    const { store } = await started()
+    store.stashRewindDraft('t1', 'rascunho', false)
+    expect(store.getState().rewindDrafts.t1).toEqual({ text: 'rascunho', hadFiles: false })
+  })
+
+  it('rewindLeader devolve a mensagem do main, sem erro global e sem texto', async () => {
+    const { api, store } = await started()
+    api.overrides.set('leader.rewind', () => ({
+      ok: false,
+      error: { code: 'conflict', message: 'Espere o Líder terminar o turno ou aperte Parar.' },
+    }))
+    expect(await store.rewindLeader('t1', 4, false, false)).toBe(
+      'Espere o Líder terminar o turno ou aperte Parar.',
+    )
+    expect(store.getState().error).toBeNull()
+    expect(store.getState().rewindDrafts).toEqual({})
+  })
+
+  it('rewindInfo devolve o motivo do main ou null se a consulta falhar', async () => {
+    const { api, store } = await started()
+    api.overrides.set('leader.rewindInfo', () => ({ ok: true, value: { files: 'no_snapshot' } }))
+    expect(await store.rewindInfo('t1', 4)).toBe('no_snapshot')
+    api.overrides.set('leader.rewindInfo', () => ({
+      ok: false,
+      error: { code: 'unavailable', message: 'x' },
+    }))
+    expect(await store.rewindInfo('t1', 4)).toBeNull()
+  })
 })

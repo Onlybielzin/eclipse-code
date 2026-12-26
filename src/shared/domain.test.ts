@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  activeLeaderEvents,
   canTransitionSubtask,
   DomainError,
   FINAL_SUBTASK_STATES,
@@ -57,5 +58,49 @@ describe('isTerminalTask', () => {
     expect(isTerminalTask({ ...base, soloProvider: 'claude' })).toBe(false)
     expect(isTerminalTask({ ...base, leadRoleId: 'r1' })).toBe(false)
     expect(isTerminalTask({ ...base, kind: 'team' })).toBe(false)
+  })
+})
+
+describe('activeLeaderEvents', () => {
+  const ev = (id: number, payload: { kind: string; toEventId?: number; files?: boolean }) => ({
+    id,
+    payload,
+  })
+  const ids = (list: readonly { id: number }[]) => list.map((e) => e.id)
+
+  it('sem rewind devolve tudo', () => {
+    const list = [ev(1, { kind: 'prompt' }), ev(2, { kind: 'text' })]
+    expect(ids(activeLeaderEvents(list))).toEqual([1, 2])
+  })
+
+  it('rewind corta os de id >= toEventId e mantém o próprio rewind', () => {
+    const list = [
+      ev(1, { kind: 'prompt' }),
+      ev(2, { kind: 'turn_end' }),
+      ev(3, { kind: 'prompt' }),
+      ev(4, { kind: 'text' }),
+      ev(5, { kind: 'rewind', toEventId: 3, files: false }),
+      ev(6, { kind: 'prompt' }),
+    ]
+    expect(ids(activeLeaderEvents(list))).toEqual([1, 2, 5, 6])
+  })
+
+  it('rewinds seguidos, inclusive para antes de um rewind anterior', () => {
+    const list = [
+      ev(1, { kind: 'prompt' }),
+      ev(2, { kind: 'turn_end' }),
+      ev(3, { kind: 'prompt' }),
+      ev(4, { kind: 'turn_end' }),
+      ev(5, { kind: 'rewind', toEventId: 3, files: true }),
+      ev(6, { kind: 'prompt' }),
+      ev(7, { kind: 'turn_end' }),
+      ev(8, { kind: 'rewind', toEventId: 6, files: false }),
+      ev(9, { kind: 'prompt' }),
+      ev(10, { kind: 'rewind', toEventId: 1, files: false }),
+      ev(11, { kind: 'prompt' }),
+    ]
+    // Depois do 8: 1,2,5,8. Depois do 10 (toEventId 1): só ele e o que veio depois.
+    expect(ids(activeLeaderEvents(list.slice(0, 8)))).toEqual([1, 2, 5, 8])
+    expect(ids(activeLeaderEvents(list))).toEqual([10, 11])
   })
 })

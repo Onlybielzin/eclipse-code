@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { describe, expect, it } from 'vitest'
 import {
   MAX_ACTIVITY_TEXT_CHARS,
+  type ActivityPayload,
   type DomainEvent,
   type LeaderActivityEventDraft,
 } from '@shared/domain'
@@ -395,6 +396,47 @@ describe('SqliteTaskStore', () => {
     expect(() => service.appendLeaderActivity([{ ...draft('z'), sessionId: member.id }])).toThrow(
       expect.objectContaining({ code: 'invalid_input' }),
     )
+  })
+
+  it('leader_activity: rewind grava sem cortar, e o import do replay só compara com os ativos', () => {
+    const { service } = createHarness()
+    const fx = seedTeam(service)
+    const session = service.openSession({
+      taskId: fx.task.id,
+      subtaskId: null,
+      roleId: fx.lead.id,
+      kind: 'leader-acp',
+      provider: 'claude',
+      model: null,
+      cwd: '/wt',
+      providerSessionId: null,
+    })
+    const add = (payload: LeaderActivityEventDraft['payload'], turnId = 't') =>
+      service.appendLeaderActivity([
+        { taskId: fx.task.id, sessionId: session.id, turnId, at: 5, payload },
+      ])[0]!
+    const first = add({ kind: 'prompt', text: 'um' })
+    add({ kind: 'text', text: 'resposta um' })
+    add({ kind: 'turn_end', stopReason: 'end_turn', error: null })
+    const second = add({ kind: 'prompt', text: 'dois' }, 't2')
+    add({ kind: 'text', text: 'resposta dois' }, 't2')
+    add({ kind: 'turn_end', stopReason: 'end_turn', error: null }, 't2')
+    const rewind = add({ kind: 'rewind', toEventId: second.id, files: false })
+    // Nada some do banco.
+    expect(service.listLeaderActivity(fx.task.id, null, 50).events).toHaveLength(7)
+    expect(first.id).toBeLessThan(rewind.id)
+
+    // O replay do fork termina em "resposta um" e o terminal acrescentou o trecho "no terminal".
+    const replay: ActivityPayload[] = [
+      { kind: 'prompt', text: 'um' },
+      { kind: 'text', text: 'resposta um' },
+      { kind: 'prompt', text: 'no terminal' },
+      { kind: 'text', text: 'feito no terminal' },
+    ]
+    const added = service.importLeaderReplay(session.id, replay)
+    expect(added.map((e) => e.payload.kind)).toEqual(['prompt', 'text', 'turn_end'])
+    // Com os cortados valendo, "resposta dois" ficaria sem par e nada entraria.
+    expect(service.importLeaderReplay(session.id, replay)).toEqual([])
   })
 
   it('projeto novo entra no fim e reorderProjects muda listProjects', () => {

@@ -40,6 +40,7 @@ import type {
   LeaderCommandInfo,
   LeaderContextUsage,
   LeaderQueueItem,
+  LeaderRewindFiles,
   PickedFolder,
   ProjectsSummary,
   SubtaskDetail,
@@ -153,6 +154,10 @@ export interface AppState {
   leaderContext: Record<string, LeaderContextUsage | null>
   /** Mensagens do usuario na fila do Lider (vem do main), por tarefa. */
   leaderQueue: Record<string, LeaderQueueItem[]>
+  /** Texto devolvido por "Voltar para cá", à espera da caixa de envio da tarefa (por tarefa). */
+  rewindDrafts: Record<string, { text: string; hadFiles: boolean }>
+  /** Rewind em andamento (eventId) e último erro, por tarefa: a tela pode desmontar e voltar. */
+  rewindState: Record<string, { eventId: number | null; error: string | null }>
   lastRevision: number
 }
 
@@ -194,6 +199,8 @@ export const initialState: AppState = {
   leaderCommands: {},
   leaderContext: {},
   leaderQueue: {},
+  rewindDrafts: {},
+  rewindState: {},
   lastRevision: 0,
 }
 
@@ -997,6 +1004,72 @@ export class AppStore {
 
   async deleteQueuedMessage(taskId: string, id: number): Promise<string | null> {
     return this.queueCommand(taskId, () => this.call('leader.queueDelete', { taskId, id }))
+  }
+
+  /** Se "Voltar para cá" devolve os arquivos também; null se o main não respondeu (só a conversa segue possível). */
+  async rewindInfo(taskId: string, eventId: number): Promise<LeaderRewindFiles | null> {
+    try {
+      return (await this.call('leader.rewindInfo', { taskId, eventId })).files
+    } catch {
+      return null
+    }
+  }
+
+  private setRewindState(
+    taskId: string,
+    value: { eventId: number | null; error: string | null } | null,
+  ) {
+    this.set((s) => {
+      const rest = { ...s.rewindState }
+      if (value) rest[taskId] = value
+      else delete rest[taskId]
+      return { rewindState: rest }
+    })
+  }
+
+  /**
+   * Volta a conversa (e os arquivos, se pedido). O andamento e o erro ficam em rewindState (a
+   * tela pode ter desmontado); o texto devolvido vai para rewindDrafts, e a caixa da tarefa
+   * certa o recolhe quando montar. Devolve a mensagem do main se falhou, sem erro global.
+   */
+  async rewindLeader(
+    taskId: string,
+    eventId: number,
+    files: boolean,
+    hadFiles: boolean,
+  ): Promise<string | null> {
+    this.setRewindState(taskId, { eventId, error: null })
+    try {
+      const { text } = await this.call('leader.rewind', { taskId, eventId, files })
+      this.set((s) => ({ rewindDrafts: { ...s.rewindDrafts, [taskId]: { text, hadFiles } } }))
+      this.setRewindState(taskId, null)
+      return null
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      this.setRewindState(taskId, { eventId: null, error: message })
+      return message
+    }
+  }
+
+  clearRewindError(taskId: string): void {
+    if (this.state.rewindState[taskId]?.error) this.setRewindState(taskId, null)
+  }
+
+  /** Lê e apaga o texto devolvido: a segunda leitura dá null (o StrictMode roda o efeito duas vezes). */
+  takeRewindDraft(taskId: string): { text: string; hadFiles: boolean } | null {
+    const draft = this.state.rewindDrafts[taskId] ?? null
+    if (!draft) return null
+    this.set((s) => {
+      const rest = { ...s.rewindDrafts }
+      delete rest[taskId]
+      return { rewindDrafts: rest }
+    })
+    return draft
+  }
+
+  /** A caixa desmontou com o texto devolvido ainda não enviado: guarda o que havia nela. */
+  stashRewindDraft(taskId: string, text: string, hadFiles: boolean): void {
+    this.set((s) => ({ rewindDrafts: { ...s.rewindDrafts, [taskId]: { text, hadFiles } } }))
   }
 
   async sendQueueNow(taskId: string): Promise<void> {

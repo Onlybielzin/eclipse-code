@@ -39,14 +39,24 @@ export function gitEnv(intent: GitIntent): NodeJS.ProcessEnv {
   return env
 }
 
-export function runGit(args: string[], cwd: string, intent: GitIntent): Promise<GitResult> {
+/**
+ * `env` soma variaveis ao ambiente do git (ex.: GIT_INDEX_FILE de um indice temporario).
+ * `input` vai para o stdin (lista de caminhos, mensagem de commit).
+ */
+export function runGit(
+  args: string[],
+  cwd: string,
+  intent: GitIntent,
+  env: Record<string, string> = {},
+  input?: string,
+): Promise<GitResult> {
   return new Promise((resolvePromise, reject) => {
-    execFile(
+    const child = execFile(
       'git',
       args,
       {
         cwd,
-        env: gitEnv(intent),
+        env: { ...gitEnv(intent), ...env },
         timeout: intent === 'observation' ? OBSERVATION_TIMEOUT_MS : 0,
         maxBuffer: MAX_OUTPUT_BYTES,
         encoding: 'utf8',
@@ -78,6 +88,11 @@ export function runGit(args: string[], cwd: string, intent: GitIntent): Promise<
         resolvePromise({ exitCode: 0, stdout: String(stdout), stderr: String(stderr) })
       },
     )
+    if (input !== undefined) {
+      // git que sai antes de ler tudo fecha o pipe: o erro vem pelo codigo de saida.
+      child.stdin?.on('error', () => undefined)
+      child.stdin?.end(input)
+    }
   })
 }
 

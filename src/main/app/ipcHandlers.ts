@@ -179,6 +179,12 @@ export function createIpcHandlers(
       coordinator.sendToLeader(input.taskId, input.text, saved)
     },
     'leader.switchMode': (input) => coordinator.switchLeaderMode(input.taskId, input.mode),
+    'leader.rewindInfo': async (input) => ({
+      files: await coordinator.leaderRewindInfo(input.taskId, input.eventId),
+    }),
+    'leader.rewind': async (input) => ({
+      text: await coordinator.rewindLeader(input.taskId, input.eventId, input.files),
+    }),
     'leader.cancel': (input) => coordinator.cancelLeader(input.taskId),
     'leader.activity': async (input) =>
       tasks.listLeaderActivity(input.taskId, input.afterId ?? null, input.limit),

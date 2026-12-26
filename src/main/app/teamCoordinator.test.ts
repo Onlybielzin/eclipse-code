@@ -2,7 +2,10 @@
 // Nenhum processo real, nenhum modelo, nenhuma janela.
 import { describe, expect, it, vi } from 'vitest'
 import {
+  activeLeaderEvents,
   DomainError,
+  type ActivityPayload,
+  type LeaderActivityEventDraft,
   type Provider,
   type SessionId,
   type TaskId,
@@ -28,7 +31,8 @@ import { createHarness, seedTeam, seedWorkingSubtask } from '../tasks/testing'
 import { createIpcHandlers } from './ipcHandlers'
 import { createIpcRouter } from './ipcRouter'
 import type { AppServices } from './services'
-import { AppTeamCoordinator } from './teamCoordinator'
+import type { SessionCopier, TranscriptMessage } from '../leader/sessionFork'
+import { AppTeamCoordinator, type TeamCoordinatorDeps } from './teamCoordinator'
 
 interface Deferred<T> {
   promise: Promise<T>
@@ -62,6 +66,9 @@ function setup(
     createGate?: Promise<void>
     /** Liga o 'idle' do Líder ACP ao relay, como o services.ts (a fila anda ao fechar o turno). */
     idleEvents?: boolean
+    /** Cópia da conversa e fotos dos arquivos falsas (rewind do chat). */
+    sessionCopier?: SessionCopier
+    snapshots?: NonNullable<TeamCoordinatorDeps['snapshots']>
   } = {},
 ) {
   const { service: tasks, clock } = createHarness()
@@ -238,6 +245,8 @@ function setup(
     },
     now: () => clock.now(),
     ...(options.taskTerminals ? { taskTerminals: options.taskTerminals } : {}),
+    ...(options.sessionCopier ? { sessionCopier: options.sessionCopier } : {}),
+    ...(options.snapshots ? { snapshots: options.snapshots } : {}),
     ...(options.limits ? { limits: options.limits } : {}),
   })
 
@@ -1606,14 +1615,19 @@ describe('Lançada (subiu) e tarefa que espera outra', () => {
 /** Runtime ACP falso do Lider: abre, retoma, prende o turno e falha a retomada sob comando. */
 function fakeLeaderAgents() {
   const starts: MemberSessionStart[] = []
-  const prompts: { sessionId: string; text: string }[] = []
+  const prompts: { sessionId: string; text: string; turnId: string; blocks: unknown[] }[] = []
   const alive = new Set<string>()
   let held: Deferred<void> | null = null
   const state = {
     loadFails: false,
+    /** Ids de conversa cujo session/load falha (os outros abrem). */
+    failLoadIds: new Set<string>(),
+    /** Roda dentro do startSession, como o onReplay do session/load. */
+    onStart: null as ((request: MemberSessionStart) => void) | null,
     promptError: null as 'process_exited' | 'session_closed' | null,
   }
   const cancels: string[] = []
+  const closed: string[] = []
   const runtime = {
     onActivity: () => () => undefined,
     onSessionExit: () => () => undefined,
@@ -1621,9 +1635,13 @@ function fakeLeaderAgents() {
     liveCount: () => alive.size,
     async startSession(request: MemberSessionStart) {
       starts.push(request)
-      if (request.resumeProviderSessionId && state.loadFails) {
+      if (
+        request.resumeProviderSessionId &&
+        (state.loadFails || state.failLoadIds.has(request.resumeProviderSessionId))
+      ) {
         throw new DomainError('unavailable', 'session/load falhou')
       }
+      state.onStart?.(request)
       alive.add(request.sessionId)
       return {
         sessionId: request.sessionId,
@@ -1631,8 +1649,16 @@ function fakeLeaderAgents() {
         pid: 4242,
       }
     },
-    async prompt(sessionId: string, input: { turnId: string; text: string }): Promise<TurnResult> {
-      prompts.push({ sessionId, text: input.text })
+    async prompt(
+      sessionId: string,
+      input: { turnId: string; text: string; blocks?: unknown[] },
+    ): Promise<TurnResult> {
+      prompts.push({
+        sessionId,
+        text: input.text,
+        turnId: input.turnId,
+        blocks: input.blocks ?? [],
+      })
       if (held) await held.promise
       // Só o primeiro prompt falha: um erro fixo faria o relay reenviar para sempre.
       const failure = state.promptError
@@ -1652,6 +1678,7 @@ function fakeLeaderAgents() {
       }
     },
     async close(id: string) {
+      closed.push(id)
       alive.delete(id)
     },
     async cancel(id: string) {
@@ -1665,6 +1692,7 @@ function fakeLeaderAgents() {
     starts,
     prompts,
     cancels,
+    closed,
     state,
     hold: () => {
       held = deferred<void>()
@@ -2088,4 +2116,600 @@ describe('fila do chat do Líder', () => {
       expect(h.coordinator.listLeaderQueue(taskId).map((m) => m.text)).toContain('primeira editada')
     },
   )
+})
+
+describe('rewind do chat do Líder', () => {
+  const WT = '/wt/corrigir-login'
+  const msg = (type: 'user' | 'assistant', uuid: string, text: string): TranscriptMessage => ({
+    type,
+    uuid,
+    message: { role: type, content: type === 'user' ? text : [{ type: 'text', text }] },
+  })
+
+  function fakeSnapshots() {
+    const state = {
+      taken: [] as { worktree: string; name: string }[],
+      restored: [] as { worktree: string; name: string }[],
+      /** Restores que terminaram (o push de `restored` e na chamada). */
+      finished: [] as string[],
+      has: new Set<string>(),
+      failRestore: false,
+      failTake: false,
+      takeGate: null as Deferred<void> | null,
+      /** Segura o restore do turno (nao o da foto "antes-"). */
+      restoreGate: null as Deferred<void> | null,
+      /** Atraso do restore da foto "antes-": o desligar tem de esperar por ele. */
+      safetyDelayMs: 0,
+    }
+    const api = {
+      async take(worktree: string, name: string) {
+        if (state.takeGate) await state.takeGate.promise
+        if (state.failTake) throw new Error('git quebrou')
+        state.taken.push({ worktree, name })
+        state.has.add(name)
+      },
+      async has(_worktree: string, name: string) {
+        return state.has.has(name)
+      },
+      async restore(worktree: string, name: string) {
+        state.restored.push({ worktree, name })
+        if (name.startsWith('antes-')) {
+          if (state.safetyDelayMs) await new Promise((r) => setTimeout(r, state.safetyDelayMs))
+        } else if (state.restoreGate) await state.restoreGate.promise
+        if (state.failRestore) throw new Error('restore quebrou')
+        state.finished.push(name)
+        return { safety: `antes-${state.restored.length}` }
+      },
+    }
+    return { api, state }
+  }
+
+  /** Dois turnos no chat (um, dois) e o transcript correspondente. */
+  async function scenario(
+    options: {
+      idleEvents?: boolean
+      hold?: boolean
+      /** Textos dos prompts do banco e do transcript (padrao: um, dois). */
+      dbTexts?: string[]
+      transcriptTexts?: string[]
+    } = {},
+  ) {
+    const acp = fakeLeaderAgents()
+    const snaps = fakeSnapshots()
+    const forks: { id: string; cwd: string; upTo: string }[] = []
+    const forkGate = { current: null as Deferred<void> | null }
+    const dbTexts = options.dbTexts ?? ['um', 'dois']
+    const transcript = (options.transcriptTexts ?? dbTexts).flatMap((t, i) => [
+      msg('user', `u${i + 1}`, t),
+      msg('assistant', `a${i + 1}`, `resposta ${t}`),
+    ])
+    const copier: SessionCopier = {
+      messages: async () => transcript,
+      fork: async (id, cwd, upTo) => {
+        forks.push({ id, cwd, upTo })
+        if (forkGate.current) await forkGate.current.promise
+        return 'copia-1'
+      },
+    }
+    const h = setup({
+      leaderAgents: acp.runtime,
+      sessionCopier: copier,
+      snapshots: snaps.api,
+      ...(options.idleEvents ? { idleEvents: true } : {}),
+    })
+    const taskId = h.fx.task.id
+    const chat = await h.coordinator.ensureLeader(taskId)
+    await h.settle()
+    const add = (turnId: string, payload: LeaderActivityEventDraft['payload']) =>
+      h.tasks.appendLeaderActivity([{ taskId, sessionId: chat.id, turnId, at: 1, payload }])[0]!
+    const end = { kind: 'turn_end', stopReason: 'end_turn', error: null } as const
+    const prompts = dbTexts.map((text, i) => {
+      const prompt = add(`t${i + 1}`, { kind: 'prompt', text })
+      add(`t${i + 1}`, { kind: 'text', text: `resposta ${text}` })
+      add(`t${i + 1}`, end)
+      snaps.state.has.add(`t${i + 1}`)
+      return prompt
+    })
+    const [p1, p2] = prompts as [(typeof prompts)[0], (typeof prompts)[0]]
+    const events = () => h.tasks.listLeaderActivity(taskId, null, 100).events
+    return { acp, snaps, forks, forkGate, h, taskId, chat, p1, p2, prompts, events, add }
+  }
+
+  it('volta a conversa sem arquivos: copia, reabre na cópia e grava o rewind', async () => {
+    const { acp, snaps, forks, h, taskId, chat, p2, events } = await scenario()
+    expect(await h.coordinator.rewindLeader(taskId, p2.id, false)).toBe('dois')
+    expect(forks).toEqual([{ id: 'conversa-1', cwd: WT, upTo: 'a1' }])
+    expect(acp.starts.at(-1)).toMatchObject({ resumeProviderSessionId: 'copia-1' })
+    expect(snaps.state.restored).toEqual([])
+    expect(h.tasks.getSession(chat.id)).toMatchObject({ status: 'exited', endReason: 'closed' })
+    const live = h.tasks.getLiveLeaderSession(taskId)
+    expect(live).toMatchObject({ kind: 'leader-acp', providerSessionId: 'copia-1' })
+    const last = events().at(-1)!
+    expect(last).toMatchObject({
+      sessionId: live!.id,
+      payload: { kind: 'rewind', toEventId: p2.id, files: false },
+    })
+    // Nada some do banco; o que vale deixa de ter o turno cortado.
+    expect(events()).toHaveLength(7)
+    expect(activeLeaderEvents(events()).map((e) => e.payload.kind)).toEqual([
+      'prompt',
+      'text',
+      'turn_end',
+      'rewind',
+    ])
+    // Subtarefas não mudam e o Líder reaberto não repete o primeiro turno.
+    expect(acp.prompts).toHaveLength(1)
+  })
+
+  it('com arquivos: restaura pela foto do turno e grava files true', async () => {
+    const { snaps, h, taskId, p2, events } = await scenario()
+    expect(await h.coordinator.leaderRewindInfo(taskId, p2.id)).toBe('available')
+    await h.coordinator.rewindLeader(taskId, p2.id, true)
+    expect(snaps.state.restored).toEqual([{ worktree: WT, name: 't2' }])
+    expect(events().at(-1)?.payload).toMatchObject({ kind: 'rewind', files: true })
+  })
+
+  it('rewindInfo e rewind com arquivos recusam sem foto, sem worktree ou com membro trabalhando', async () => {
+    const { snaps, h, taskId, p1, p2, events } = await scenario()
+    snaps.state.has.delete('t1')
+    expect(await h.coordinator.leaderRewindInfo(taskId, p1.id)).toBe('no_snapshot')
+    await expect(h.coordinator.rewindLeader(taskId, p1.id, true)).rejects.toMatchObject({
+      code: 'unavailable',
+      details: { reason: 'rewind_files_no_snapshot' },
+    })
+    expect(events()).toHaveLength(6)
+
+    seedWorkingSubtask(h.tasks, h.fx)
+    expect(await h.coordinator.leaderRewindInfo(taskId, p2.id)).toBe('members_working')
+    await expect(h.coordinator.rewindLeader(taskId, p2.id, true)).rejects.toMatchObject({
+      details: { reason: 'rewind_files_members_working' },
+    })
+    expect(snaps.state.restored).toEqual([])
+    // Só a conversa volta, mesmo com membro trabalhando.
+    await h.coordinator.rewindLeader(taskId, p2.id, false)
+  })
+
+  it('tarefa sem worktree: rewindInfo diz no_worktree', async () => {
+    const acp = fakeLeaderAgents()
+    const h = setup({ leaderAgents: acp.runtime, snapshots: fakeSnapshots().api })
+    const task = h.tasks.createTask({
+      projectId: h.fx.project.id,
+      title: 'Na raiz',
+      kind: 'team',
+      worktreePath: null,
+      branch: null,
+      baseBranch: null,
+      leadRoleId: null,
+      soloProvider: null,
+    })
+    const leader = await h.coordinator.ensureLeader(task.id)
+    await h.settle()
+    const prompt = h.tasks.appendLeaderActivity([
+      {
+        taskId: task.id,
+        sessionId: leader.id,
+        turnId: 'x',
+        at: 1,
+        payload: { kind: 'prompt', text: 'oi' },
+      },
+    ])[0]!
+    expect(await h.coordinator.leaderRewindInfo(task.id, prompt.id)).toBe('no_worktree')
+  })
+
+  it('recusa evento inválido, aviso do app, Líder ocupado e rewind repetido', async () => {
+    const { h, taskId, chat, p2, add, events } = await scenario()
+    const text = events().find((e) => e.payload.kind === 'text')!
+    const notice = add('t3', { kind: 'prompt', text: '[eclipse] Subtarefa x parou' })
+    for (const id of [text.id, notice.id, 9_999]) {
+      await expect(h.coordinator.rewindLeader(taskId, id, false)).rejects.toMatchObject({
+        code: 'invalid_input',
+        details: { reason: 'rewind_invalid_event' },
+      })
+    }
+    expect(h.tasks.getLiveLeaderSession(taskId)?.id).toBe(chat.id)
+    // Depois de um rewind, o prompt cortado não é mais ativo.
+    await h.coordinator.rewindLeader(taskId, p2.id, false)
+    await expect(h.coordinator.rewindLeader(taskId, p2.id, false)).rejects.toMatchObject({
+      details: { reason: 'rewind_invalid_event' },
+    })
+  })
+
+  it('recusa com o Líder trabalhando', async () => {
+    const { acp, h, taskId, chat, p2 } = await scenario({ idleEvents: true })
+    const gate = acp.hold()
+    h.coordinator.sendToLeader(taskId, 'ocupa')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(h.coordinator.leaderActivity(taskId)).toBe('working')
+    await expect(h.coordinator.rewindLeader(taskId, p2.id, false)).rejects.toMatchObject({
+      code: 'conflict',
+      message: 'Espere o Líder terminar o turno ou aperte Parar.',
+    })
+    expect(h.tasks.getLiveLeaderSession(taskId)?.id).toBe(chat.id)
+    gate.resolve()
+    await h.settle()
+  })
+
+  it('primeira mensagem recusa com reason estável e não muda nada', async () => {
+    const { h, taskId, p1, events } = await scenario()
+    await expect(h.coordinator.rewindLeader(taskId, p1.id, false)).rejects.toMatchObject({
+      code: 'invalid_input',
+      details: { reason: 'rewind_first_message' },
+    })
+    expect(events()).toHaveLength(6)
+  })
+
+  it('falha ao reabrir: arquivos e conversa voltam, nada é gravado e a tarefa não aponta para a cópia', async () => {
+    const { acp, snaps, h, taskId, p2, events } = await scenario()
+    acp.state.failLoadIds.add('copia-1')
+    await expect(h.coordinator.rewindLeader(taskId, p2.id, true)).rejects.toMatchObject({
+      code: 'unavailable',
+      details: { reason: 'leader_resume_failed' },
+    })
+    // Restaurou pela foto do turno e voltou pela foto "antes-".
+    expect(snaps.state.restored).toEqual([
+      { worktree: WT, name: 't2' },
+      { worktree: WT, name: 'antes-1' },
+    ])
+    expect(acp.starts.map((s) => s.resumeProviderSessionId)).toEqual([
+      null,
+      'copia-1',
+      'conversa-1',
+    ])
+    expect(events()).toHaveLength(6)
+    expect(h.tasks.getLiveLeaderSession(taskId)).toMatchObject({
+      kind: 'leader-acp',
+      providerSessionId: 'conversa-1',
+    })
+    expect(h.tasks.listSessions(taskId).some((s) => s.providerSessionId === 'copia-1')).toBe(false)
+    expect(h.tasks.getLatestLeaderSession(taskId)?.providerSessionId).toBe('conversa-1')
+  })
+
+  it('falha ao restaurar: o Líder reabre na conversa original e nada é gravado', async () => {
+    const { acp, snaps, h, taskId, p2, events } = await scenario()
+    snaps.state.failRestore = true
+    await expect(h.coordinator.rewindLeader(taskId, p2.id, true)).rejects.toMatchObject({
+      code: 'unavailable',
+    })
+    expect(snaps.state.restored).toEqual([{ worktree: WT, name: 't2' }])
+    expect(acp.starts.map((s) => s.resumeProviderSessionId)).toEqual([null, 'conversa-1'])
+    expect(events()).toHaveLength(6)
+    expect(h.tasks.getLiveLeaderSession(taskId)?.providerSessionId).toBe('conversa-1')
+  })
+
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+
+  it('em espera durante a cópia: aborta com conflict, não restaura nem reabre o Líder', async () => {
+    const { acp, snaps, forkGate, h, taskId, p2, events } = await scenario()
+    forkGate.current = deferred<void>()
+    const rewinding = h.coordinator.rewindLeader(taskId, p2.id, true)
+    const rejected = expect(rewinding).rejects.toMatchObject({ code: 'conflict' })
+    await tick()
+    await h.coordinator.setTaskStatus(taskId, 'em_espera')
+    forkGate.current.resolve()
+    await rejected
+    expect(snaps.state.restored).toEqual([])
+    expect(acp.starts).toHaveLength(1)
+    expect(h.tasks.getLiveLeaderSession(taskId)).toBeNull()
+    expect(events()).toHaveLength(6)
+  })
+
+  it('em espera durante a restauração: os arquivos voltam pela foto "antes-" e o Líder não reabre', async () => {
+    const { acp, snaps, h, taskId, p2, events } = await scenario()
+    snaps.state.restoreGate = deferred<void>()
+    const rewinding = h.coordinator.rewindLeader(taskId, p2.id, true)
+    const rejected = expect(rewinding).rejects.toMatchObject({ code: 'conflict' })
+    await tick()
+    await h.coordinator.setTaskStatus(taskId, 'em_espera')
+    snaps.state.restoreGate.resolve()
+    await rejected
+    expect(snaps.state.restored).toEqual([
+      { worktree: WT, name: 't2' },
+      { worktree: WT, name: 'antes-1' },
+    ])
+    expect(acp.starts).toHaveLength(1)
+    expect(h.tasks.getLiveLeaderSession(taskId)).toBeNull()
+    expect(events()).toHaveLength(6)
+  })
+
+  it('membro que começa a trabalhar durante a cópia: não restaura e o Líder volta à conversa original', async () => {
+    const { acp, snaps, forkGate, h, taskId, p2, events } = await scenario()
+    forkGate.current = deferred<void>()
+    const rewinding = h.coordinator.rewindLeader(taskId, p2.id, true)
+    const rejected = expect(rewinding).rejects.toMatchObject({
+      details: { reason: 'rewind_files_members_working' },
+    })
+    await tick()
+    seedWorkingSubtask(h.tasks, h.fx)
+    forkGate.current.resolve()
+    await rejected
+    expect(snaps.state.restored).toEqual([])
+    expect(acp.starts.map((s) => s.resumeProviderSessionId)).toEqual([null, 'conversa-1'])
+    expect(events()).toHaveLength(6)
+  })
+
+  it('app fechando durante a restauração: o desligar espera e os arquivos voltam pela "antes-"', async () => {
+    const { snaps, h, taskId, p2, events } = await scenario()
+    snaps.state.restoreGate = deferred<void>()
+    snaps.state.safetyDelayMs = 30
+    const rewinding = h.coordinator.rewindLeader(taskId, p2.id, true)
+    const rejected = expect(rewinding).rejects.toBeInstanceOf(DomainError)
+    await tick()
+    const down = h.coordinator.shutdown()
+    snaps.state.restoreGate.resolve()
+    await down
+    expect(snaps.state.finished).toEqual(['t2', 'antes-1'])
+    await rejected
+    expect(events()).toHaveLength(6)
+  })
+
+  it('app fechando durante a cópia da conversa: o Líder não é fechado nem gravado como closed', async () => {
+    const { acp, forkGate, h, taskId, chat, p2, events } = await scenario()
+    forkGate.current = deferred<void>()
+    const rewinding = h.coordinator.rewindLeader(taskId, p2.id, true)
+    const rejected = expect(rewinding).rejects.toBeInstanceOf(DomainError)
+    await tick()
+    const closes = acp.closed.length
+    const down = h.coordinator.shutdown()
+    forkGate.current.resolve()
+    await rejected
+    await down
+    expect(acp.closed.slice(closes)).not.toContain(chat.id)
+    expect(h.tasks.getSession(chat.id).status).not.toBe('closed')
+    expect(events()).toHaveLength(6)
+  })
+
+  it('texto repetido: com 3 iguais de cada lado volta para o escolhido, não para o último', async () => {
+    const { forks, h, taskId, prompts } = await scenario({
+      dbTexts: ['continua', 'continua', 'continua'],
+    })
+    await h.coordinator.rewindLeader(taskId, prompts[1]!.id, false)
+    expect(forks.at(-1)?.upTo).toBe('a1')
+  })
+
+  it('texto repetido: total no banco diferente do transcript recusa como ambíguo e não muda nada', async () => {
+    const { acp, forks, h, taskId, prompts, events } = await scenario({
+      dbTexts: ['continua', 'continua'],
+      transcriptTexts: ['continua'],
+    })
+    await expect(h.coordinator.rewindLeader(taskId, prompts[1]!.id, false)).rejects.toMatchObject({
+      code: 'unavailable',
+      details: { reason: 'rewind_ambiguous' },
+    })
+    expect(forks).toEqual([])
+    expect(acp.starts).toHaveLength(1)
+    expect(events()).toHaveLength(6)
+  })
+
+  it('mensagem enviada durante o rewind não é entregue no meio e é entregue depois, na conversa nova', async () => {
+    const { acp, forkGate, h, taskId, p2 } = await scenario({ idleEvents: true })
+    forkGate.current = deferred<void>()
+    const before = acp.prompts.length
+    const rewinding = h.coordinator.rewindLeader(taskId, p2.id, false)
+    await tick()
+    h.coordinator.sendToLeader(taskId, 'durante')
+    await tick()
+    expect(acp.prompts).toHaveLength(before)
+    forkGate.current.resolve()
+    await rewinding
+    await h.settle()
+    const sent = acp.prompts.slice(before)
+    expect(sent.map((x) => x.text)).toEqual(['durante'])
+    expect(sent[0]!.sessionId).toBe(h.tasks.getLiveLeaderSession(taskId)!.id)
+  })
+
+  it('Líder fechado (sem sessão viva) também volta', async () => {
+    const { acp, h, taskId, chat, p2, events } = await scenario()
+    await acp.runtime.close(chat.id)
+    h.tasks.endSession(chat.id, { reason: 'closed', exitCode: null })
+    await h.coordinator.rewindLeader(taskId, p2.id, false)
+    expect(acp.starts.at(-1)).toMatchObject({ resumeProviderSessionId: 'copia-1' })
+    expect(events().at(-1)?.payload).toMatchObject({ kind: 'rewind', toEventId: p2.id })
+  })
+
+  it('o replay do session/load não importa nada durante o rewind e importa o terminal depois', async () => {
+    const { acp, h, taskId, p2, events } = await scenario()
+    const replay: ActivityPayload[] = [
+      { kind: 'prompt', text: 'um' },
+      { kind: 'text', text: 'resposta um' },
+      { kind: 'prompt', text: 'feito no terminal' },
+      { kind: 'text', text: 'resposta do terminal' },
+    ]
+    // Dentro do session/load da cópia: sem a trava, este replay (casa com tudo o que está no
+    // banco e traz um trecho a mais) importaria o trecho antes de o 'rewind' ser gravado.
+    const wide: ActivityPayload[] = [
+      { kind: 'prompt', text: 'um' },
+      { kind: 'text', text: 'resposta um' },
+      { kind: 'prompt', text: 'dois' },
+      { kind: 'text', text: 'resposta dois' },
+      { kind: 'prompt', text: 'feito no terminal' },
+      { kind: 'text', text: 'resposta do terminal' },
+    ]
+    acp.state.onStart = (request) => {
+      if (request.resumeProviderSessionId === 'copia-1')
+        h.coordinator.importLeaderReplay(request.sessionId, wide)
+    }
+    await h.coordinator.rewindLeader(taskId, p2.id, false)
+    expect(events().filter((e) => e.payload.origin === 'terminal')).toEqual([])
+    expect(events()).toHaveLength(7)
+
+    // chat -> terminal -> chat: o trecho do terminal entra, comparando só com os eventos ativos.
+    h.transcripts.add('copia-1')
+    await h.coordinator.switchLeaderMode(taskId, 'terminal')
+    acp.state.onStart = (request) => h.coordinator.importLeaderReplay(request.sessionId, replay)
+    await h.coordinator.switchLeaderMode(taskId, 'chat')
+    const imported = events().filter((e) => e.payload.origin === 'terminal')
+    expect(imported.map((e) => e.payload.kind)).toEqual(['prompt', 'text', 'turn_end'])
+  })
+
+  it('primeiro turno depois do rewind leva o aviso no fim dos blocos, sem mudar o texto', async () => {
+    const { acp, snaps, h, taskId, p2, add } = await scenario({ idleEvents: true })
+    await h.coordinator.rewindLeader(taskId, p2.id, true)
+    const before = acp.prompts.length
+    h.coordinator.sendToLeader(taskId, 'depois')
+    await h.settle()
+    const first = acp.prompts[before]!
+    expect(first.text).toBe('depois')
+    expect(first.blocks.at(-1)).toMatchObject({
+      type: 'text',
+      text: expect.stringContaining('arquivos da worktree também voltaram, mas os commits não'),
+    })
+    // A foto do turno saiu antes do prompt.
+    expect(snaps.state.taken.at(-1)?.name).toBe(first.turnId)
+    // Com o 'prompt' gravado, o turno seguinte não repete o aviso.
+    add(first.turnId, { kind: 'prompt', text: 'depois' })
+    h.coordinator.sendToLeader(taskId, 'de novo')
+    await h.settle()
+    expect(acp.prompts.at(-1)?.blocks).toEqual([{ type: 'text', text: 'de novo' }])
+  })
+
+  it('aviso sem arquivos diz que eles podem ter mudanças', async () => {
+    const { acp, h, taskId, p2 } = await scenario({ idleEvents: true })
+    await h.coordinator.rewindLeader(taskId, p2.id, false)
+    h.coordinator.sendToLeader(taskId, 'depois')
+    await h.settle()
+    expect(JSON.stringify(acp.prompts.at(-1)?.blocks)).toContain(
+      'podem ter mudanças que você não lembra',
+    )
+  })
+})
+
+describe('foto dos arquivos antes do turno do Líder', () => {
+  async function chatWithSnaps() {
+    const acp = fakeLeaderAgents()
+    const state = {
+      taken: [] as string[],
+      fail: false,
+      gate: null as Deferred<void> | null,
+    }
+    const h = setup({
+      leaderAgents: acp.runtime,
+      idleEvents: true,
+      snapshots: {
+        async take(_worktree, name) {
+          if (state.gate) await state.gate.promise
+          if (state.fail) throw new Error('git quebrou')
+          state.taken.push(name)
+        },
+        has: async () => true,
+        restore: async () => ({ safety: 'antes-x' }),
+      },
+    })
+    const chat = await h.coordinator.ensureLeader(h.fx.task.id)
+    await h.settle()
+    return { acp, h, state, chat, taskId: h.fx.task.id }
+  }
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+
+  it('o kickoff não tira foto; o turno da fila tira com o turnId do prompt', async () => {
+    const { acp, h, state, taskId } = await chatWithSnaps()
+    expect(state.taken).toEqual([])
+    h.coordinator.sendToLeader(taskId, 'oi')
+    await h.settle()
+    expect(state.taken).toEqual([acp.prompts.at(-1)!.turnId])
+  })
+
+  it('durante a foto o Líder fica ocupado e o segundo aviso espera', async () => {
+    const { acp, h, state, taskId } = await chatWithSnaps()
+    state.gate = deferred<void>()
+    const prompts = acp.prompts.length
+    h.coordinator.sendToLeader(taskId, 'primeira')
+    await tick()
+    expect(h.coordinator.leaderActivity(taskId)).toBe('working')
+    expect(acp.prompts).toHaveLength(prompts)
+    h.coordinator.sendToLeader(taskId, 'segunda')
+    await tick()
+    expect(acp.prompts).toHaveLength(prompts)
+    state.gate.resolve()
+    await h.settle()
+    expect(acp.prompts.slice(prompts).map((p) => p.text)).toEqual(['primeira', 'segunda'])
+  })
+
+  it('foto que falha só vira log: o turno segue', async () => {
+    const { acp, h, state, taskId } = await chatWithSnaps()
+    state.fail = true
+    h.coordinator.sendToLeader(taskId, 'oi')
+    await h.settle()
+    expect(acp.prompts.at(-1)?.text).toBe('oi')
+    expect(h.tasks.listPendingLeaderNotices(taskId)).toEqual([])
+  })
+
+  it('Parar durante a foto: o turno não abre, a mensagem sai da fila e fica no chat como cancelada', async () => {
+    const { acp, h, state, taskId } = await chatWithSnaps()
+    state.gate = deferred<void>()
+    const prompts = acp.prompts.length
+    h.coordinator.sendToLeader(taskId, 'oi')
+    await tick()
+    await h.coordinator.cancelLeader(taskId)
+    state.gate.resolve()
+    await h.settle()
+    expect(acp.prompts).toHaveLength(prompts)
+    expect(h.tasks.listPendingLeaderNotices(taskId)).toEqual([])
+    expect(h.coordinator.listLeaderQueue(taskId)).toEqual([])
+    const events = h.tasks.listLeaderActivity(taskId, null, 100).events
+    expect(events.map((e) => e.payload)).toEqual([
+      { kind: 'prompt', text: 'oi' },
+      { kind: 'turn_end', stopReason: 'cancelled', error: null },
+    ])
+    expect(h.coordinator.leaderActivity(taskId)).toBe('idle')
+  })
+
+  it('Parar durante a foto com lote misto: só a mensagem do usuário sai; o aviso do app fica e sai uma vez depois', async () => {
+    const { acp, h, state, taskId } = await chatWithSnaps()
+    // Turno em curso: o aviso do app e a mensagem esperam juntos e saem no mesmo lote.
+    const hold = acp.hold()
+    h.coordinator.sendToLeader(taskId, 'ocupa')
+    await tick()
+    await tick()
+    h.turnRelay.notify(taskId, '[eclipse] membro terminou o turno')
+    h.coordinator.sendToLeader(taskId, 'oi')
+    state.gate = deferred<void>()
+    const prompts = acp.prompts.length
+    hold.resolve()
+    await tick()
+    await tick()
+    await h.coordinator.cancelLeader(taskId)
+    state.gate.resolve()
+    await h.settle()
+    const events = h.tasks.listLeaderActivity(taskId, null, 100).events
+    expect(events.map((e) => e.payload).slice(0, 2)).toEqual([
+      { kind: 'prompt', text: 'oi' },
+      { kind: 'turn_end', stopReason: 'cancelled', error: null },
+    ])
+    // O aviso do app seguiu pendente e saiu no turno seguinte, uma vez só.
+    expect(acp.prompts.slice(prompts).map((p) => p.text)).toEqual([
+      '[eclipse] membro terminou o turno',
+    ])
+    expect(h.tasks.listPendingLeaderNotices(taskId)).toEqual([])
+  })
+
+  it('Parar durante a foto com lote só de avisos do app: nada vira entregue nem fica no chat, e o aviso sai uma vez depois', async () => {
+    const { acp, h, state, taskId } = await chatWithSnaps()
+    state.gate = deferred<void>()
+    const prompts = acp.prompts.length
+    h.turnRelay.notify(taskId, '[eclipse] membro terminou o turno')
+    await tick()
+    await h.coordinator.cancelLeader(taskId)
+    state.gate.resolve()
+    await h.settle()
+    expect(
+      h.tasks.listLeaderActivity(taskId, null, 100).events.map((e) => e.payload.kind),
+    ).not.toContain('turn_end')
+    expect(acp.prompts.slice(prompts).map((p) => p.text)).toEqual([
+      '[eclipse] membro terminou o turno',
+    ])
+    expect(h.tasks.listPendingLeaderNotices(taskId)).toEqual([])
+  })
+
+  it('sessão fechada durante a foto: o turno não abre e o aviso continua pendente', async () => {
+    const { acp, h, state, chat, taskId } = await chatWithSnaps()
+    state.gate = deferred<void>()
+    const prompts = acp.prompts.length
+    h.coordinator.sendToLeader(taskId, 'oi')
+    await tick()
+    await acp.runtime.close(chat.id)
+    state.gate.resolve()
+    await h.settle()
+    expect(acp.prompts).toHaveLength(prompts)
+    expect(h.tasks.listPendingLeaderNotices(taskId)).toHaveLength(1)
+  })
 })

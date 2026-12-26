@@ -427,4 +427,28 @@ describe('recuperação no boot', () => {
     expect(h2.service.getLiveLeaderSession(fx.task.id)).toBeNull()
     h2.store.close()
   })
+
+  it('Líder ACP cujo último evento é rewind não conta como turno interrompido', () => {
+    const h1 = createHarness(dbPath, 'a')
+    const fx = seedTeam(h1.service)
+    const leader = h1.service.openSession({
+      taskId: fx.task.id,
+      subtaskId: null,
+      roleId: fx.lead.id,
+      kind: 'leader-acp',
+      provider: 'claude',
+      model: null,
+      cwd: '/wt/corrigir-login',
+      providerSessionId: null,
+    })
+    h1.service.updateSession(leader.id, { status: 'running', providerSessionId: 'claude-rw' })
+    h1.service.appendLeaderActivity([
+      { taskId: fx.task.id, sessionId: leader.id, turnId: 'r', at: 1, payload: { kind: 'rewind', toEventId: 1, files: false } },
+    ])
+    const h2 = reboot(h1, 'b')
+    const report = h2.service.recoverAfterRestart()
+    expect(report.interruptedLeaderTaskIds).toEqual([])
+    expect(h2.service.listLeaderActivity(fx.task.id, null, 10).events).toHaveLength(1)
+    h2.store.close()
+  })
 })
