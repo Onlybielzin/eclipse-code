@@ -2,6 +2,13 @@
 
 Cada versão tem uma seção `## X.Y.Z - AAAA-MM-DD` com itens `- `. O app mostra a seção da versão nova depois de atualizar.
 
+## 0.1.60 - 2026-12-27
+
+- Cada mensagem sua no chat do Líder Claude tem o botão Voltar para cá. A conversa volta para antes dela e o texto retorna à caixa, para editar e reenviar. A primeira mensagem não tem o botão.
+- Na confirmação você escolhe Só a conversa ou Conversa e arquivos. A segunda opção também volta os arquivos da worktree e desfaz o que você, o Líder e os membros editaram depois. Os commits ficam.
+- Os arquivos só voltam em mensagens enviadas a partir desta versão, em tarefa com worktree própria e sem membro trabalhando.
+- Anexos não voltam para a caixa: anexe de novo.
+
 ## 0.1.59 - 2026-12-22
 
 - O comando do atalho aceita variáveis: {worktree_path}, {project_path}, {project_name}, {branch}, {base_branch}, {task_id} e {task_name}. Exemplo: `code {worktree_path}` abre a pasta da tarefa aberta.
